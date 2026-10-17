@@ -206,7 +206,7 @@ export function LoginPage() {
           <div className="pt-4 border-t border-[var(--color-border-subtle)] text-center text-sm text-[var(--color-text-secondary)]">
             <span>Chưa có tài khoản? </span>
             <Link to="/register" className="font-semibold text-[var(--color-brand-primary)] hover:underline">
-              Đăng ký làm Nhà vườn hoặc Bên mua
+              Đăng ký ngay
             </Link>
           </div>
         </div>

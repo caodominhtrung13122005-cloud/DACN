@@ -96,13 +96,8 @@ export function PublicLayout() {
           ) : (
             <div className="hidden lg:flex items-center gap-2.5 shrink-0">
               <Link to="/login">
-                <Button variant="ghost" size="sm">
-                  Đăng nhập
-                </Button>
-              </Link>
-              <Link to="/register">
                 <Button variant="primary" size="sm">
-                  Đăng ký tài khoản
+                  Đăng nhập
                 </Button>
               </Link>
             </div>
@@ -177,42 +172,27 @@ export function PublicLayout() {
 
           <hr className="border-[var(--color-border-subtle)]" />
 
-          <div className="flex flex-col gap-2.5">
-            {isAuthenticated && user ? (
-              <>
-                <Link to={rolePortalMap[user.role]?.path || '/'} onClick={closeMobileMenu} className="w-full">
-                  <Button variant="primary" size="md" className="w-full justify-center">
-                    Truy cập {rolePortalMap[user.role]?.label || 'Bảng điều khiển'}
-                  </Button>
-                </Link>
-                <Button
-                  variant="ghost"
-                  size="md"
-                  onClick={() => {
-                    handleLogout()
-                    closeMobileMenu()
-                  }}
-                  className="w-full justify-center text-red-600 hover:bg-red-50"
-                >
-                  <LogOut className="w-4 h-4 mr-1.5" />
-                  Đăng xuất tài khoản
+          {isAuthenticated && user && (
+            <div className="flex flex-col gap-2.5 pt-3 border-t border-[var(--color-border-subtle)]">
+              <Link to={rolePortalMap[user.role]?.path || '/'} onClick={closeMobileMenu} className="w-full">
+                <Button variant="primary" size="md" className="w-full justify-center">
+                  Truy cập {rolePortalMap[user.role]?.label || 'Bảng điều khiển'}
                 </Button>
-              </>
-            ) : (
-              <>
-                <Link to="/login" onClick={closeMobileMenu} className="w-full">
-                  <Button variant="secondary" size="md" className="w-full justify-center">
-                    Đăng nhập
-                  </Button>
-                </Link>
-                <Link to="/register" onClick={closeMobileMenu} className="w-full">
-                  <Button variant="primary" size="md" className="w-full justify-center">
-                    Đăng ký tài khoản
-                  </Button>
-                </Link>
-              </>
-            )}
-          </div>
+              </Link>
+              <Button
+                variant="ghost"
+                size="md"
+                onClick={() => {
+                  handleLogout()
+                  closeMobileMenu()
+                }}
+                className="w-full justify-center text-red-600 hover:bg-red-50"
+              >
+                <LogOut className="w-4 h-4 mr-1.5" />
+                Đăng xuất tài khoản
+              </Button>
+            </div>
+          )}
         </div>
       </Drawer>
 

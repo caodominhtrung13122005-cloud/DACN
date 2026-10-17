@@ -500,9 +500,9 @@ export function RegisterPage() {
 
       {/* Footer Switch to Login */}
       <div className="text-center text-sm text-[var(--color-text-secondary)]">
-        <span>Đã có tài khoản MEKAGREEN? </span>
+        <span>Đã có tài khoản? </span>
         <Link to="/login" className="font-semibold text-[var(--color-brand-primary)] hover:underline">
-          Đăng nhập ngay
+          Đăng nhập
         </Link>
       </div>
     </div>
