@@ -66,9 +66,7 @@ class AuthController extends Controller
             ], 429);
         }
 
-        $loginField = filter_var($loginInput, FILTER_VALIDATE_EMAIL) ? 'email' : 'phone';
-
-        if (! Auth::attempt([$loginField => $loginInput, 'password' => $request->input('password')], $request->boolean('remember'))) {
+        if (! Auth::attempt(['phone' => $loginInput, 'password' => $request->input('password')], $request->boolean('remember'))) {
             RateLimiter::hit($throttleKey, 60);
 
             return response()->json([
@@ -101,9 +99,12 @@ class AuthController extends Controller
             $request->session()->regenerate();
         }
 
+        $user->load(['farmerProfile.commune.parent', 'buyerProfile.commune.parent']);
+
         return response()->json([
             'message' => 'Đăng nhập thành công.',
             'user' => $user,
+            'is_profile_completed' => $user->isProfileComplete(),
         ], 200);
     }
 
@@ -127,12 +128,18 @@ class AuthController extends Controller
     }
 
     /**
-     * Get the authenticated user.
+     * Get the authenticated user with profile status.
      */
     public function me(Request $request): JsonResponse
     {
+        /** @var \App\Models\User $user */
+        $user = $request->user();
+        $user->load(['farmerProfile.commune.parent', 'buyerProfile.commune.parent']);
+
         return response()->json([
-            'user' => $request->user(),
+            'user' => $user,
+            'is_profile_completed' => $user->isProfileComplete(),
+            'profile' => $user->isFarmer() ? $user->farmerProfile : ($user->isBuyer() ? $user->buyerProfile : null),
         ], 200);
     }
 }

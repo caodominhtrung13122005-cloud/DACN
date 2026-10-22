@@ -45,8 +45,13 @@ export const authService = {
    * Fetch current authenticated user.
    */
   async getCurrentUser(): Promise<User> {
-    const response = await apiClient.get<{ user: User }>('/me')
-    return response.data.user
+    const response = await apiClient.get<{ user: User; is_profile_completed?: boolean }>('/me')
+    const user = response.data.user
+    if (response.data.is_profile_completed !== undefined) {
+      user.is_profile_completed = response.data.is_profile_completed
+      user.profile_status = user.is_profile_completed ? 'COMPLETED' : 'INCOMPLETE'
+    }
+    return user
   },
 }
 

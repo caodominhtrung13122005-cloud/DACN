@@ -1,5 +1,5 @@
-import { Link, Outlet, useNavigate } from 'react-router-dom'
-import { LogOut, Sprout, Store } from 'lucide-react'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { LayoutDashboard, LogOut, Sprout, Store, UserCheck } from 'lucide-react'
 import { Button } from '../components/ui'
 import { useAuth } from '../features/auth'
 
@@ -30,16 +30,61 @@ export function FarmerLayout() {
             <div className="p-3 bg-emerald-50 rounded-[var(--radius-md,8px)] border border-emerald-100 text-xs">
               <div className="font-semibold text-emerald-900">{user.full_name}</div>
               <div className="text-[11px] text-emerald-700 font-mono">{user.phone}</div>
-              <div className="text-[10px] text-emerald-600 mt-1 uppercase font-bold">
-                {user.account_type || 'INDIVIDUAL'}
+              <div className="flex items-center justify-between mt-1 pt-1 border-t border-emerald-200/60">
+                <span className="text-[10px] text-emerald-600 uppercase font-bold">
+                  {user.account_type || 'INDIVIDUAL'}
+                </span>
+                <span
+                  className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                    user.is_profile_completed
+                      ? 'bg-emerald-200 text-emerald-900'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}
+                >
+                  {user.is_profile_completed ? 'Đã hoàn tất' : 'Chưa xong'}
+                </span>
               </div>
             </div>
           )}
 
           <nav className="flex flex-col gap-1 text-sm">
+            <NavLink
+              to="/farmer"
+              end
+              className={({ isActive }) =>
+                `flex items-center gap-2 px-3 py-2 rounded text-xs font-medium transition-colors ${
+                  isActive
+                    ? 'bg-emerald-50 text-emerald-900 font-semibold'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`
+              }
+            >
+              <LayoutDashboard className="w-4 h-4 text-emerald-700" />
+              Bảng điều khiển
+            </NavLink>
+
+            <NavLink
+              to="/farmer/profile"
+              className={({ isActive }) =>
+                `flex items-center justify-between px-3 py-2 rounded text-xs font-medium transition-colors ${
+                  isActive
+                    ? 'bg-emerald-50 text-emerald-900 font-semibold'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`
+              }
+            >
+              <div className="flex items-center gap-2">
+                <UserCheck className="w-4 h-4 text-emerald-700" />
+                Hồ sơ Nông hộ
+              </div>
+              {!user?.is_profile_completed && (
+                <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+              )}
+            </NavLink>
+
             <Link
               to="/marketplace"
-              className="flex items-center gap-2 px-3 py-2 rounded text-slate-700 hover:bg-slate-100 text-xs font-medium"
+              className="flex items-center gap-2 px-3 py-2 rounded text-slate-700 hover:bg-slate-100 text-xs font-medium transition-colors"
             >
               <Store className="w-4 h-4 text-slate-500" />
               Xem Chợ nguồn cung
@@ -60,7 +105,7 @@ export function FarmerLayout() {
         </div>
       </aside>
 
-      <main className="flex-1 p-6">
+      <main className="flex-1">
         <Outlet />
       </main>
     </div>

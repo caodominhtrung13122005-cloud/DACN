@@ -35,24 +35,29 @@
 - ✅ Scaffold Laravel project in `backend/` (Laravel 10.50.3)
 - ✅ Configure `.env` (`mekagreen` database, app key, isolated testing DB)
 - ✅ Set up database & run migrations (Đầy đủ 14 bảng chuẩn hóa theo ERD V1: S0.4A, S0.4B, S0.4C1, S0.4C2 — 35/35 Feature Tests Passed)
-- ⬜ Create User model & authentication (Sanctum SPA session auth)
-- ⬜ Define API routes
-- ⬜ Build first API endpoints
+- ✅ Create User model & authentication (Sanctum SPA session auth, phone-only per PO-001)
+- ✅ Define API routes & controllers (Auth, Profile onboarding for Farmer & Buyer, RBAC, Admin override)
+- ⬜ Build Production Areas API (Phase S2)
+- ⬜ Build Crop Seasons & Farming Logs API (Phase S3)
+- ⬜ Build Harvest Listings & QR Traceability API (Phase S4)
+- ⬜ Build Procurement & Agreement Lifecycle API (Phase S5)
 
 ## 🎨 Frontend (React + Vite)
 - ✅ Scaffold React + Vite project in `frontend/`
 - ✅ Install dependencies (axios, react-router, leaflet, lucide-react, etc.)
 - ✅ Set up project structure (components/ui primitives, layouts, pages, styles)
-- ⬜ Connect to backend API (replace mockData with real API client)
-- ⬜ Build login / register authentication integration
-- ⬜ Build farmer dashboard and management screens
-- ⬜ Build buyer management screens
+- ✅ Connect to backend API client with CSRF and credentials
+- ✅ Build login / register authentication integration (PO-001 phone-only)
+- ✅ Build Farmer & Buyer Profile Onboarding forms & dashboard banners
+- ⬜ Build farmer dashboard and management screens (Production Areas, Seasons, Listings)
+- ⬜ Build buyer management screens (Marketplace, Proposals, Agreements)
 - ⬜ Build admin moderation screens
 
 ## 🧪 Testing & QA
-- ⬜ Backend unit tests
-- ⬜ Frontend component tests
-- ⬜ API integration tests
+- ✅ Backend feature tests (71 tests, 237 assertions, 100% pass on `mekagreen_testing`)
+- ✅ Frontend build verification (`npm run build` 0 errors)
+- ✅ E2E Browser testing for Farmer & Buyer onboarding flows (data persisted after F5 in `mekagreen`)
+- ⬜ API integration tests for remaining phases
 
 ## 🚀 Deployment
 - ⬜ Choose hosting provider
@@ -62,5 +67,5 @@
 
 ---
 > _Update this file as tasks are completed._
-> _Last updated: 2026-10-14 (ERD V1 Approved & Locked)_
+> _Last updated: 2026-10-22 (Phase S1C Completed & Verified)_
 

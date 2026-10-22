@@ -313,7 +313,7 @@ class AuthenticationTest extends BaseTestCase
         $this->assertAuthenticatedAs($user);
     }
 
-    public function test_successful_login_with_email_and_password(): void
+    public function test_login_rejects_email_and_strictly_requires_phone_per_po_001(): void
     {
         $user = User::factory()->create([
             'phone' => '0933445588',
@@ -329,17 +329,10 @@ class AuthenticationTest extends BaseTestCase
             'password' => 'CorrectPassword123!',
         ]);
 
-        $response->assertStatus(200)
-            ->assertJson([
-                'message' => 'Đăng nhập thành công.',
-                'user' => [
-                    'id' => $user->id,
-                    'email' => 'farmer.email@mekagreen.vn',
-                    'role' => 'FARMER',
-                ],
-            ]);
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['phone']);
 
-        $this->assertAuthenticatedAs($user);
+        $this->assertGuest();
     }
 
     public function test_failed_login_with_incorrect_password(): void

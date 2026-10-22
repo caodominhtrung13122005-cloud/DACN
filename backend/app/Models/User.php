@@ -47,6 +47,90 @@ class User extends Authenticatable
     ];
 
     /**
+     * The accessors to append to the model's array form.
+     *
+     * @var array<int, string>
+     */
+    protected $appends = [
+        'is_profile_completed',
+        'profile_status',
+    ];
+
+    /**
+     * Relationship with FarmerProfile.
+     */
+    public function farmerProfile()
+    {
+        return $this->hasOne(FarmerProfile::class, 'user_id');
+    }
+
+    /**
+     * Relationship with BuyerProfile.
+     */
+    public function buyerProfile()
+    {
+        return $this->hasOne(BuyerProfile::class, 'user_id');
+    }
+
+    /**
+     * Check if profile is complete.
+     */
+    public function isProfileComplete(): bool
+    {
+        if ($this->role === 'FARMER') {
+            $profile = $this->relationLoaded('farmerProfile')
+                ? $this->farmerProfile
+                : $this->farmerProfile()->first();
+
+            if (! $profile) {
+                return false;
+            }
+
+            return ! empty($profile->farm_name)
+                && ! empty($profile->contact_person)
+                && ! empty($profile->phone_contact)
+                && ! empty($profile->commune_code);
+        }
+
+        if ($this->role === 'BUYER') {
+            $profile = $this->relationLoaded('buyerProfile')
+                ? $this->buyerProfile
+                : $this->buyerProfile()->first();
+
+            if (! $profile) {
+                return false;
+            }
+
+            return ! empty($profile->company_name)
+                && ! empty($profile->buyer_type)
+                && ! empty($profile->commune_code)
+                && ! empty($profile->address_detail);
+        }
+
+        if ($this->role === 'ADMIN') {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Accessor for is_profile_completed attribute.
+     */
+    public function getIsProfileCompletedAttribute(): bool
+    {
+        return $this->isProfileComplete();
+    }
+
+    /**
+     * Accessor for profile_status attribute.
+     */
+    public function getProfileStatusAttribute(): string
+    {
+        return $this->isProfileComplete() ? 'COMPLETED' : 'INCOMPLETE';
+    }
+
+    /**
      * Check if user is a Farmer.
      */
     public function isFarmer(): bool

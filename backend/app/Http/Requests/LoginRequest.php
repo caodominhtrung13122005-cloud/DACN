@@ -22,7 +22,7 @@ class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'phone' => ['required', 'string'],
+            'phone' => ['required', 'string', 'regex:/^0[35789][0-9]{8}$/'],
             'password' => ['required', 'string'],
             'remember' => ['sometimes', 'boolean'],
         ];
@@ -36,7 +36,8 @@ class LoginRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'phone.required' => 'Số điện thoại hoặc Email là bắt buộc.',
+            'phone.required' => 'Số điện thoại là bắt buộc.',
+            'phone.regex' => 'Số điện thoại không đúng định dạng 10 chữ số của Việt Nam.',
             'password.required' => 'Mật khẩu là bắt buộc.',
         ];
     }

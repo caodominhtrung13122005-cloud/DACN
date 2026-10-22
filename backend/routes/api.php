@@ -1,21 +1,23 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ProfileController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
-| API Routes — MEKAGREEN Phase S1A
+| API Routes — MEKAGREEN Phase S1A & S1C
 |--------------------------------------------------------------------------
 |
-| Laravel Sanctum SPA Cookie Session Authentication
+| Laravel Sanctum SPA Cookie Session Authentication & Profile Onboarding
 |
 */
 
-// Public Authentication Endpoints
+// Public Authentication & Reference Endpoints
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login'])->name('login');
+Route::get('/administrative-units', [ProfileController::class, 'getAdministrativeUnits']);
 
 // Protected Authenticated Endpoints
 Route::middleware('auth:sanctum')->group(function () {
@@ -23,7 +25,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::get('/user', fn (Request $request) => $request->user());
 
-    // Role-Protected Endpoints (Server-Enforced Authorization)
+    // Self-Service Profile Endpoints (Role-aware)
+    Route::get('/profile', [ProfileController::class, 'getProfile']);
+
+    // Role-Protected Test Endpoints (Server-Enforced Authorization)
     Route::middleware('role:FARMER')->get('/test/farmer-only', function (Request $request) {
         return response()->json([
             'message' => 'Truy cập thành công khu vực Nông dân.',
@@ -46,5 +51,25 @@ Route::middleware('auth:sanctum')->group(function () {
             'user_id' => $request->user()->id,
             'role' => $request->user()->role,
         ]);
+    });
+
+    // Farmer Profile & Onboarding Endpoints
+    Route::middleware('role:FARMER')->prefix('farmer')->group(function () {
+        Route::get('/profile', [ProfileController::class, 'getFarmerProfile']);
+        Route::post('/profile', [ProfileController::class, 'updateFarmerProfile']);
+        Route::put('/profile', [ProfileController::class, 'updateFarmerProfile']);
+    });
+
+    // Buyer Profile & Onboarding Endpoints
+    Route::middleware('role:BUYER')->prefix('buyer')->group(function () {
+        Route::get('/profile', [ProfileController::class, 'getBuyerProfile']);
+        Route::post('/profile', [ProfileController::class, 'updateBuyerProfile']);
+        Route::put('/profile', [ProfileController::class, 'updateBuyerProfile']);
+    });
+
+    // Admin Management & Profile Overrides
+    Route::middleware('role:ADMIN')->prefix('admin')->group(function () {
+        Route::get('/users/{user}/profile', [ProfileController::class, 'adminGetUserProfile']);
+        Route::put('/users/{user}/profile', [ProfileController::class, 'adminUpdateUserProfile']);
     });
 });

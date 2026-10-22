@@ -65,7 +65,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             disabled={disabled}
             required={required}
             value={value}
-            defaultValue={defaultValue}
+            {...(value === undefined ? { defaultValue } : {})}
             aria-invalid={Boolean(error)}
             aria-describedby={describedBy}
             className={`w-full appearance-none rounded-[var(--radius-md,8px)] bg-white text-[var(--color-text-primary)] transition-colors text-base md:text-sm pl-3.5 pr-10 py-2 min-h-[44px] md:min-h-[40px] ${
