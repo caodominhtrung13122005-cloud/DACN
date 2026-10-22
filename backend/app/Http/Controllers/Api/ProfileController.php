@@ -11,6 +11,8 @@ use App\Models\FarmerProfile;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 
 class ProfileController extends Controller
 {
@@ -164,15 +166,21 @@ class ProfileController extends Controller
         return response()->json([
             'data' => $provinces,
             'total_provinces' => $provinces->count(),
-            'notice' => 'Danh mục hành chính chuẩn hóa Nam Bộ (Đồng Tháp - Xã Mỹ Đức Tây). Dữ liệu 34 tỉnh toàn quốc đang chờ bảng chính thức.',
+            'notice' => 'Danh mục hành chính chuẩn hóa Nam Bộ theo QĐ 19/2025/QĐ-TTg (Tỉnh Đồng Tháp: 82 - Xã Mỹ Đức Tây: 28405).',
         ], 200);
     }
 
     /**
      * Admin view another user's profile.
      */
-    public function adminGetUserProfile(User $user): JsonResponse
+    public function adminGetUserProfile(Request $request, User $user): JsonResponse
     {
+        if (! $request->user() || ! $request->user()->isAdmin()) {
+            return response()->json([
+                'message' => 'Bạn không có quyền thực hiện thao tác quản trị.',
+            ], 403);
+        }
+
         if ($user->isFarmer()) {
             $profile = FarmerProfile::with('commune.parent')->where('user_id', $user->id)->first();
         } elseif ($user->isBuyer()) {
@@ -194,6 +202,12 @@ class ProfileController extends Controller
      */
     public function adminUpdateUserProfile(Request $request, User $user): JsonResponse
     {
+        if (! $request->user() || ! $request->user()->isAdmin()) {
+            return response()->json([
+                'message' => 'Bạn không có quyền thực hiện thao tác quản trị.',
+            ], 403);
+        }
+
         if ($user->isFarmer()) {
             $validated = $request->validate([
                 'farm_name' => ['required', 'string', 'max:150'],
@@ -208,6 +222,17 @@ class ProfileController extends Controller
             $profile = FarmerProfile::updateOrCreate(['user_id' => $user->id], $validated);
             $profile->load('commune.parent');
 
+            // Audit log: actor_id, target_user_id, timestamp, operation type, changed field names
+            // Strictly exclude sensitive values (passwords, tokens, phone numbers, addresses)
+            Log::info('Admin updated farmer profile', [
+                'action' => 'ADMIN_UPDATE_PROFILE',
+                'actor_id' => $request->user()->id,
+                'target_user_id' => $user->id,
+                'target_role' => $user->role,
+                'timestamp' => now()->toIso8601String(),
+                'changed_fields' => array_keys($validated),
+            ]);
+
             return response()->json([
                 'message' => 'Admin cập nhật hồ sơ nông dân thành công.',
                 'profile' => $profile,
@@ -217,7 +242,18 @@ class ProfileController extends Controller
         if ($user->isBuyer()) {
             $validated = $request->validate([
                 'company_name' => ['required', 'string', 'max:150'],
-                'buyer_type' => ['required', 'string'],
+                'buyer_type' => [
+                    'required',
+                    Rule::in([
+                        'TRADER',
+                        'PURCHASING_COMPANY',
+                        'WHOLESALER',
+                        'PROCESSOR',
+                        'EXPORTER',
+                        'COOPERATIVE_BUYER',
+                        'OTHER',
+                    ]),
+                ],
                 'commune_code' => ['required', 'string', 'exists:administrative_units,code'],
                 'address_detail' => ['required', 'string', 'max:255'],
                 'tax_code' => ['nullable', 'string', 'max:30'],
@@ -227,6 +263,17 @@ class ProfileController extends Controller
 
             $profile = BuyerProfile::updateOrCreate(['user_id' => $user->id], $validated);
             $profile->load('commune.parent');
+
+            // Audit log: actor_id, target_user_id, timestamp, operation type, changed field names
+            // Strictly exclude sensitive values (passwords, tokens, phone numbers, addresses)
+            Log::info('Admin updated buyer profile', [
+                'action' => 'ADMIN_UPDATE_PROFILE',
+                'actor_id' => $request->user()->id,
+                'target_user_id' => $user->id,
+                'target_role' => $user->role,
+                'timestamp' => now()->toIso8601String(),
+                'changed_fields' => array_keys($validated),
+            ]);
 
             return response()->json([
                 'message' => 'Admin cập nhật hồ sơ thương nhân thành công.',

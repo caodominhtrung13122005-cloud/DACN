@@ -8,6 +8,7 @@ use App\Models\FarmerProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Laravel\Sanctum\Sanctum;
 use Tests\CreatesApplication;
 
@@ -50,23 +51,23 @@ class ProfileOnboardingTest extends BaseTestCase
     private function seedAdministrativeUnits(): void
     {
         DB::table('administrative_units')->insert([
-            'code' => 'DT',
+            'code' => '82',
             'name' => 'Tỉnh Đồng Tháp',
             'level' => 'PROVINCE',
             'parent_code' => null,
             'historical_names' => null,
-            'centroid_latitude' => 10.4285000,
-            'centroid_longitude' => 105.9520000,
+            'centroid_latitude' => null,
+            'centroid_longitude' => null,
         ]);
 
         DB::table('administrative_units')->insert([
-            'code' => 'DT_MDT',
+            'code' => '28405',
             'name' => 'Xã Mỹ Đức Tây',
             'level' => 'COMMUNE',
-            'parent_code' => 'DT',
+            'parent_code' => '82',
             'historical_names' => 'Cái Bè, Tiền Giang cũ',
-            'centroid_latitude' => 10.4285000,
-            'centroid_longitude' => 105.9520000,
+            'centroid_latitude' => null,
+            'centroid_longitude' => null,
         ]);
     }
 
@@ -105,7 +106,7 @@ class ProfileOnboardingTest extends BaseTestCase
             'phone_contact' => '0912345678',
             'zalo_phone' => '0912345678',
             'facebook_url' => 'https://facebook.com/nongtraisenhong',
-            'commune_code' => 'DT_MDT',
+            'commune_code' => '28405',
             'address_detail' => 'Ấp Mỹ Hòa, cạnh cầu Cái Thia',
         ];
 
@@ -118,12 +119,12 @@ class ProfileOnboardingTest extends BaseTestCase
                 'profile' => [
                     'farm_name' => 'Nông trại Sen Hồng Mỹ Đức',
                     'contact_person' => 'Nguyễn Văn Nông',
-                    'commune_code' => 'DT_MDT',
+                    'commune_code' => '28405',
                     'commune' => [
-                        'code' => 'DT_MDT',
+                        'code' => '28405',
                         'name' => 'Xã Mỹ Đức Tây',
                         'parent' => [
-                            'code' => 'DT',
+                            'code' => '82',
                             'name' => 'Tỉnh Đồng Tháp',
                         ],
                     ],
@@ -134,7 +135,7 @@ class ProfileOnboardingTest extends BaseTestCase
         $this->assertDatabaseHas('farmer_profiles', [
             'user_id' => $farmer->id,
             'farm_name' => 'Nông trại Sen Hồng Mỹ Đức',
-            'commune_code' => 'DT_MDT',
+            'commune_code' => '28405',
         ]);
 
         // 4. Persistence check: subsequent GET /api/me and GET /api/farmer/profile
@@ -181,7 +182,7 @@ class ProfileOnboardingTest extends BaseTestCase
         $payload = [
             'company_name' => 'Công Ty CP Nông Sản Xuất Khẩu Mekong',
             'buyer_type' => 'PURCHASING_COMPANY',
-            'commune_code' => 'DT_MDT',
+            'commune_code' => '28405',
             'address_detail' => 'Số 123 Quốc lộ 1A, Xã Mỹ Đức Tây',
             'tax_code' => '1201556889',
             'warehouse_info' => 'Kho mát 500 tấn tiêu chuẩn HACCP',
@@ -197,7 +198,7 @@ class ProfileOnboardingTest extends BaseTestCase
                 'profile' => [
                     'company_name' => 'Công Ty CP Nông Sản Xuất Khẩu Mekong',
                     'buyer_type' => 'PURCHASING_COMPANY',
-                    'commune_code' => 'DT_MDT',
+                    'commune_code' => '28405',
                     'tax_code' => '1201556889',
                 ],
             ]);
@@ -206,7 +207,7 @@ class ProfileOnboardingTest extends BaseTestCase
         $this->assertDatabaseHas('buyer_profiles', [
             'user_id' => $buyer->id,
             'company_name' => 'Công Ty CP Nông Sản Xuất Khẩu Mekong',
-            'commune_code' => 'DT_MDT',
+            'commune_code' => '28405',
             'buyer_type' => 'PURCHASING_COMPANY',
         ]);
 
@@ -230,7 +231,7 @@ class ProfileOnboardingTest extends BaseTestCase
         $this->postJson('/api/buyer/profile', [
             'company_name' => 'Công ty trái cây',
             'buyer_type' => 'TRADER',
-            'commune_code' => 'DT_MDT',
+            'commune_code' => '28405',
             'address_detail' => 'Địa chỉ mẫu',
         ])->assertStatus(403);
     }
@@ -245,7 +246,7 @@ class ProfileOnboardingTest extends BaseTestCase
             'farm_name' => 'Nông trại trái cây',
             'contact_person' => 'Chủ vườn',
             'phone_contact' => '0912345678',
-            'commune_code' => 'DT_MDT',
+            'commune_code' => '28405',
         ])->assertStatus(403);
     }
 
@@ -260,7 +261,7 @@ class ProfileOnboardingTest extends BaseTestCase
             'farm_name' => 'Vườn Nông Dân B',
             'contact_person' => 'Bác B',
             'phone_contact' => '0922222222',
-            'commune_code' => 'DT_MDT',
+            'commune_code' => '28405',
         ]);
 
         // Acting as Farmer A
@@ -270,7 +271,7 @@ class ProfileOnboardingTest extends BaseTestCase
             'farm_name' => 'Vườn Của Nông Dân A',
             'contact_person' => 'Anh A',
             'phone_contact' => '0911111111',
-            'commune_code' => 'DT_MDT',
+            'commune_code' => '28405',
         ];
 
         $res = $this->postJson('/api/farmer/profile', $payload);
@@ -331,7 +332,7 @@ class ProfileOnboardingTest extends BaseTestCase
             'farm_name' => 'Vườn do Admin duyệt cập nhật',
             'contact_person' => 'Nông Dân C',
             'phone_contact' => '0933333333',
-            'commune_code' => 'DT_MDT',
+            'commune_code' => '28405',
         ]);
 
         $updateRes->assertStatus(200)
@@ -346,6 +347,87 @@ class ProfileOnboardingTest extends BaseTestCase
             'user_id' => $farmer->id,
             'farm_name' => 'Vườn do Admin duyệt cập nhật',
         ]);
+    }
+
+    public function test_admin_update_buyer_profile_with_invalid_buyer_type_returns_422(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $buyer = User::factory()->buyer()->create();
+
+        Sanctum::actingAs($admin);
+
+        $res = $this->putJson("/api/admin/users/{$buyer->id}/profile", [
+            'company_name' => 'Công Ty Test',
+            'buyer_type' => 'INVALID_BUYER_ENUM_TYPE',
+            'commune_code' => '28405',
+            'address_detail' => 'Số 1 đường hoa',
+        ]);
+
+        $res->assertStatus(422)
+            ->assertJsonValidationErrors(['buyer_type']);
+    }
+
+    public function test_non_admin_cannot_access_admin_profile_endpoints(): void
+    {
+        $farmer = User::factory()->farmer()->create();
+        $otherUser = User::factory()->buyer()->create();
+
+        Sanctum::actingAs($farmer);
+
+        // Non-admin GET returns 403
+        $this->getJson("/api/admin/users/{$otherUser->id}/profile")
+            ->assertStatus(403);
+
+        // Non-admin PUT returns 403
+        $this->putJson("/api/admin/users/{$otherUser->id}/profile", [
+            'company_name' => 'Hacked Company',
+            'buyer_type' => 'TRADER',
+            'commune_code' => '28405',
+            'address_detail' => 'Hacked Address',
+        ])->assertStatus(403);
+    }
+
+    public function test_admin_update_profile_writes_audit_log_without_sensitive_data(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $buyer = User::factory()->buyer()->create();
+
+        Sanctum::actingAs($admin);
+
+        Log::spy();
+
+        $res = $this->putJson("/api/admin/users/{$buyer->id}/profile", [
+            'company_name' => 'Công Ty Nông Sản Nam Bộ',
+            'buyer_type' => 'EXPORTER',
+            'commune_code' => '28405',
+            'address_detail' => 'Khu công nghiệp Sa Đéc',
+            'tax_code' => '1201999888',
+        ]);
+
+        $res->assertStatus(200);
+
+        Log::shouldHaveReceived('info')->withArgs(function ($message, $context) use ($admin, $buyer) {
+            if ($message !== 'Admin updated buyer profile') {
+                return false;
+            }
+
+            // Verify audit fields
+            $validMeta = ($context['action'] === 'ADMIN_UPDATE_PROFILE')
+                && ($context['actor_id'] === $admin->id)
+                && ($context['target_user_id'] === $buyer->id)
+                && ($context['target_role'] === 'BUYER')
+                && isset($context['timestamp'])
+                && is_array($context['changed_fields']);
+
+            // Verify NO sensitive values in log
+            $noSensitiveValues = ! isset($context['password'])
+                && ! isset($context['phone'])
+                && ! isset($context['phone_contact'])
+                && ! isset($context['address_detail'])
+                && ! isset($context['tax_code']);
+
+            return $validMeta && $noSensitiveValues;
+        })->once();
     }
 
     public function test_get_administrative_units_returns_hierarchy(): void
