@@ -44,4 +44,13 @@ class AdministrativeUnit extends Model
     {
         return $this->hasMany(AdministrativeUnit::class, 'parent_code', 'code');
     }
+
+    /**
+     * Production areas in this administrative unit.
+     */
+    public function productionAreas(): HasMany
+    {
+        return $this->hasMany(ProductionArea::class, 'commune_code', 'code');
+    }
 }
+

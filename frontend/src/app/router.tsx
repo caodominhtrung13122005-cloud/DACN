@@ -14,6 +14,8 @@ import { LoginPage } from '../pages/public/LoginPage'
 import { RegisterPage } from '../pages/public/RegisterPage'
 import { FarmerPlaceholderPage } from '../pages/farmer/FarmerPlaceholderPage'
 import { FarmerProfilePage } from '../pages/farmer/FarmerProfilePage'
+import { ProductionAreaListPage } from '../pages/farmer/ProductionAreaListPage'
+import { ProductionAreaCreatePage } from '../pages/farmer/ProductionAreaCreatePage'
 import { BuyerPlaceholderPage } from '../pages/buyer/BuyerPlaceholderPage'
 import { BuyerProfilePage } from '../pages/buyer/BuyerProfilePage'
 import { AdminPlaceholderPage } from '../pages/admin/AdminPlaceholderPage'
@@ -63,6 +65,8 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <FarmerPlaceholderPage /> },
       { path: 'profile', element: <FarmerProfilePage /> },
+      { path: 'production-areas', element: <ProductionAreaListPage /> },
+      { path: 'production-areas/new', element: <ProductionAreaCreatePage /> },
       { path: '*', element: <FarmerPlaceholderPage /> },
     ],
   },

@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, LogOut, Sprout, Store, UserCheck } from 'lucide-react'
+import { LayoutDashboard, LogOut, Sprout, Store, Trees, UserCheck } from 'lucide-react'
 import { Button } from '../components/ui'
 import { useAuth } from '../features/auth'
 
@@ -61,6 +61,20 @@ export function FarmerLayout() {
             >
               <LayoutDashboard className="w-4 h-4 text-emerald-700" />
               Bảng điều khiển
+            </NavLink>
+
+            <NavLink
+              to="/farmer/production-areas"
+              className={({ isActive }) =>
+                `flex items-center gap-2 px-3 py-2 rounded text-xs font-medium transition-colors ${
+                  isActive
+                    ? 'bg-emerald-50 text-emerald-900 font-semibold'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`
+              }
+            >
+              <Trees className="w-4 h-4 text-emerald-700" />
+              Vùng sản xuất
             </NavLink>
 
             <NavLink

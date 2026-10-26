@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ProductionAreaController;
 use App\Http\Controllers\Api\ProfileController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -58,6 +59,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/profile', [ProfileController::class, 'getFarmerProfile']);
         Route::post('/profile', [ProfileController::class, 'updateFarmerProfile']);
         Route::put('/profile', [ProfileController::class, 'updateFarmerProfile']);
+
+        // Phase S2.1 & S2.2: Production Areas API (Read & Write)
+        Route::get('/production-areas', [ProductionAreaController::class, 'index']);
+        Route::post('/production-areas', [ProductionAreaController::class, 'store']);
+        Route::get('/production-areas/{id}', [ProductionAreaController::class, 'show']);
+        Route::put('/production-areas/{id}', [ProductionAreaController::class, 'update']);
     });
 
     // Buyer Profile & Onboarding Endpoints

@@ -73,6 +73,14 @@ class User extends Authenticatable
     }
 
     /**
+     * Relationship with ProductionArea.
+     */
+    public function productionAreas()
+    {
+        return $this->hasMany(ProductionArea::class, 'farmer_id', 'id');
+    }
+
+    /**
      * Check if profile is complete.
      */
     public function isProfileComplete(): bool
