@@ -113,8 +113,9 @@ export function Drawer({
   return (
     <div
       role="presentation"
+      data-lenis-prevent
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-50 bg-slate-900/40"
+      className="fixed inset-0 z-50 bg-slate-900/40 pointer-events-auto"
     >
       <div
         ref={drawerRef}

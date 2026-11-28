@@ -995,4 +995,238 @@ class ProductionAreaTest extends BaseTestCase
             'name' => 'Vùng Kiểm Tra Mass Assignment',
         ]);
     }
+
+    /**
+     * Test 29: AdministrativeUnitSeeder populates all 8 post-2025 Southern Vietnam provinces and all 854 official communes without fabricating unverified centroids.
+     */
+    public function test_seeder_populates_all_8_southern_provinces_and_854_official_communes_without_unverified_centroids(): void
+    {
+        $this->seed(\Database\Seeders\AdministrativeUnitSeeder::class);
+
+        $res = $this->getJson('/api/administrative-units');
+        $res->assertStatus(200)
+            ->assertJsonPath('total_provinces', 8);
+
+        $provinces = collect($res->json('data'));
+        $expectedCounts = [
+            '75' => 95,
+            '79' => 168,
+            '80' => 96,
+            '82' => 102,
+            '86' => 124,
+            '91' => 102,
+            '92' => 103,
+            '96' => 64,
+        ];
+        $this->assertEqualsCanonicalizing(array_keys($expectedCounts), $provinces->pluck('code')->all());
+
+        $totalCommunes = 0;
+        foreach ($provinces as $prov) {
+            $code = $prov['code'];
+            $this->assertCount($expectedCounts[$code], $prov['communes'], "Province {$code} must have {$expectedCounts[$code]} communes");
+            $this->assertNull($prov['centroid_latitude'], "Province {$code} must not have fabricated centroid");
+            $this->assertNull($prov['centroid_longitude'], "Province {$code} must not have fabricated centroid");
+
+            foreach ($prov['communes'] as $comm) {
+                $this->assertMatchesRegularExpression('/^\d{5}$/', $comm['code']);
+                $this->assertNull($comm['centroid_latitude'], "Commune {$comm['code']} must not have unverified centroid");
+                $this->assertNull($comm['centroid_longitude'], "Commune {$comm['code']} must not have unverified centroid");
+                $totalCommunes++;
+            }
+        }
+
+        $this->assertEquals(854, $totalCommunes);
+    }
+
+    /**
+     * Test 30: GPS mismatch does NOT hard-block valid coordinates with 422, but surfaces an advisory gps_mismatch_warning in Resource.
+     */
+    public function test_gps_mismatch_allows_valid_coordinates_with_advisory_warning(): void
+    {
+        $this->seed(\Database\Seeders\AdministrativeUnitSeeder::class);
+
+        $farmer = $this->createFarmerWithCompletedProfile();
+        Sanctum::actingAs($farmer);
+
+        // 1. Submitting TP.HCM coordinates (10.8370990, 106.8302630) for Dong Thap commune 28405 is NOT hard-blocked with 422,
+        //    and returns an advisory gps_mismatch_warning in the 201 response!
+        $mismatchRes = $this->postJson('/api/farmer/production-areas', [
+            'name' => 'Vườn Tọa Độ TP.HCM Kèm Cảnh Báo',
+            'commune_code' => '28405', // Xã Mỹ Đức Tây, Tỉnh Đồng Tháp
+            'area_value' => '2.50',
+            'area_unit' => 'ha',
+            'exact_latitude' => '10.8370990',
+            'exact_longitude' => '106.8302630',
+        ]);
+
+        $mismatchRes->assertStatus(201);
+        $this->assertNotNull($mismatchRes->json('data.gps_mismatch_warning'));
+
+        // 2. Submitting the same TP.HCM coordinates for Ward Long Binh (26833, TP.HCM - 79) succeeds with null warning!
+        $matchRes = $this->postJson('/api/farmer/production-areas', [
+            'name' => 'Vườn Đúng Địa Bàn Long Bình TP.HCM',
+            'commune_code' => '26833', // Phường Long Bình, TP. Hồ Chí Minh
+            'area_value' => '2.50',
+            'area_unit' => 'ha',
+            'exact_latitude' => '10.8370990',
+            'exact_longitude' => '106.8302630',
+        ]);
+
+        $matchRes->assertStatus(201)
+            ->assertJsonPath('data.gps_mismatch_warning', null);
+    }
+
+    /**
+     * Test 31: Area unit ceiling prevents accidental 1500 ha entry while allowing 1500 m2.
+     */
+    public function test_area_unit_ceiling_rejects_1500_ha_and_accepts_1500_m2(): void
+    {
+        $farmer = $this->createFarmerWithCompletedProfile();
+        Sanctum::actingAs($farmer);
+
+        // 1500 ha is rejected as unit confusion (> 500 ha ceiling)
+        $this->postJson('/api/farmer/production-areas', [
+            'name' => 'Vườn Nhầm Đơn Vị 1500 ha',
+            'commune_code' => '28405',
+            'area_value' => '1500',
+            'area_unit' => 'ha',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['area_value']);
+
+        // 1500 m2 is accepted
+        $this->postJson('/api/farmer/production-areas', [
+            'name' => 'Vườn Đúng Đơn Vị 1500 m2',
+            'commune_code' => '28405',
+            'area_value' => '1500',
+            'area_unit' => 'm2',
+        ])->assertStatus(201)
+            ->assertJsonPath('data.area_value', '1500.00')
+            ->assertJsonPath('data.area_unit', 'm2');
+    }
+
+    /**
+     * Test 32: Farmer can update commune_code on an existing production area to resolve administrative mismatch,
+     * and advisory GPS mismatch warning recomputes dynamically without hard-blocking valid GPS edits.
+     */
+    public function test_farmer_can_update_commune_code_and_recompute_advisory_gps_warning(): void
+    {
+        $this->seed(\Database\Seeders\AdministrativeUnitSeeder::class);
+
+        $farmer = $this->createFarmerWithCompletedProfile();
+        Sanctum::actingAs($farmer);
+
+        // Start with TP.HCM coordinates tagged under Dong Thap (legacy mismatch state)
+        $createRes = $this->postJson('/api/farmer/production-areas', [
+            'name' => 'Vườn Cần Cập Nhật Địa Bàn',
+            'commune_code' => '28405', // Xã Mỹ Đức Tây, Tỉnh Đồng Tháp
+            'area_value' => '2.50',
+            'area_unit' => 'ha',
+            'exact_latitude' => '10.8370990',
+            'exact_longitude' => '106.8302630',
+        ])->assertStatus(201);
+
+        $areaId = $createRes->json('data.id');
+        $this->assertNotNull($createRes->json('data.gps_mismatch_warning'));
+
+        // Update commune_code to Phường Long Bình (26833, Thành phố Hồ Chí Minh) matching the TP.HCM GPS
+        $updateMatchRes = $this->putJson("/api/farmer/production-areas/{$areaId}", [
+            'commune_code' => '26833',
+            'exact_latitude' => '10.8370990',
+            'exact_longitude' => '106.8302630',
+        ]);
+
+        $updateMatchRes->assertStatus(200)
+            ->assertJsonPath('data.commune_code', '26833')
+            ->assertJsonPath('data.commune.parent.code', '79')
+            ->assertJsonPath('data.gps_mismatch_warning', null);
+
+        $this->assertDatabaseHas('production_areas', [
+            'id' => $areaId,
+            'commune_code' => '26833',
+        ]);
+
+        // Switching back to a mismatched commune + valid GPS is still allowed (200) with advisory warning
+        $updateMismatchRes = $this->putJson("/api/farmer/production-areas/{$areaId}", [
+            'commune_code' => '28405',
+            'exact_latitude' => '10.8370990',
+            'exact_longitude' => '106.8302630',
+        ]);
+
+        $updateMismatchRes->assertStatus(200)
+            ->assertJsonPath('data.commune_code', '28405');
+        $this->assertNotNull($updateMismatchRes->json('data.gps_mismatch_warning'));
+
+        // Invalid or province-level code on update must still be rejected with 422
+        $this->putJson("/api/farmer/production-areas/{$areaId}", [
+            'commune_code' => '79',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['commune_code']);
+    }
+
+    /**
+     * Test 33 (P1-2 & P1-3): Partial PUT validates effective merged GPS pair & 500 ha ceiling,
+     * and blocks cross-tenant IDOR validation oracle with 403 before field checks.
+     */
+    public function test_p1_partial_put_guards_gps_pair_and_500_ha_ceiling_and_blocks_idor_validation_oracle(): void
+    {
+        $owner = $this->createFarmerWithCompletedProfile();
+        $intruder = $this->createFarmerWithCompletedProfile();
+
+        // Area with existing GPS & area_value = 1500.00 m2
+        $area = ProductionArea::create([
+            'farmer_id' => $owner->id,
+            'commune_code' => '28405',
+            'name' => 'Vườn Partial PUT P1',
+            'area_value' => '1500.00',
+            'area_unit' => 'm2',
+            'exact_latitude' => '10.3512345',
+            'exact_longitude' => '105.8912345',
+            'is_gps_public' => false,
+            'status' => 'ACTIVE',
+        ]);
+
+        // P1-3: Intruder sending invalid partial/validation fields on owner's area MUST receive 403 (NOT 422 oracle)
+        Sanctum::actingAs($intruder);
+        $this->putJson("/api/farmer/production-areas/{$area->id}", [
+            'area_unit' => 'ha',
+        ])->assertStatus(403);
+        $this->putJson("/api/farmer/production-areas/{$area->id}", [
+            'exact_latitude' => null,
+        ])->assertStatus(403);
+
+        Sanctum::actingAs($owner);
+
+        // P1-2a: Clearing ONLY exact_latitude while exact_longitude exists MUST return 422 (never HTTP 500 CHECK error)
+        $this->putJson("/api/farmer/production-areas/{$area->id}", [
+            'exact_latitude' => null,
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['exact_latitude']);
+
+        // P1-2b: Changing ONLY area_unit from m2 to ha on existing 1500.00 area MUST reject > 500 ha ceiling (422)
+        $this->putJson("/api/farmer/production-areas/{$area->id}", [
+            'area_unit' => 'ha',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['area_value']);
+
+        // Confirm DB remained clean and intact
+        $area->refresh();
+        $this->assertEquals('m2', $area->area_unit);
+        $this->assertEquals('1500.00', $area->area_value);
+        $this->assertEquals('10.3512345', $area->exact_latitude);
+        $this->assertEquals('105.8912345', $area->exact_longitude);
+
+        // Area with NULL GPS: setting ONLY exact_latitude MUST return 422
+        $noGpsArea = ProductionArea::create([
+            'farmer_id' => $owner->id,
+            'commune_code' => '28405',
+            'name' => 'Vườn Chưa Có GPS P1',
+            'area_value' => '2.00',
+            'area_unit' => 'ha',
+            'status' => 'ACTIVE',
+        ]);
+        $this->putJson("/api/farmer/production-areas/{$noGpsArea->id}", [
+            'exact_latitude' => '10.3512345',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['exact_latitude']);
+    }
 }

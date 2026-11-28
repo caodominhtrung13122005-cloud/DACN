@@ -34,6 +34,7 @@ import {
   Textarea,
   useToast,
 } from '../../components/ui'
+import { FarmingWorkspaceShowcase } from '../../features/farming/ui/showcase/FarmingWorkspaceShowcase'
 import type {
   AgreementStatus,
   ListingStatus,
@@ -41,6 +42,7 @@ import type {
 } from '../../types/status'
 
 export function DevPrimitivesPreviewPage() {
+  const [viewSection, setViewSection] = useState<'farming' | 'base'>('farming')
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
   const [activeTab, setActiveTab] = useState('listings')
@@ -70,12 +72,57 @@ export function DevPrimitivesPreviewPage() {
   ]
 
   return (
-    <div className="p-8 max-w-4xl mx-auto space-y-12">
-      <div className="p-4 border border-amber-300 bg-amber-50 rounded-lg text-amber-900 font-semibold text-sm">
-        ⚠️ DEV PREVIEW ONLY — Trang kiểm thử nội bộ cho UI Primitives (10B.1), Container & Feedback (10B.2), Data Display & Navigation (10B.3). Không thuộc luồng sản phẩm chính thức.
+    <div className="min-h-screen bg-[#FAFAF7]">
+      {/* Top Mode Switcher Bar */}
+      <div className="border-b border-stone-200 bg-white sticky top-0 z-40 px-4 py-3 shadow-xs">
+        <div className="max-w-7xl xl:max-w-[1380px] 2xl:max-w-[1440px] mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <span className="font-heading font-bold text-emerald-900 text-sm sm:text-base">
+              MEKAGREEN Dev Preview
+            </span>
+            <span className="text-xs px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 border border-stone-200">
+              Internal Only
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setViewSection('farming')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                viewSection === 'farming'
+                  ? 'bg-emerald-700 text-white shadow-xs'
+                  : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+              }`}
+            >
+              🌾 Farming Workspace UI (UI-R02)
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewSection('base')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                viewSection === 'base'
+                  ? 'bg-emerald-700 text-white shadow-xs'
+                  : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+              }`}
+            >
+              🧩 Base UI Primitives
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* 1. Buttons */}
+      {viewSection === 'farming' ? (
+        <div className="p-4 sm:p-8 max-w-7xl xl:max-w-[1380px] 2xl:max-w-[1440px] mx-auto">
+          <FarmingWorkspaceShowcase />
+        </div>
+      ) : (
+        <div className="p-8 max-w-4xl mx-auto space-y-12">
+          <div className="p-4 border border-amber-300 bg-amber-50 rounded-lg text-amber-900 font-semibold text-sm">
+            ⚠️ DEV PREVIEW ONLY — Trang kiểm thử nội bộ cho UI Primitives (10B.1), Container & Feedback (10B.2), Data Display & Navigation (10B.3). Không thuộc luồng sản phẩm chính thức.
+          </div>
+
+          {/* 1. Buttons */}
       <section className="space-y-4">
         <h2 className="text-xl font-bold border-b pb-2">1. Button Variants & Sizes</h2>
         <div className="flex flex-wrap items-center gap-3">
@@ -483,6 +530,8 @@ export function DevPrimitivesPreviewPage() {
           </div>
         </div>
       </section>
+        </div>
+      )}
     </div>
   )
 }

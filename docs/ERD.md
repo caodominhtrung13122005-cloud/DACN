@@ -26,7 +26,7 @@
    - **Mức giá & Điều khoản:** Giữ định dạng văn bản linh hoạt (`VARCHAR(100)`) cho MVP để phản ánh chính xác thực tế thương thảo nông sản (giá tham khảo, giá đề xuất, giá chốt). Bảo toàn snapshot điều khoản và mức giá giống hệt nhau khi hai bên xác nhận thỏa thuận. Bộ lọc theo giá số (numeric price filtering) tạm hoãn sau MVP.
    - **Tọa độ:** `DECIMAL(10, 7)` cho cả Vĩ độ (-90 đến 90) và Kinh độ (-180 đến 180).
    - **Diện tích:** `DECIMAL(8, 2) UNSIGNED` kết hợp đơn vị chuẩn `ha` hoặc `m2`.
-6. **Tổng số bảng trong hệ thống:** Đúng **14 bảng chuẩn hóa**, phân loại thành 6 nhóm nghiệp vụ.
+6. **Tổng số bảng trong hệ thống:** **20 bảng nghiệp vụ chuẩn hóa** (14 bảng lõi ban đầu + 5 bảng Thư viện cây trồng `2026_10_18_*` + bảng `buyer_demands` ở Giai đoạn 3 `2026_11_21_000004`). SQL DDL đầy đủ được đồng bộ tại [mekagreen_schema_20_tables.sql](./erd/mekagreen_schema_20_tables.sql).
 
 ---
 
@@ -159,14 +159,15 @@ Hỗ trợ tìm kiếm, lọc theo 2 cấp: Tỉnh/TP $\rightarrow$ Xã/Phườn
 | `area_unit` | `ENUM('ha', 'm2')` | `NOT NULL DEFAULT 'ha'` | Đơn vị diện tích chuẩn |
 | `exact_latitude` | `DECIMAL(10, 7)` | `NULL` | Tọa độ GPS chính xác (Nông dân chấm trên bản đồ) |
 | `exact_longitude` | `DECIMAL(10, 7)` | `NULL` | Tọa độ GPS chính xác |
-| `is_gps_public` | `TINYINT(1)` | `NOT NULL DEFAULT 0` | **0 = Bảo mật mặc định, 1 = Công khai (ADR-009)** |
+| `is_gps_public` | `TINYINT(1)` | `NOT NULL DEFAULT 0` | **0 = Bảo mật mặc định, 1 = Công khai GPS chính xác (ADR-009)** |
+| `is_stats_public` | `TINYINT(1)` | `NOT NULL DEFAULT 0` | **0 = Không đưa vào thống kê bản đồ `/map`, 1 = Cho phép tổng hợp ẩn danh cấp tỉnh (tách biệt hoàn toàn với `is_gps_public`)** |
 | `farming_standard` | `VARCHAR(150)` | `NULL` | Tiêu chuẩn canh tác tự khai báo (vd: VietGAP nội bộ) |
 | `status` | `ENUM('ACTIVE', 'INACTIVE')` | `NOT NULL DEFAULT 'ACTIVE'` | Trạng thái vùng trồng |
 | `created_at` | `TIMESTAMP` | `NOT NULL DEFAULT CURRENT_TIMESTAMP` | |
 | `updated_at` | `TIMESTAMP` | `NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP` | |
 
 * **Constraints:** `CONSTRAINT chk_prod_area_gps_pair CHECK ((exact_latitude IS NULL AND exact_longitude IS NULL) OR (exact_latitude BETWEEN -90 AND 90 AND exact_longitude BETWEEN -180 AND 180))`
-* **Indexes:** `idx_prod_areas_farmer (farmer_id)`, `idx_prod_areas_commune (commune_code)`.
+* **Indexes:** `idx_prod_areas_farmer (farmer_id)`, `idx_prod_areas_commune (commune_code)`, `idx_prod_areas_stats_public (is_stats_public, status, commune_code, farmer_id)`.
 
 ---
 
@@ -190,25 +191,30 @@ Lưu tài liệu do nhà vườn tải lên phục vụ Quản trị viên rà s
 ### Nhóm 3: Mùa vụ & Nhật ký Canh tác (3 bảng)
 
 #### 3.7. Bảng `crop_seasons` (Mùa vụ canh tác)
-Mỗi đợt chăm sóc cây trồng gắn liền với một vùng sản xuất (T-11). **Lưu trữ gốc của nông sản (`crop_name`) và giống (`variety`)**.
+Mỗi đợt chăm sóc cây trồng gắn liền với một vùng sản xuất (T-11). **Lưu trữ tên/giống nông sản (`crop_name`, `variety`) và liên kết tùy chọn tới Thư viện cây trồng (`crop_id`)**. Sản lượng dự kiến cả mùa vụ (`expected_yield_kg`) được tách biệt hoàn toàn với sản lượng từng đợt đăng đầu ra trong `harvest_listings.expected_quantity_kg` (không cộng trùng).
 
 | Tên cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `id` | `BIGINT UNSIGNED` | `PK`, `AUTO_INCREMENT` | Khóa chính |
 | `production_area_id`| `BIGINT UNSIGNED` | `NOT NULL`, `FK -> production_areas(id) ON DELETE RESTRICT` | Thuộc vùng trồng nào |
+| `crop_id` | `BIGINT UNSIGNED` | `NULL`, `FK -> crops(id) ON DELETE SET NULL` | Liên kết tùy chọn tới cây đã duyệt trong Thư viện cây trồng |
 | `season_name` | `VARCHAR(100)` | `NOT NULL` | Tên vụ mùa (vd: Vụ mùa 2026, Vụ nghịch 2026) |
 | `crop_name` | `VARCHAR(100)` | `NOT NULL` | Tên loại nông sản gốc (vd: Sầu riêng, Bưởi da xanh) |
 | `variety` | `VARCHAR(100)` | `NOT NULL` | Giống nông sản gốc (vd: Ri6 cơm vàng hạt lép) |
-| `category` | `VARCHAR(50)` | `NOT NULL` | Phân loại ngành hàng (Trái cây, Cây có múi,...) |
+| `category` | `VARCHAR(50)` | `NOT NULL` | Phân loại ngành hàng (`fruit`, `vegetable`, ...) |
+| `expected_yield_kg` | `DECIMAL(12, 2) UNSIGNED` | `NULL`, `CHECK > 0` | Sản lượng dự kiến cả mùa vụ (kg) — **tách biệt với `harvest_listings.expected_quantity_kg`** |
 | `start_date` | `DATE` | `NOT NULL` | Ngày bắt đầu vụ mùa |
 | `expected_harvest_start` | `DATE` | `NOT NULL` | Thời gian bắt đầu thu hoạch dự kiến |
 | `expected_harvest_end` | `DATE` | `NOT NULL` | Thời gian kết thúc thu hoạch dự kiến |
 | `status` | `ENUM('PLANNING', 'ACTIVE', 'HARVESTING', 'COMPLETED', 'CANCELLED')` | `NOT NULL DEFAULT 'ACTIVE'` | Trạng thái mùa vụ |
+| `is_stats_public` | `TINYINT(1)` | `NOT NULL DEFAULT 0` | **0 = Mùa vụ riêng tư mặc định, 1 = Cho phép tổng hợp ẩn danh vào bản đồ `/map`** |
 | `created_at` | `TIMESTAMP` | `NOT NULL DEFAULT CURRENT_TIMESTAMP` | |
 | `updated_at` | `TIMESTAMP` | `NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP` | |
 
-* **Constraints:** `CONSTRAINT chk_season_dates CHECK (expected_harvest_start >= start_date AND expected_harvest_end >= expected_harvest_start)`
-* **Indexes:** `idx_seasons_prod_area (production_area_id)`, `idx_seasons_harvest_window (expected_harvest_start, expected_harvest_end)`.
+* **Constraints:**
+  - `CONSTRAINT chk_season_dates CHECK (expected_harvest_start >= start_date AND expected_harvest_end >= expected_harvest_start)`
+  - `CONSTRAINT chk_season_expected_yield_positive CHECK (expected_yield_kg IS NULL OR expected_yield_kg > 0.00)`
+* **Indexes:** `idx_seasons_prod_area (production_area_id)`, `idx_seasons_crop (crop_id)`, `idx_seasons_harvest_window (expected_harvest_start, expected_harvest_end)`, `idx_seasons_stats_public (is_stats_public, status, production_area_id)`.
 
 ---
 
@@ -378,13 +384,46 @@ Lưu dấu vết các hành động ẩn/khôi phục bài đăng hoặc rà so�
 | :--- | :--- | :--- | :--- |
 | `id` | `BIGINT UNSIGNED` | `PK`, `AUTO_INCREMENT` | Khóa chính |
 | `admin_id` | `BIGINT UNSIGNED` | `NOT NULL`, `FK -> users(id) ON DELETE RESTRICT` | Quản trị viên thao tác |
-| `target_type` | `ENUM('HARVEST_LISTING', 'PRODUCTION_AREA', 'USER')` | `NOT NULL` | Loại thực thể xử lý |
+| `target_type` | `ENUM('HARVEST_LISTING', 'PRODUCTION_AREA', 'USER', 'BUYER_DEMAND')` | `NOT NULL` | Loại thực thể xử lý |
 | `target_id` | `BIGINT UNSIGNED` | `NOT NULL` | Khóa chính thực thể |
-| `action` | `ENUM('HIDE', 'RESTORE', 'FLAG', 'APPROVE_DOC', 'REJECT_DOC', 'SUSPEND_USER')` | `NOT NULL` | Hành động thực hiện |
+| `action` | `ENUM('APPROVE_LISTING', 'REJECT_LISTING', 'APPROVE_DEMAND', 'REJECT_DEMAND', 'HIDE', 'RESTORE', 'FLAG', 'APPROVE_DOC', 'REJECT_DOC', 'SUSPEND_USER')` | `NOT NULL` | Hành động thực hiện |
 | `reason` | `VARCHAR(255)` | `NOT NULL` | Lý do kiểm duyệt bắt buộc |
 | `created_at` | `TIMESTAMP` | `NOT NULL DEFAULT CURRENT_TIMESTAMP` | Thời điểm thực hiện |
 
 * **Indexes:** `idx_moderation_target (target_type, target_id)`.
+
+---
+
+#### 3.15. Bảng `buyer_demands` (Nhu cầu thu mua của Thương nhân - Giai đoạn 3)
+Lưu nhu cầu thu mua theo cây trồng, sản lượng, địa bàn hành chính Nam Bộ, khung thời gian và yêu cầu chất lượng. Tách biệt trạng thái nghiệp vụ (`OPEN/CLOSED/FULFILLED/CANCELLED`) với trạng thái kiểm duyệt (`PENDING/APPROVED/REJECTED/HIDDEN`). Mặc định `PENDING` khi tạo mới; chỉ `APPROVED` + `OPEN` + còn hiệu lực mới hiển thị cho Nông dân đối chiếu.
+
+| Tên cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT UNSIGNED` | `PK`, `AUTO_INCREMENT` | Khóa chính |
+| `code` | `VARCHAR(30)` | `NOT NULL`, `UNIQUE` | Mã nhu cầu thu mua (`BD-YYYY-XXXXXX`) |
+| `buyer_id` | `BIGINT UNSIGNED` | `NOT NULL`, `FK -> users(id) ON DELETE RESTRICT` | Chủ sở hữu nhu cầu (`role = BUYER`) |
+| `crop_id` | `BIGINT UNSIGNED` | `NULL`, `FK -> crops(id) ON DELETE SET NULL` | Liên kết tùy chọn tới Thư viện cây trồng |
+| `title` | `VARCHAR(150)` | `NOT NULL` | Tiêu đề nhu cầu thu mua |
+| `crop_name` | `VARCHAR(100)` | `NOT NULL` | Tên nông sản cần thu mua |
+| `variety` | `VARCHAR(100)` | `NULL` | Giống ưu tiên (để trống nếu nhận nhiều giống) |
+| `category` | `VARCHAR(50)` | `NOT NULL` | Nhóm cây trồng |
+| `required_quantity_kg` | `DECIMAL(12, 2) UNSIGNED` | `NOT NULL`, `CHECK > 0` | Sản lượng cần thu mua (kg) |
+| `province_code` | `VARCHAR(20)` | `NULL`, `FK -> administrative_units(code) ON DELETE RESTRICT` | Tỉnh/Thành phố ưu tiên (`level = PROVINCE`) |
+| `commune_code` | `VARCHAR(20)` | `NULL`, `FK -> administrative_units(code) ON DELETE RESTRICT` | Xã/Phường ưu tiên (`level = COMMUNE`) |
+| `needed_from_date` | `DATE` | `NOT NULL` | Ngày bắt đầu cần hàng |
+| `needed_to_date` | `DATE` | `NOT NULL` | Hạn kết thúc thu mua (`CHECK >= needed_from_date`) |
+| `quality_requirements` | `TEXT` | `NULL` | Yêu cầu chất lượng, quy cách đóng gói |
+| `pickup_method` | `ENUM('AT_FARM', 'AT_COLLECTION_POINT', 'NEGOTIABLE')` | `NOT NULL DEFAULT 'NEGOTIABLE'` | Phương thức nhận hàng |
+| `reference_price` | `VARCHAR(100)` | `NULL` | Giá tham khảo dạng văn bản linh hoạt |
+| `notes` | `TEXT` | `NULL` | Ghi chú thêm |
+| `status` | `ENUM('OPEN', 'CLOSED', 'FULFILLED', 'CANCELLED')` | `NOT NULL DEFAULT 'OPEN'` | Trạng thái nghiệp vụ của nhu cầu |
+| `moderation_status` | `ENUM('PENDING', 'APPROVED', 'REJECTED', 'HIDDEN')` | `NOT NULL DEFAULT 'PENDING'` | Trạng thái tiền kiểm Admin |
+| `moderated_by` | `BIGINT UNSIGNED` | `NULL`, `FK -> users(id) ON DELETE SET NULL` | Quản trị viên kiểm duyệt |
+| `moderated_at` | `TIMESTAMP` | `NULL` | Thời điểm kiểm duyệt |
+| `moderation_note` | `VARCHAR(255)` | `NULL` | Ghi chú / lý do kiểm duyệt |
+| `published_at` | `TIMESTAMP` | `NULL` | Thời điểm công bố sau khi duyệt |
+| `created_at` | `TIMESTAMP` | `NULL` | |
+| `updated_at` | `TIMESTAMP` | `NULL` | |
 
 ---
 
@@ -469,6 +508,7 @@ WHERE l.moderation_status = 'APPROVED'
 - `procurement_agreements`: Toàn bộ khóa ngoại trỏ tới `users`, `harvest_listings`, `purchase_proposals` đều dùng **`ON DELETE RESTRICT`**.
 - `purchase_proposals`: Trỏ tới `harvest_listings` và `users` dùng **`ON DELETE RESTRICT`**.
 - `harvest_listings`: Trỏ tới `crop_seasons` và `users` dùng **`ON DELETE RESTRICT`**.
+- `crop_seasons.crop_id`: Trỏ tới `crops` dùng **`ON DELETE SET NULL`** để bảo toàn lịch sử mùa vụ của Nông dân.
 - `production_areas`: Trỏ tới `users` dùng **`ON DELETE RESTRICT`**.
 - `farming_logs` & `farming_log_photos`: Dùng **`ON DELETE CASCADE`** theo mùa vụ và dòng nhật ký tương ứng.
 - `production_area_documents`: Dùng **`ON DELETE CASCADE`** theo vùng sản xuất.

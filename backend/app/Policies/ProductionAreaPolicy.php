@@ -67,4 +67,17 @@ class ProductionAreaPolicy
         // Strict ownership check: Only owning FARMER can update
         return $user->isFarmer() && $user->id === $productionArea->farmer_id;
     }
+
+    /**
+     * Determine whether the user can delete the specific production area.
+     * Only the owning Farmer can delete their production area (prevents IDOR).
+     */
+    public function delete(?User $user, ProductionArea $productionArea): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        return $user->isFarmer() && $user->id === $productionArea->farmer_id;
+    }
 }

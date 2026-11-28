@@ -1,0 +1,462 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\AdministrativeUnit;
+use App\Models\BuyerDemand;
+use App\Models\Crop;
+use App\Models\CropSeason;
+use App\Models\HarvestListing;
+use App\Models\ProcurementAgreement;
+use App\Models\PurchaseProposal;
+use App\Models\User;
+use Carbon\CarbonInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+
+class BuyerDemandService
+{
+    /** @var array<int, string> */
+    private const SUBSTANTIVE_FIELDS = [
+        'crop_id',
+        'title',
+        'crop_name',
+        'variety',
+        'category',
+        'required_quantity_kg',
+        'province_code',
+        'commune_code',
+        'needed_from_date',
+        'needed_to_date',
+        'quality_requirements',
+        'pickup_method',
+        'reference_price',
+        'notes',
+    ];
+
+    /**
+     * List demands owned by a specific Buyer.
+     *
+     * @param  array{status?: string|null, moderation_status?: string|null}  $filters
+     */
+    public function listForBuyer(User $buyer, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        $query = BuyerDemand::query()
+            ->forBuyer($buyer->id)
+            ->with(['crop.category', 'province', 'commune.parent', 'buyer.buyerProfile'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+
+        if (! empty($filters['status']) && $filters['status'] !== 'ALL') {
+            $query->where('status', (string) $filters['status']);
+        }
+
+        if (! empty($filters['moderation_status']) && $filters['moderation_status'] !== 'ALL') {
+            $query->where('moderation_status', (string) $filters['moderation_status']);
+        }
+
+        return $query->paginate($perPage);
+    }
+
+    /**
+     * List Admin-approved & active OPEN buyer demands for Farmer browsing.
+     *
+     * @param  array{category?: string|null, province_code?: string|null, q?: string|null}  $filters
+     */
+    public function listApprovedActiveForFarmers(array $filters = [], int $perPage = 20): LengthAwarePaginator
+    {
+        $query = BuyerDemand::query()
+            ->publishedActive()
+            ->with(['crop.category', 'province', 'commune.parent', 'buyer.buyerProfile'])
+            ->orderBy('needed_from_date', 'asc')
+            ->orderByDesc('id');
+
+        if (! empty($filters['category']) && $filters['category'] !== 'ALL') {
+            $query->where('category', (string) $filters['category']);
+        }
+
+        if (! empty($filters['province_code']) && $filters['province_code'] !== 'ALL') {
+            $query->where('province_code', (string) $filters['province_code']);
+        }
+
+        if (! empty($filters['q'])) {
+            $keyword = trim((string) $filters['q']);
+            $query->where(function (Builder $q) use ($keyword) {
+                $q->where('title', 'like', "%{$keyword}%")
+                    ->orWhere('crop_name', 'like', "%{$keyword}%")
+                    ->orWhere('variety', 'like', "%{$keyword}%");
+            });
+        }
+
+        return $query->paginate($perPage);
+    }
+
+    /**
+     * List ONLY Farmer-published & Admin-approved harvest listings for Buyer supply discovery.
+     * Strictly hides private crop seasons, unapproved listings, and private Farmer GPS/contacts.
+     *
+     * @param  array{category?: string|null, province_code?: string|null, farming_standard?: string|null, q?: string|null, harvest_from?: string|null}  $filters
+     */
+    public function listApprovedSuppliesForBuyers(array $filters = [], int $perPage = 20): LengthAwarePaginator
+    {
+        $query = HarvestListing::query()
+            ->publicVisible()
+            ->with([
+                'farmer.farmerProfile',
+                'cropSeason.productionArea.commune.parent',
+            ])
+            ->orderBy('expected_harvest_date', 'asc')
+            ->orderByDesc('id');
+
+        if (! empty($filters['category']) && $filters['category'] !== 'ALL') {
+            $cat = (string) $filters['category'];
+            $query->whereHas('cropSeason', fn (Builder $q) => $q->where('category', $cat));
+        }
+
+        if (! empty($filters['province_code']) && $filters['province_code'] !== 'ALL') {
+            $prov = (string) $filters['province_code'];
+            $query->whereHas('cropSeason.productionArea.commune', fn (Builder $q) => $q->where('parent_code', $prov));
+        }
+
+        if (! empty($filters['commune_code']) && $filters['commune_code'] !== 'ALL') {
+            $commune = (string) $filters['commune_code'];
+            $query->whereHas('cropSeason.productionArea', fn (Builder $q) => $q->where('commune_code', $commune));
+        }
+
+        if (! empty($filters['farming_standard']) && $filters['farming_standard'] !== 'ALL') {
+            $standard = trim((string) $filters['farming_standard']);
+            $like = '%' . addcslashes($standard, '\\%_') . '%';
+            $query->whereHas('cropSeason.productionArea', function (Builder $q) use ($standard, $like) {
+                if (strcasecmp($standard, 'Organic') === 0) {
+                    $q->where(function (Builder $sub) use ($like) {
+                        $sub->where('farming_standard', 'like', $like)
+                            ->orWhere('farming_standard', 'like', '%hữu cơ%');
+                    });
+                } else {
+                    $q->where('farming_standard', 'like', $like);
+                }
+            });
+        }
+
+        if (! empty($filters['harvest_from'])) {
+            $query->whereDate('expected_harvest_date', '>=', (string) $filters['harvest_from']);
+        }
+
+        if (! empty($filters['harvest_to'])) {
+            $query->whereDate('expected_harvest_date', '<=', (string) $filters['harvest_to']);
+        }
+
+        if (isset($filters['min_quantity_kg']) && $filters['min_quantity_kg'] !== '' && $filters['min_quantity_kg'] !== null) {
+            $query->where('available_quantity_kg', '>=', (float) $filters['min_quantity_kg']);
+        }
+
+        if (isset($filters['max_quantity_kg']) && $filters['max_quantity_kg'] !== '' && $filters['max_quantity_kg'] !== null) {
+            $query->where('available_quantity_kg', '<=', (float) $filters['max_quantity_kg']);
+        }
+
+        if (! empty($filters['only_available'])) {
+            $query->where('available_quantity_kg', '>', 0)
+                ->whereIn('status', [
+                    HarvestListing::STATUS_AVAILABLE,
+                    HarvestListing::STATUS_PARTIALLY_COMMITTED,
+                ]);
+        }
+
+        if (! empty($filters['q'])) {
+            $keyword = '%' . addcslashes(trim((string) $filters['q']), '\\%_') . '%';
+            $query->whereHas('cropSeason', function (Builder $q) use ($keyword) {
+                $q->where('crop_name', 'like', $keyword)
+                    ->orWhere('variety', 'like', $keyword);
+            });
+        }
+
+        return $query->paginate($perPage);
+    }
+
+    /**
+     * Find a single Admin-approved, publicly visible harvest listing for Buyer detail view.
+     * Returns null if listing is pending, rejected, closed, cancelled, or belongs to a suspended Farmer.
+     */
+    public function findApprovedSupplyForBuyer(int $listingId): ?HarvestListing
+    {
+        return HarvestListing::query()
+            ->publicVisible()
+            ->with([
+                'farmer.farmerProfile',
+                'cropSeason.productionArea.commune.parent',
+            ])
+            ->where('id', $listingId)
+            ->first();
+    }
+
+    /**
+     * Real-data dashboard overview strictly scoped to the authenticated Buyer.
+     *
+     * @return array<string, mixed>
+     */
+    public function getDashboardSummaryForBuyer(User $buyer): array
+    {
+        $demandsBase = BuyerDemand::query()->forBuyer($buyer->id);
+        $proposalsBase = PurchaseProposal::query()->forBuyer($buyer->id);
+        $agreementsBase = ProcurementAgreement::query()->forBuyer($buyer->id);
+
+        $demandCounts = (clone $demandsBase)
+            ->selectRaw("
+                COUNT(*) as total,
+                SUM(CASE WHEN status = 'OPEN' THEN 1 ELSE 0 END) as open_count,
+                SUM(CASE WHEN moderation_status = 'PENDING' THEN 1 ELSE 0 END) as pending_moderation,
+                SUM(CASE WHEN moderation_status = 'APPROVED' AND status = 'OPEN' THEN 1 ELSE 0 END) as approved_open,
+                SUM(CASE WHEN moderation_status = 'REJECTED' THEN 1 ELSE 0 END) as rejected_count
+            ")
+            ->first();
+
+        $proposalCounts = (clone $proposalsBase)
+            ->selectRaw("
+                COUNT(*) as total,
+                SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) as pending_count,
+                SUM(CASE WHEN status = 'ACCEPTED' THEN 1 ELSE 0 END) as accepted_count,
+                SUM(CASE WHEN status = 'REJECTED' THEN 1 ELSE 0 END) as rejected_count,
+                SUM(CASE WHEN status = 'WITHDRAWN' THEN 1 ELSE 0 END) as withdrawn_count,
+                SUM(CASE WHEN status = 'EXPIRED' THEN 1 ELSE 0 END) as expired_count
+            ")
+            ->first();
+
+        $agreementCounts = (clone $agreementsBase)
+            ->selectRaw("
+                COUNT(*) as total,
+                SUM(CASE WHEN status = 'PENDING_CONFIRMATION' THEN 1 ELSE 0 END) as pending_confirmation,
+                SUM(CASE WHEN status = 'CONFIRMED' THEN 1 ELSE 0 END) as confirmed_count,
+                SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) as completed_count,
+                SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END) as cancelled_count,
+                COALESCE(SUM(CASE WHEN status IN ('CONFIRMED', 'COMPLETED') THEN agreed_quantity_kg ELSE 0 END), 0) as committed_kg,
+                COALESCE(SUM(CASE WHEN status = 'PENDING_CONFIRMATION' THEN agreed_quantity_kg ELSE 0 END), 0) as reserved_kg
+            ")
+            ->first();
+
+        $recentProposals = (clone $proposalsBase)
+            ->with(PurchaseProposalService::DETAIL_RELATIONS)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get();
+
+        $recentAgreements = (clone $agreementsBase)
+            ->with(ProcurementAgreementService::DETAIL_RELATIONS)
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get();
+
+        $pendingConf = (int) ($agreementCounts->pending_confirmation ?? 0);
+        $confirmed = (int) ($agreementCounts->confirmed_count ?? 0);
+
+        return [
+            'demands' => [
+                'total' => (int) ($demandCounts->total ?? 0),
+                'open' => (int) ($demandCounts->open_count ?? 0),
+                'pending_moderation' => (int) ($demandCounts->pending_moderation ?? 0),
+                'approved_open' => (int) ($demandCounts->approved_open ?? 0),
+                'rejected' => (int) ($demandCounts->rejected_count ?? 0),
+            ],
+            'proposals' => [
+                'total' => (int) ($proposalCounts->total ?? 0),
+                'pending' => (int) ($proposalCounts->pending_count ?? 0),
+                'accepted' => (int) ($proposalCounts->accepted_count ?? 0),
+                'rejected' => (int) ($proposalCounts->rejected_count ?? 0),
+                'withdrawn' => (int) ($proposalCounts->withdrawn_count ?? 0),
+                'expired' => (int) ($proposalCounts->expired_count ?? 0),
+            ],
+            'agreements' => [
+                'total' => (int) ($agreementCounts->total ?? 0),
+                'pending_confirmation' => $pendingConf,
+                'confirmed' => $confirmed,
+                'completed' => (int) ($agreementCounts->completed_count ?? 0),
+                'cancelled' => (int) ($agreementCounts->cancelled_count ?? 0),
+                'active_count' => $pendingConf + $confirmed,
+                'total_committed_quantity_kg' => number_format((float) ($agreementCounts->committed_kg ?? 0), 2, '.', ''),
+                'total_reserved_quantity_kg' => number_format((float) ($agreementCounts->reserved_kg ?? 0), 2, '.', ''),
+            ],
+            'recent_proposals' => $recentProposals,
+            'recent_agreements' => $recentAgreements,
+        ];
+    }
+
+    /**
+     * Create a new buyer demand; strictly defaults to OPEN business status and PENDING moderation.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    public function createForBuyer(User $buyer, array $validated): BuyerDemand
+    {
+        $payload = $this->normalizeDemandPayload($validated);
+
+        $demand = DB::transaction(function () use ($buyer, $payload) {
+            $demand = new BuyerDemand($payload);
+            $demand->buyer_id = $buyer->id;
+            $demand->code = $this->generateUniqueCode();
+            $demand->status = BuyerDemand::STATUS_OPEN;
+            $demand->moderation_status = BuyerDemand::MODERATION_PENDING;
+            $demand->published_at = null;
+            $demand->save();
+
+            return $demand;
+        }, 3);
+
+        return $demand->load(['crop.category', 'province', 'commune.parent', 'buyer.buyerProfile']);
+    }
+
+    /**
+     * Update an existing buyer demand. Substantive edits on APPROVED/REJECTED demands reset
+     * moderation back to PENDING so Admin reviews changes before public visibility.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    public function updateForBuyer(BuyerDemand $demand, array $validated): BuyerDemand
+    {
+        if ($demand->moderation_status === BuyerDemand::MODERATION_HIDDEN) {
+            throw new InvalidArgumentException(
+                'Nhu cầu đang bị Quản trị viên tạm ẩn, không thể tự chỉnh sửa để công bố lại.'
+            );
+        }
+
+        if (in_array($demand->status, [
+            BuyerDemand::STATUS_CANCELLED,
+            BuyerDemand::STATUS_FULFILLED,
+        ], true)) {
+            throw new InvalidArgumentException(
+                'Nhu cầu thu mua đã kết thúc hoặc đã hủy, không thể chỉnh sửa hoặc mở lại.'
+            );
+        }
+
+        $payload = $this->normalizeDemandPayload($validated, $demand);
+        $substantiveEdited = false;
+
+        foreach (self::SUBSTANTIVE_FIELDS as $field) {
+            if (! array_key_exists($field, $payload)) {
+                continue;
+            }
+
+            $incoming = $this->normalizeFieldForComparison($payload[$field], $field);
+            $current = $this->normalizeFieldForComparison($demand->getAttribute($field), $field);
+            if ($incoming !== $current) {
+                $substantiveEdited = true;
+                break;
+            }
+        }
+
+        DB::transaction(function () use ($demand, $payload, $substantiveEdited) {
+            $demand->fill($payload);
+
+            if ($substantiveEdited && in_array($demand->moderation_status, [
+                BuyerDemand::MODERATION_APPROVED,
+                BuyerDemand::MODERATION_REJECTED,
+            ], true)) {
+                $demand->moderation_status = BuyerDemand::MODERATION_PENDING;
+                $demand->moderated_by = null;
+                $demand->moderated_at = null;
+                $demand->moderation_note = null;
+                $demand->published_at = null;
+            }
+
+            $demand->save();
+        }, 3);
+
+        return $demand->fresh(['crop.category', 'province', 'commune.parent', 'buyer.buyerProfile']);
+    }
+
+    /**
+     * Delete only unapproved (PENDING/REJECTED) or CANCELLED demands; otherwise require closing/cancelling.
+     */
+    public function deleteForBuyer(BuyerDemand $demand): void
+    {
+        $deletableModeration = in_array($demand->moderation_status, [
+            BuyerDemand::MODERATION_PENDING,
+            BuyerDemand::MODERATION_REJECTED,
+        ], true);
+
+        if (! $deletableModeration && $demand->status !== BuyerDemand::STATUS_CANCELLED) {
+            throw new InvalidArgumentException(
+                'Nhu cầu đã duyệt công bố cần được chuyển trạng thái sang CANCELLED trước khi xóa.'
+            );
+        }
+
+        DB::transaction(function () use ($demand) {
+            $demand->delete();
+        }, 3);
+    }
+
+    /**
+     * Normalize strings, hydrate crop defaults, and resolve parent province if only commune_code was given.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function normalizeDemandPayload(array $data, ?BuyerDemand $existing = null): array
+    {
+        if (array_key_exists('required_quantity_kg', $data) && $data['required_quantity_kg'] !== null) {
+            $data['required_quantity_kg'] = number_format((float) $data['required_quantity_kg'], 2, '.', '');
+        }
+
+        if (! empty($data['crop_id'])) {
+            $crop = Crop::published()->with('category')->findOrFail((int) $data['crop_id']);
+            if (empty($data['crop_name'])) {
+                $data['crop_name'] = mb_substr($crop->common_name, 0, 100);
+            }
+            if (empty($data['category'])) {
+                $data['category'] = mb_substr((string) ($crop->category?->key ?? 'other'), 0, 50);
+            }
+        }
+
+        $effectiveCommune = array_key_exists('commune_code', $data)
+            ? $data['commune_code']
+            : $existing?->commune_code;
+
+        if (
+            ! empty($effectiveCommune)
+            && ! array_key_exists('province_code', $data)
+            && (! $existing || array_key_exists('commune_code', $data))
+        ) {
+            $commune = AdministrativeUnit::where('code', $effectiveCommune)->first();
+            if ($commune && $commune->parent_code) {
+                $data['province_code'] = $commune->parent_code;
+            }
+        }
+
+        foreach (['title', 'crop_name', 'variety', 'category', 'reference_price', 'quality_requirements', 'notes'] as $textField) {
+            if (isset($data[$textField])) {
+                $data[$textField] = trim((string) $data[$textField]);
+            }
+        }
+
+        return $data;
+    }
+
+    private function normalizeFieldForComparison(mixed $value, string $field): string
+    {
+        if ($value instanceof CarbonInterface) {
+            return $value->format('Y-m-d');
+        }
+
+        if ($value === null) {
+            return '';
+        }
+
+        if ($field === 'required_quantity_kg') {
+            return number_format((float) $value, 2, '.', '');
+        }
+
+        return trim((string) $value);
+    }
+
+    private function generateUniqueCode(): string
+    {
+        do {
+            $code = 'BD-' . now()->format('Y') . '-' . strtoupper(Str::random(6));
+        } while (BuyerDemand::where('code', $code)->exists());
+
+        return $code;
+    }
+}

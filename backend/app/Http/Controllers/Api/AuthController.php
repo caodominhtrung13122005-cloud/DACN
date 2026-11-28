@@ -66,7 +66,13 @@ class AuthController extends Controller
             ], 429);
         }
 
-        if (! Auth::attempt(['phone' => $loginInput, 'password' => $request->input('password')], $request->boolean('remember'))) {
+        $isEmail = (bool) filter_var($loginInput, FILTER_VALIDATE_EMAIL);
+        $credentials = [
+            $isEmail ? 'email' : 'phone' => $loginInput,
+            'password' => $request->input('password'),
+        ];
+
+        if (! Auth::guard('web')->attempt($credentials, $request->boolean('remember'))) {
             RateLimiter::hit($throttleKey, 60);
 
             return response()->json([
@@ -90,6 +96,7 @@ class AuthController extends Controller
 
             return response()->json([
                 'message' => 'Tài khoản của bạn đã bị tạm khóa. Vui lòng liên hệ quản trị viên.',
+                'code' => 'ACCOUNT_SUSPENDED',
             ], 403);
         }
 

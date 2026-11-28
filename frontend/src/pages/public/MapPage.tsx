@@ -1,153 +1,525 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import L from 'leaflet'
 import {
   AlertCircle,
-  ArrowRight,
-  Calendar,
+  ChevronUp,
   Compass,
-  Filter,
-  List,
   MapPin,
   Minus,
+  PanelLeftClose,
   Plus,
-  RotateCcw,
-  Search,
-  ShieldCheck,
+  RotateCw,
   X,
 } from 'lucide-react'
+import { Alert, Button, Drawer } from '../../components/ui'
+import { useAuth } from '../../features/auth/AuthContext'
 import {
-  Button,
-  Card,
-  CardContent,
-  Drawer,
-  EmptyState,
-  ListingStatusBadge,
-  Select,
-} from '../../components/ui'
+  PublicMapFilterChips,
+  PublicMapFilterFields,
+  PublicMapSearchBar,
+  PublicMapViewSwitch,
+  PublicProvinceDetailContent,
+  PublicProvinceListContent,
+  type PublicMapFilterChip,
+} from '../../features/farming/components/PublicMapParts'
 import {
-  MOCK_HARVEST_LISTINGS,
-  type HarvestListing,
-} from '../../features/marketplace/mockData'
-import { filterHarvestListings } from '../../features/marketplace/filterUtils'
-import type { ListingStatus } from '../../types/status'
+  formatHarvestMonthLabel,
+  getProvinceMetricSummaryForMode,
+  isProvinceDisclosedForMode,
+  normalizeProvinceCatalog,
+  type PublicMapViewMode,
+} from '../../features/farming/utils/publicMapUtils'
+import {
+  normalizeSouthernProvinceDisplayName,
+  PROVINCE_CAMERA_BOUNDS,
+  SOUTHERN_PROVINCE_CODES,
+  SOUTHERN_VN_OVERVIEW_BOUNDS,
+} from '../../features/farming/utils/southernVietnamGeo'
+import { normalizeSouthernProvinceCode } from '../../features/marketplace/filterUtils'
+import {
+  isAbortError,
+  parsePublicMapError,
+  publicMapService,
+  type PublicMapErrorInfo,
+} from '../../services/api/publicMapService'
+import type {
+  PublicMapCropOption,
+  PublicMapOptionsResponse,
+  PublicMapProvinceEntry,
+  PublicMapStatsResponse,
+  PublicMapSupplyPresenceItem,
+} from '../../types/publicMap'
 
-// Southern Vietnam default center & bounds
-const SOUTHERN_VN_CENTER: [number, number] = [10.45, 106.35]
-const DEFAULT_ZOOM = 8
+function parsePositiveIntString(raw: string | null): string {
+  if (!raw) return ''
+  const num = Number(raw.trim())
+  return Number.isInteger(num) && num > 0 ? String(num) : ''
+}
+
+function sanitizeMonthParam(raw: string | null): string {
+  if (!raw) return ''
+  const trimmed = raw.trim()
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(trimmed) ? trimmed : ''
+}
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function buildProvinceMarkerIcon(
+  province: PublicMapProvinceEntry,
+  viewMode: PublicMapViewMode,
+  isSelected: boolean
+): L.DivIcon {
+  const displayName = normalizeSouthernProvinceDisplayName(
+    province.province_code,
+    province.province_name
+  )
+  const metric = getProvinceMetricSummaryForMode(province, viewMode)
+  const label = metric ? `${displayName} • ${metric}` : displayName
+  const ring = isSelected
+    ? 'ring-3 ring-[#2E7D32]/35 scale-105'
+    : 'hover:scale-105'
+
+  const html = `
+    <div class="inline-flex flex-col items-center cursor-pointer transition-transform duration-150 ${ring}">
+      <div class="px-2.5 py-1 rounded-full bg-[#2E7D32] text-white border-2 border-white shadow-md whitespace-nowrap text-[11px] font-semibold leading-none">
+        ${escapeHtml(label)}
+      </div>
+      <div class="w-2 h-2 bg-[#2E7D32] rotate-45 -mt-1 border-r border-b border-white"></div>
+    </div>
+  `
+
+  return L.divIcon({
+    html,
+    className: 'mekagreen-province-stat-marker',
+    iconSize: [160, 32],
+    iconAnchor: [80, 30],
+    popupAnchor: [0, -28],
+  })
+}
 
 export function MapPage() {
-  // Filter States (Same parameters as Marketplace)
-  const [searchKeyword, setSearchKeyword] = useState('')
-  const [selectedProvince, setSelectedProvince] = useState('')
-  const [selectedHarvestWindow, setSelectedHarvestWindow] = useState('ALL')
-  const [selectedStatus, setSelectedStatus] = useState<ListingStatus | 'ALL'>('ALL')
+  const { user } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
 
-  // Selection & UI States
-  const [selectedListingId, setSelectedListingId] = useState<string | null>(null)
-  const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false)
-  const [isListDrawerOpen, setIsListDrawerOpen] = useState(false)
+  // Strip legacy ?mode=... query param while preserving valid filter params
+  useEffect(() => {
+    if (!searchParams.has('mode')) return
+    const cleaned = new URLSearchParams(searchParams)
+    cleaned.delete('mode')
+    setSearchParams(cleaned, { replace: true })
+  }, [searchParams, setSearchParams])
+
+  // Canonical Backend Filters driven from URL query parameters
+  const selectedProvinceFilter = normalizeSouthernProvinceCode(searchParams.get('province'))
+  const selectedCategory = (searchParams.get('category') || '').trim()
+  const selectedCropId = parsePositiveIntString(searchParams.get('crop_id'))
+  const selectedHarvestMonth = sanitizeMonthParam(searchParams.get('harvest_month'))
+
+  const hasSeasonFilters = Boolean(selectedCategory || selectedCropId || selectedHarvestMonth)
+
+  const updatePublicFilterParams = useCallback(
+    (
+      next: {
+        province: string
+        category: string
+        cropId: string
+        harvestMonth: string
+      },
+      replace = false
+    ) => {
+      const params = new URLSearchParams()
+      const normProv = normalizeSouthernProvinceCode(next.province)
+      if (normProv) params.set('province', normProv)
+      if (next.category.trim()) params.set('category', next.category.trim())
+      if (next.cropId) params.set('crop_id', next.cropId)
+      if (next.harvestMonth) params.set('harvest_month', next.harvestMonth)
+      setSearchParams(params, { replace })
+    },
+    [setSearchParams]
+  )
+
+  // View Mode (Frontend presentation switch over the same safe API payload)
+  const [viewMode, setViewMode] = useState<PublicMapViewMode>('supply')
+
+  // Public Map Options State
+  const [optionsData, setOptionsData] = useState<PublicMapOptionsResponse | null>(null)
+  const [loadingOptions, setLoadingOptions] = useState<boolean>(false)
+  const [optionsError, setOptionsError] = useState<PublicMapErrorInfo | null>(null)
+  const [optionsRetryTick, setOptionsRetryTick] = useState(0)
+  const lastOptionsRetryTickRef = useRef(0)
+
+  useEffect(() => {
+    let active = true
+    const forceRefresh = optionsRetryTick !== lastOptionsRetryTickRef.current
+    lastOptionsRetryTickRef.current = optionsRetryTick
+
+    const loadOptions = async () => {
+      setLoadingOptions(true)
+      setOptionsError(null)
+      try {
+        const res = await publicMapService.getMapOptions(forceRefresh)
+        if (active) {
+          setOptionsData(res)
+        }
+      } catch (err: unknown) {
+        if (active && !isAbortError(err)) {
+          setOptionsError(parsePublicMapError(err))
+        }
+      } finally {
+        if (active) {
+          setLoadingOptions(false)
+        }
+      }
+    }
+
+    void loadOptions()
+    return () => {
+      active = false
+    }
+  }, [optionsRetryTick])
+
+  // Public Map Statistics State (AbortController + monotonic sequence guard against stale responses)
+  const [statsData, setStatsData] = useState<PublicMapStatsResponse | null>(null)
+  const [loadingStats, setLoadingStats] = useState<boolean>(true)
+  const [statsError, setStatsError] = useState<PublicMapErrorInfo | null>(null)
+  const [statsReloadTick, setStatsReloadTick] = useState(0)
+  const statsRequestSeqRef = useRef(0)
+  const lastStatsReloadTickRef = useRef(0)
+
+  const parsedCropIdNum = selectedCropId ? Number(selectedCropId) : undefined
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const requestSeq = ++statsRequestSeqRef.current
+    const forceRefresh = statsReloadTick !== lastStatsReloadTickRef.current
+    lastStatsReloadTickRef.current = statsReloadTick
+    let active = true
+
+    const loadStats = async () => {
+      setLoadingStats(true)
+      setStatsError(null)
+      try {
+        const res = await publicMapService.getMapStats(
+          {
+            province_code: selectedProvinceFilter || undefined,
+            category: selectedCategory || undefined,
+            crop_id: parsedCropIdNum,
+            harvest_month: selectedHarvestMonth || undefined,
+          },
+          {
+            signal: controller.signal,
+            forceRefresh,
+          }
+        )
+        if (active && requestSeq === statsRequestSeqRef.current) {
+          setStatsData(res)
+        }
+      } catch (err: unknown) {
+        if (active && requestSeq === statsRequestSeqRef.current && !isAbortError(err)) {
+          setStatsError(parsePublicMapError(err))
+        }
+      } finally {
+        if (active && requestSeq === statsRequestSeqRef.current) {
+          setLoadingStats(false)
+        }
+      }
+    }
+
+    void loadStats()
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [
+    selectedProvinceFilter,
+    selectedCategory,
+    parsedCropIdNum,
+    selectedHarvestMonth,
+    statsReloadTick,
+  ])
+
+  const canonicalProvinces = useMemo(
+    () => normalizeProvinceCatalog(optionsData?.provinces, SOUTHERN_PROVINCE_CODES),
+    [optionsData]
+  )
+  const categoryOptions = useMemo(() => optionsData?.categories ?? [], [optionsData])
+  const cropOptions = useMemo(() => optionsData?.crops ?? [], [optionsData])
+
+  const disclosedProvinces = useMemo(() => statsData?.data.provinces ?? [], [statsData])
+
+  const statsByCode = useMemo(() => {
+    const map = new Map<string, PublicMapProvinceEntry>()
+    disclosedProvinces.forEach((entry) => map.set(entry.province_code, entry))
+    return map
+  }, [disclosedProvinces])
+
+  const supplyPresenceByCode = useMemo(() => {
+    const map = new Map<string, PublicMapSupplyPresenceItem>()
+    for (const item of statsData?.data.supply_presence_provinces ?? []) {
+      if (item.disclosure_level !== 'PRESENCE_ONLY') continue
+      const existing = statsByCode.get(item.province_code)
+      if (!existing?.published_supply_stats.disclosed) {
+        map.set(item.province_code, item)
+      }
+    }
+    return map
+  }, [statsData, statsByCode])
+
+  const disclosedCountForMode = useMemo(() => {
+    let count = 0
+    canonicalProvinces.forEach((p) => {
+      if (isProvinceDisclosedForMode(statsByCode.get(p.code), viewMode)) {
+        count++
+      }
+    })
+    return count
+  }, [canonicalProvinces, statsByCode, viewMode])
+
+  const supplyPresenceCount = useMemo(() => {
+    if (viewMode !== 'supply') return 0
+    let count = 0
+    canonicalProvinces.forEach((p) => {
+      if (!isProvinceDisclosedForMode(statsByCode.get(p.code), 'supply') && supplyPresenceByCode.has(p.code)) {
+        count++
+      }
+    })
+    return count
+  }, [canonicalProvinces, statsByCode, supplyPresenceByCode, viewMode])
+
+  const activeFiltersCount = useMemo(() => {
+    let count = 0
+    if (selectedProvinceFilter) count++
+    if (selectedCategory) count++
+    if (selectedCropId) count++
+    if (selectedHarvestMonth) count++
+    return count
+  }, [selectedProvinceFilter, selectedCategory, selectedCropId, selectedHarvestMonth])
+
+  // Verified GIS markers ONLY (never fabricate coordinates)
+  const verifiedDisclosedProvinces = useMemo(
+    () =>
+      disclosedProvinces.filter(
+        (p): p is PublicMapProvinceEntry & { centroid_latitude: number; centroid_longitude: number } =>
+          p.coordinates_verified &&
+          p.centroid_latitude !== null &&
+          p.centroid_longitude !== null &&
+          isProvinceDisclosedForMode(p, viewMode)
+      ),
+    [disclosedProvinces, viewMode]
+  )
+
+  // Panels, Popovers & Drawers State
+  // Desktop 8-province panel opens by default while GIS markers are unavailable; user can collapse anytime.
+  const [isDesktopPanelOpen, setIsDesktopPanelOpen] = useState<boolean>(true)
+  const [selectedProvinceCode, setSelectedProvinceCode] = useState<string | null>(
+    () => selectedProvinceFilter || null
+  )
+  const [isDesktopFilterOpen, setIsDesktopFilterOpen] = useState(false)
+  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false)
+  const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false)
   const [hasTileError, setHasTileError] = useState(false)
 
-  // Leaflet Refs
+  const filterPopoverRef = useRef<HTMLDivElement>(null)
+  const filterButtonRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!isDesktopFilterOpen) return
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (
+        filterPopoverRef.current &&
+        !filterPopoverRef.current.contains(target) &&
+        filterButtonRef.current &&
+        !filterButtonRef.current.contains(target)
+      ) {
+        setIsDesktopFilterOpen(false)
+      }
+    }
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsDesktopFilterOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    window.addEventListener('keydown', handleEsc)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      window.removeEventListener('keydown', handleEsc)
+    }
+  }, [isDesktopFilterOpen])
+
+  useEffect(() => {
+    if (!isMobileSheetOpen) return
+    const originalOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsMobileSheetOpen(false)
+      }
+    }
+    window.addEventListener('keydown', handleEsc)
+    return () => {
+      document.body.style.overflow = originalOverflow
+      window.removeEventListener('keydown', handleEsc)
+    }
+  }, [isMobileSheetOpen])
+
+  const selectedProvinceItem = useMemo(
+    () => canonicalProvinces.find((p) => p.code === selectedProvinceCode) ?? null,
+    [canonicalProvinces, selectedProvinceCode]
+  )
+
+  const selectedProvinceStats = useMemo(
+    () => (selectedProvinceCode ? statsByCode.get(selectedProvinceCode) : undefined),
+    [statsByCode, selectedProvinceCode]
+  )
+
+  // Leaflet Map Refs & Setup
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
   const mapInstanceRef = useRef<L.Map | null>(null)
   const markersMapRef = useRef<Map<string, L.Marker>>(new Map())
-  const itemRefs = useRef<Map<string, HTMLDivElement>>(new Map())
+  const initialProvinceParamRef = useRef(selectedProvinceFilter)
 
-  // Filtered dataset using pure shared logic
-  const filteredListings = useMemo(() => {
-    return filterHarvestListings(MOCK_HARVEST_LISTINGS, {
-      searchKeyword,
-      selectedProvince,
-      selectedHarvestWindow,
-      selectedStatus,
-      sortBy: 'EARLIEST_HARVEST',
-    })
-  }, [searchKeyword, selectedProvince, selectedHarvestWindow, selectedStatus])
+  const prefersReducedMotion = () =>
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  // Split into mappable and unmappable records per BR-033b
-  const mappableListings = useMemo(() => {
-    return filteredListings.filter(
-      (item): item is HarvestListing & { approximateCoordinates: [number, number] } =>
-        Array.isArray(item.approximateCoordinates) && item.approximateCoordinates.length === 2
-    )
-  }, [filteredListings])
-
-  const unmappableListings = useMemo(() => {
-    return filteredListings.filter((item) => !item.approximateCoordinates)
-  }, [filteredListings])
-
-  const selectedListing = useMemo(() => {
-    return filteredListings.find((item) => item.id === selectedListingId) || null
-  }, [filteredListings, selectedListingId])
-
-  // Count active filters
-  const activeFiltersCount = useMemo(() => {
-    let count = 0
-    if (searchKeyword.trim()) count++
-    if (selectedProvince) count++
-    if (selectedHarvestWindow !== 'ALL') count++
-    if (selectedStatus !== 'ALL') count++
-    return count
-  }, [searchKeyword, selectedProvince, selectedHarvestWindow, selectedStatus])
-
-  const handleResetFilters = () => {
-    setSearchKeyword('')
-    setSelectedProvince('')
-    setSelectedHarvestWindow('ALL')
-    setSelectedStatus('ALL')
-  }
-
-  // Create custom Leaflet divIcon with MEKAGREEN brand aesthetics
-  const createMarkerIcon = (listing: HarvestListing, isSelected: boolean) => {
-    let pinBg = 'bg-[#2E7D32]' // Available: Primary Green
-    if (listing.status === 'FULLY_COMMITTED') {
-      pinBg = 'bg-[#D97706]' // Amber / Harvest
-    } else if (listing.status === 'PARTIALLY_COMMITTED') {
-      pinBg = 'bg-[#0284C7]' // Sky / Committed part
+  const fitOverviewBounds = useCallback((panelVisibleOnDesktop: boolean, animate = false) => {
+    const map = mapInstanceRef.current
+    if (!map) return
+    const isDesktopViewport = typeof window !== 'undefined' && window.innerWidth >= 1024
+    const leftPad = isDesktopViewport && panelVisibleOnDesktop ? 316 : 16
+    const topPad = isDesktopViewport ? 56 : 52
+    const rightPad = isDesktopViewport ? 52 : 48
+    const bottomPad = isDesktopViewport ? 28 : 56
+    const shouldAnimate = animate && !prefersReducedMotion()
+    const options: L.FitBoundsOptions = {
+      paddingTopLeft: [leftPad, topPad],
+      paddingBottomRight: [rightPad, bottomPad],
+      maxZoom: 9,
+      animate: shouldAnimate,
+      duration: shouldAnimate ? 0.95 : 0,
+      easeLinearity: 0.25,
     }
+    if (shouldAnimate) {
+      map.flyToBounds(SOUTHERN_VN_OVERVIEW_BOUNDS, options)
+    } else {
+      map.fitBounds(SOUTHERN_VN_OVERVIEW_BOUNDS, options)
+    }
+  }, [])
 
-    const ringEffect = isSelected
-      ? 'ring-4 ring-[#F9A825] ring-offset-2 scale-125 z-[1000]'
-      : 'hover:scale-110 shadow-md'
+  /**
+   * Smoothly navigates map camera to the selected province.
+   * Priority 1: Verified GIS coordinates from Backend when `coordinates_verified === true`.
+   * Priority 2: Verified mainland reference camera bounds (`PROVINCE_CAMERA_BOUNDS`) strictly
+   * for camera navigation only (never renders fake markers or polygons).
+   */
+  const flyCameraToProvince = useCallback(
+    (provinceCode: string, panelVisibleOnDesktop = true) => {
+      const map = mapInstanceRef.current
+      if (!map) return
 
-    const html = `
-      <div class="relative flex flex-col items-center cursor-pointer transition-transform duration-200 ${ringEffect}" style="width: 38px; height: 44px;">
-        <div class="w-9 h-9 rounded-full ${pinBg} text-white flex items-center justify-center border-2 border-white shadow-lg">
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M7 20h10"/>
-            <path d="M10 20c5.5-2.5.8-6.4 3-10"/>
-            <path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/>
-            <path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>
-          </svg>
-        </div>
-        <div class="w-2.5 h-2.5 bg-stone-800 rotate-45 -mt-1.5 border-r border-b border-stone-700 shadow-xs"></div>
-      </div>
-    `
+      const isDesktopViewport = typeof window !== 'undefined' && window.innerWidth >= 1024
+      const leftPad = isDesktopViewport && panelVisibleOnDesktop ? 320 : 20
+      const topPad = isDesktopViewport ? 60 : 56
+      const rightPad = isDesktopViewport ? 56 : 52
+      const bottomPad = isDesktopViewport ? 36 : 84
+      const shouldAnimate = !prefersReducedMotion()
+      const duration = shouldAnimate ? 0.95 : 0
 
-    return L.divIcon({
-      html,
-      className: 'mekagreen-map-marker',
-      iconSize: [38, 44],
-      iconAnchor: [19, 42],
-      popupAnchor: [0, -38],
-    })
-  }
+      const entry = statsByCode.get(provinceCode)
+      const catalogEntry = canonicalProvinces.find((p) => p.code === provinceCode)
+      const verifiedLat =
+        entry?.coordinates_verified && entry.centroid_latitude !== null
+          ? entry.centroid_latitude
+          : catalogEntry?.coordinates_verified && catalogEntry.centroid_latitude !== null
+            ? catalogEntry.centroid_latitude
+            : null
+      const verifiedLng =
+        entry?.coordinates_verified && entry.centroid_longitude !== null
+          ? entry.centroid_longitude
+          : catalogEntry?.coordinates_verified && catalogEntry.centroid_longitude !== null
+            ? catalogEntry.centroid_longitude
+            : null
 
-  // Initialize Map
+      if (verifiedLat !== null && verifiedLng !== null) {
+        const targetZoom = 9.5
+        if (isDesktopViewport && panelVisibleOnDesktop) {
+          // Shift camera center slightly left so the verified point sits centered in the unobstructed area
+          const projected = map.project([verifiedLat, verifiedLng], targetZoom)
+          const offsetPoint = L.point(projected.x - 148, projected.y)
+          const adjustedLatLng = map.unproject(offsetPoint, targetZoom)
+          map.flyTo(adjustedLatLng, targetZoom, {
+            animate: shouldAnimate,
+            duration,
+            easeLinearity: 0.25,
+          })
+        } else {
+          map.flyTo([verifiedLat, verifiedLng], targetZoom, {
+            animate: shouldAnimate,
+            duration,
+            easeLinearity: 0.25,
+          })
+        }
+        return
+      }
+
+      const cameraBounds = PROVINCE_CAMERA_BOUNDS[provinceCode]
+      if (cameraBounds) {
+        map.flyToBounds(cameraBounds, {
+          paddingTopLeft: [leftPad, topPad],
+          paddingBottomRight: [rightPad, bottomPad],
+          maxZoom: 10,
+          animate: shouldAnimate,
+          duration,
+          easeLinearity: 0.25,
+        })
+      }
+    },
+    [statsByCode, canonicalProvinces]
+  )
+
+  const handleOpenProvinceDetail = useCallback(
+    (provinceCode: string, options?: { keepMobileSheetCollapsed?: boolean }) => {
+      setSelectedProvinceCode(provinceCode)
+      setIsDesktopPanelOpen(true)
+      const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 1024
+      if (isMobileViewport) {
+        // Collapse mobile sheet so the user clearly sees the map fly to the selected province
+        setIsMobileSheetOpen(!(options?.keepMobileSheetCollapsed ?? true))
+      }
+      flyCameraToProvince(provinceCode, true)
+    },
+    [flyCameraToProvince]
+  )
+
+  const handleOpenProvinceRef = useRef(handleOpenProvinceDetail)
+  useEffect(() => {
+    handleOpenProvinceRef.current = handleOpenProvinceDetail
+  })
+
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return
 
     const map = L.map(mapContainerRef.current, {
-      center: SOUTHERN_VN_CENTER,
-      zoom: DEFAULT_ZOOM,
-      minZoom: 6,
-      maxZoom: 16,
-      zoomControl: false, // We use custom accessible controls
+      center: [10.4, 105.55],
+      zoom: 7.5,
+      zoomSnap: 0.25,
+      zoomDelta: 0.5,
+      zoomControl: false,
+      minZoom: 5,
+      maxZoom: 18,
     })
 
-    const tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}.png', {
+    const tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
       maxZoom: 19,
@@ -163,725 +535,874 @@ export function MapPage() {
 
     tileLayer.addTo(map)
     mapInstanceRef.current = map
+    const initialProvince = initialProvinceParamRef.current
+    const initialBounds = initialProvince ? PROVINCE_CAMERA_BOUNDS[initialProvince] : null
 
-    // Invalidate size once DOM is settled
+    const applyInitialViewport = () => {
+      const isDesktopViewport = typeof window !== 'undefined' && window.innerWidth >= 1024
+      if (initialBounds) {
+        map.fitBounds(initialBounds, {
+          paddingTopLeft: [isDesktopViewport ? 320 : 20, isDesktopViewport ? 60 : 56],
+          paddingBottomRight: [isDesktopViewport ? 56 : 52, isDesktopViewport ? 36 : 84],
+          maxZoom: 10,
+          animate: false,
+        })
+      } else {
+        fitOverviewBounds(true, false)
+      }
+    }
+
+    applyInitialViewport()
+
     const timer = setTimeout(() => {
       map.invalidateSize()
-    }, 100)
+      applyInitialViewport()
+    }, 150)
+
+    const containerEl = mapContainerRef.current
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' && containerEl
+        ? new ResizeObserver(() => {
+            map.invalidateSize({ animate: false })
+          })
+        : null
+
+    if (resizeObserver && containerEl) {
+      resizeObserver.observe(containerEl)
+    }
 
     return () => {
       clearTimeout(timer)
+      resizeObserver?.disconnect()
       map.remove()
       mapInstanceRef.current = null
     }
-  }, [])
+  }, [fitOverviewBounds])
 
-  // Handle selecting a listing from marker or list
-  const handleSelectListing = (id: string) => {
-    setSelectedListingId(id)
-
-    const listing = filteredListings.find((item) => item.id === id)
-    if (listing && listing.approximateCoordinates && mapInstanceRef.current) {
-      mapInstanceRef.current.panTo(listing.approximateCoordinates, {
-        animate: true,
-        duration: 0.6,
-      })
-    }
-
-    // Scroll card into view on desktop
-    const el = itemRefs.current.get(id)
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-    }
-  }
-
-  const handleSelectListingRef = useRef(handleSelectListing)
   useEffect(() => {
-    handleSelectListingRef.current = handleSelectListing
-  })
+    const map = mapInstanceRef.current
+    if (!map) return
+    const timer = setTimeout(() => {
+      map.invalidateSize({ animate: false })
+    }, 120)
+    return () => clearTimeout(timer)
+  }, [isDesktopPanelOpen, activeFiltersCount])
 
-  // Sync Markers when mappableListings change
+  // Render markers strictly when coordinates_verified === true
   useEffect(() => {
     const map = mapInstanceRef.current
     if (!map) return
 
-    // Clear old markers
     markersMapRef.current.forEach((marker) => marker.remove())
     markersMapRef.current.clear()
 
-    if (mappableListings.length === 0) {
-      map.setView(SOUTHERN_VN_CENTER, DEFAULT_ZOOM)
+    if (verifiedDisclosedProvinces.length === 0) {
       return
     }
 
-    // Add new markers
-    const bounds = L.latLngBounds([])
-
-    mappableListings.forEach((listing) => {
-      const coords = listing.approximateCoordinates
-      bounds.extend(coords)
-
-      const isSelected = listing.id === selectedListingId
-      const icon = createMarkerIcon(listing, isSelected)
-
+    verifiedDisclosedProvinces.forEach((province) => {
+      const coords: [number, number] = [province.centroid_latitude, province.centroid_longitude]
+      const displayName = normalizeSouthernProvinceDisplayName(
+        province.province_code,
+        province.province_name
+      )
       const marker = L.marker(coords, {
-        icon,
-        title: `${listing.cropName} - ${listing.variety} (${listing.locationText})`,
-        alt: `${listing.cropName} tại ${listing.locationText}`,
+        icon: buildProvinceMarkerIcon(
+          province,
+          viewMode,
+          province.province_code === selectedProvinceCode
+        ),
+        title: displayName,
       }).addTo(map)
 
-      marker.bindTooltip(
-        `<div class="text-xs font-semibold px-1 py-0.5 text-stone-900">${listing.cropName} • ${listing.variety}</div><div class="text-[10px] text-emerald-800 font-medium">🛡️ Vị trí gần đúng</div>`,
-        { direction: 'top', offset: [0, -40], opacity: 0.95 }
-      )
-
       marker.on('click', () => {
-        handleSelectListingRef.current(listing.id)
+        handleOpenProvinceRef.current(province.province_code)
       })
 
-      markersMapRef.current.set(listing.id, marker)
+      markersMapRef.current.set(province.province_code, marker)
     })
+  }, [verifiedDisclosedProvinces, viewMode, selectedProvinceCode])
 
-    // Conservative fit bounds: avoid over-zooming
-    if (mappableListings.length > 0) {
-      map.fitBounds(bounds, {
-        padding: [45, 45],
-        maxZoom: 11,
-      })
+  // Filter Event Handlers
+  const handleResetFilters = () => {
+    const hadProvinceContext = Boolean(selectedProvinceFilter || selectedProvinceCode)
+    setSelectedProvinceCode(null)
+    updatePublicFilterParams(
+      { province: '', category: '', cropId: '', harvestMonth: '' },
+      false
+    )
+    if (hadProvinceContext) {
+      fitOverviewBounds(isDesktopPanelOpen, true)
     }
-  }, [mappableListings]) // eslint-disable-line react-hooks/exhaustive-deps
+  }
 
-  // Update marker icons when selectedListingId changes
-  useEffect(() => {
-    markersMapRef.current.forEach((marker, id) => {
-      const listing = mappableListings.find((item) => item.id === id)
-      if (listing) {
-        const isSelected = id === selectedListingId
-        marker.setIcon(createMarkerIcon(listing, isSelected))
-        if (isSelected) {
-          marker.setZIndexOffset(1000)
-        } else {
-          marker.setZIndexOffset(0)
-        }
+  const handleProvinceFilterChange = (val: string) => {
+    const normalized = normalizeSouthernProvinceCode(val)
+    if (normalized) {
+      setSelectedProvinceCode(normalized)
+      setIsDesktopPanelOpen(true)
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        setIsMobileSheetOpen(false)
       }
-    })
-  }, [selectedListingId, mappableListings])
-
-  // Reset to Southern Vietnam overview
-  const handleResetView = () => {
-    if (!mapInstanceRef.current) return
-    if (mappableListings.length > 0) {
-      const bounds = L.latLngBounds(
-        mappableListings.map((item) => item.approximateCoordinates)
-      )
-      mapInstanceRef.current.fitBounds(bounds, {
-        padding: [45, 45],
-        maxZoom: 11,
-      })
+      flyCameraToProvince(normalized, true)
     } else {
-      mapInstanceRef.current.setView(SOUTHERN_VN_CENTER, DEFAULT_ZOOM)
+      const hadProvince = Boolean(selectedProvinceFilter || selectedProvinceCode)
+      if (selectedProvinceCode === selectedProvinceFilter) {
+        setSelectedProvinceCode(null)
+      }
+      if (hadProvince) {
+        fitOverviewBounds(isDesktopPanelOpen, true)
+      }
+    }
+    updatePublicFilterParams(
+      {
+        province: normalized,
+        category: selectedCategory,
+        cropId: selectedCropId,
+        harvestMonth: selectedHarvestMonth,
+      },
+      false
+    )
+  }
+
+  const handleCategoryChange = (val: string) => {
+    const keepCrop =
+      !val ||
+      !selectedCropId ||
+      cropOptions.some(
+        (c) => String(c.id) === selectedCropId && (!c.category_key || c.category_key === val)
+      )
+    updatePublicFilterParams(
+      {
+        province: selectedProvinceFilter,
+        category: val,
+        cropId: keepCrop ? selectedCropId : '',
+        harvestMonth: selectedHarvestMonth,
+      },
+      false
+    )
+  }
+
+  const handleCropFilterChange = (val: string) => {
+    const chosenCrop = cropOptions.find((c) => String(c.id) === val)
+    const shouldClearConflictingCategory =
+      Boolean(selectedCategory) &&
+      Boolean(chosenCrop?.category_key) &&
+      chosenCrop?.category_key !== selectedCategory
+
+    updatePublicFilterParams(
+      {
+        province: selectedProvinceFilter,
+        category: shouldClearConflictingCategory ? '' : selectedCategory,
+        cropId: val,
+        harvestMonth: selectedHarvestMonth,
+      },
+      false
+    )
+  }
+
+  const handleSearchSelectCrop = (crop: PublicMapCropOption) => {
+    const hasCategoryConflict =
+      Boolean(selectedCategory) &&
+      Boolean(crop.category_key) &&
+      crop.category_key !== selectedCategory
+
+    updatePublicFilterParams(
+      {
+        province: selectedProvinceFilter,
+        category: hasCategoryConflict ? '' : selectedCategory,
+        cropId: String(crop.id),
+        harvestMonth: selectedHarvestMonth,
+      },
+      false
+    )
+  }
+
+  const handleHarvestMonthChange = (val: string) => {
+    updatePublicFilterParams(
+      {
+        province: selectedProvinceFilter,
+        category: selectedCategory,
+        cropId: selectedCropId,
+        harvestMonth: sanitizeMonthParam(val),
+      },
+      false
+    )
+  }
+
+  const handleToggleFilterButton = () => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setIsMobileFilterOpen((prev) => !prev)
+    } else {
+      setIsDesktopFilterOpen((prev) => !prev)
     }
   }
 
-  const handleZoomIn = () => {
-    mapInstanceRef.current?.zoomIn()
+  const handleRetryStats = () => {
+    if (optionsError) {
+      setOptionsRetryTick((n) => n + 1)
+    }
+    setStatsReloadTick((n) => n + 1)
   }
 
-  const handleZoomOut = () => {
-    mapInstanceRef.current?.zoomOut()
+  const handleResetView = () => {
+    const map = mapInstanceRef.current
+    if (!map) return
+    map.invalidateSize({ animate: false })
+    if (verifiedDisclosedProvinces.length > 0) {
+      const bounds = L.latLngBounds(
+        verifiedDisclosedProvinces.map((p) => [p.centroid_latitude, p.centroid_longitude])
+      )
+      map.fitBounds(bounds, { padding: [56, 56], maxZoom: 9, animate: true })
+      return
+    }
+    fitOverviewBounds(isDesktopPanelOpen, true)
   }
+
+  const handleZoomIn = () => mapInstanceRef.current?.zoomIn()
+  const handleZoomOut = () => mapInstanceRef.current?.zoomOut()
+
+  const activeChips = useMemo<PublicMapFilterChip[]>(() => {
+    const chips: PublicMapFilterChip[] = []
+
+    if (selectedProvinceFilter) {
+      const prov = canonicalProvinces.find((p) => p.code === selectedProvinceFilter)
+      chips.push({
+        key: 'province',
+        label: `Địa phương: ${prov?.name ?? normalizeSouthernProvinceDisplayName(selectedProvinceFilter)}`,
+      })
+    }
+
+    if (selectedCategory) {
+      const cat = categoryOptions.find((c) => c.key === selectedCategory)
+      chips.push({
+        key: 'category',
+        label: `Nhóm cây: ${cat?.name ?? selectedCategory}`,
+      })
+    }
+
+    if (selectedCropId) {
+      const crop = cropOptions.find((c) => String(c.id) === selectedCropId)
+      chips.push({
+        key: 'crop',
+        label: `Cây trồng: ${crop?.common_name ?? `#${selectedCropId}`}`,
+      })
+    }
+
+    if (selectedHarvestMonth) {
+      chips.push({
+        key: 'harvestMonth',
+        label: `Thu hoạch: ${formatHarvestMonthLabel(selectedHarvestMonth)}`,
+      })
+    }
+
+    return chips
+  }, [
+    selectedProvinceFilter,
+    selectedCategory,
+    selectedCropId,
+    selectedHarvestMonth,
+    canonicalProvinces,
+    categoryOptions,
+    cropOptions,
+  ])
+
+  const handleRemoveChip = (key: PublicMapFilterChip['key']) => {
+    if (key === 'province') handleProvinceFilterChange('')
+    else if (key === 'category') handleCategoryChange('')
+    else if (key === 'crop') handleCropFilterChange('')
+    else if (key === 'harvestMonth') handleHarvestMonthChange('')
+  }
+
+  const combinedError = statsError ?? (statsData ? null : optionsError)
+
+  const statusPillText = useMemo(() => {
+    if (loadingStats) return 'Đang tải thống kê...'
+    if (combinedError) return null
+    if (viewMode === 'supply') {
+      if (disclosedCountForMode > 0 && supplyPresenceCount > 0) {
+        return `${disclosedCountForMode} địa phương có số liệu · ${supplyPresenceCount} có nguồn cung`
+      }
+      if (disclosedCountForMode > 0) {
+        return `${disclosedCountForMode}/8 địa phương có nguồn cung công bố`
+      }
+      if (supplyPresenceCount > 0) {
+        return `${supplyPresenceCount}/8 địa phương có nguồn cung (Mức 1)`
+      }
+    } else if (disclosedCountForMode > 0) {
+      return `${disclosedCountForMode}/8 địa phương có thống kê canh tác`
+    }
+    if (activeFiltersCount > 0) {
+      return viewMode === 'supply'
+        ? 'Không có nguồn cung công khai phù hợp bộ lọc'
+        : 'Không có thống kê canh tác phù hợp bộ lọc'
+    }
+    return viewMode === 'supply'
+      ? 'Chưa có nguồn cung công khai'
+      : 'Chưa có thống kê canh tác công khai'
+  }, [loadingStats, combinedError, disclosedCountForMode, supplyPresenceCount, activeFiltersCount, viewMode])
 
   return (
-    <div className="bg-[var(--color-bg-page,#FAFAF7)] min-h-[calc(100vh-64px)] flex flex-col text-[var(--color-text-primary)]">
-      {/* SECTION 1: TOP CONTEXT & FILTER BAR */}
-      <div className="bg-white border-b border-[var(--color-border-subtle)] py-4 sm:py-5 shadow-xs">
-        <div className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 space-y-3">
-          {/* Breadcrumb & Navigation */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <nav aria-label="Breadcrumb" className="text-stone-500 flex items-center gap-1.5">
-              <Link to="/" className="hover:text-[var(--color-brand-primary)] hover:underline">
-                Trang chủ
-              </Link>
-              <span>/</span>
-              <span className="text-stone-900 font-semibold">Bản đồ nông sản</span>
-            </nav>
+    <div className="bg-[var(--color-bg-page)] min-h-[calc(100vh-64px)] flex flex-col text-[var(--color-text-primary)]">
+      {/* Compact Header + Search-First Toolbar (single balanced row on Desktop) */}
+      <div className="bg-white border-b border-[var(--color-border-subtle)] relative z-30">
+        <div className="max-w-[1536px] mx-auto px-3.5 sm:px-6 lg:px-8 py-2.5 sm:py-3">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 lg:gap-6">
+            <div className="min-w-0">
+              <nav
+                aria-label="Breadcrumb"
+                className="text-[11px] text-slate-500 flex items-center gap-1.5 mb-0.5"
+              >
+                <Link to="/" className="hover:text-[var(--color-brand-primary)] hover:underline">
+                  Trang chủ
+                </Link>
+                <span>/</span>
+                <span className="text-slate-900 font-medium">Bản đồ nông nghiệp</span>
+              </nav>
+              <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                <h1 className="font-heading font-extrabold text-lg sm:text-xl text-slate-900 tracking-tight leading-tight">
+                  Bản đồ nông nghiệp Nam Bộ
+                </h1>
+                <p className="text-xs text-slate-600">
+                  Khám phá thông tin nông nghiệp công khai theo địa phương
+                </p>
+              </div>
+            </div>
 
-            {/* GPS Privacy Rule Chip per BR-033b */}
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-              <span>Bảo vệ tọa độ GPS chính xác • Hiển thị vị trí gần đúng cấp xã</span>
+            {/* Search Bar + Filter Trigger (with Desktop Popover anchored here) */}
+            <div className="relative w-full lg:w-[460px] xl:w-[520px] shrink-0">
+              <PublicMapSearchBar
+                provinces={canonicalProvinces}
+                crops={cropOptions}
+                activeFiltersCount={activeFiltersCount}
+                isFilterOpen={isDesktopFilterOpen || isMobileFilterOpen}
+                onToggleFilter={handleToggleFilterButton}
+                onSelectProvince={handleProvinceFilterChange}
+                onSelectCrop={handleSearchSelectCrop}
+                filterButtonRef={filterButtonRef}
+              />
+
+              {/* Desktop Advanced Filter Popover */}
+              {isDesktopFilterOpen && (
+                <div
+                  ref={filterPopoverRef}
+                  role="dialog"
+                  aria-label="Bộ lọc bản đồ nâng cao"
+                  data-lenis-prevent
+                  className="hidden lg:block absolute right-0 top-[calc(100%+8px)] w-[360px] rounded-[var(--radius-lg,12px)] border border-slate-200 bg-white shadow-xl p-4 z-50"
+                >
+                  <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-100">
+                    <h2 className="font-heading font-bold text-sm text-slate-900">Bộ lọc nâng cao</h2>
+                    <button
+                      type="button"
+                      onClick={() => setIsDesktopFilterOpen(false)}
+                      aria-label="Đóng bộ lọc"
+                      className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <PublicMapFilterFields
+                    idPrefix="desktop-map-filter"
+                    provinces={canonicalProvinces}
+                    categories={categoryOptions}
+                    crops={cropOptions}
+                    selectedProvince={selectedProvinceFilter}
+                    selectedCategory={selectedCategory}
+                    selectedCropId={selectedCropId}
+                    selectedHarvestMonth={selectedHarvestMonth}
+                    loadingOptions={loadingOptions}
+                    onProvinceChange={handleProvinceFilterChange}
+                    onCategoryChange={handleCategoryChange}
+                    onCropChange={handleCropFilterChange}
+                    onHarvestMonthChange={handleHarvestMonthChange}
+                  />
+
+                  <div className="pt-3.5 mt-3.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={handleResetFilters}
+                      disabled={activeFiltersCount === 0}
+                      className="text-xs font-medium text-slate-600 hover:text-[var(--color-brand-primary)] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      Đặt lại tất cả
+                    </button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => setIsDesktopFilterOpen(false)}
+                    >
+                      Áp dụng
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Title Row */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div>
-              <h1 className="font-heading font-extrabold text-xl sm:text-2xl text-[var(--color-text-primary)] tracking-tight">
-                Bản Đồ Nguồn Cung Nông Sản Nam Bộ
-              </h1>
-              <p className="text-xs sm:text-sm text-[var(--color-text-secondary)] mt-0.5">
-                Trực quan hóa vùng trồng trước thu hoạch 15–30 ngày. Kết nối trực tiếp giữa thương lái và nhà vườn.
-              </p>
-            </div>
+          {/* Active Filter Chips */}
+          <PublicMapFilterChips
+            chips={activeChips}
+            onRemoveChip={handleRemoveChip}
+            onResetAll={handleResetFilters}
+          />
 
-            {/* Mobile Action Controls */}
-            <div className="flex items-center gap-2 lg:hidden">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setIsFilterDrawerOpen(true)}
-                icon={<Filter className="w-3.5 h-3.5" />}
-                className="text-xs"
-              >
-                Bộ lọc {activeFiltersCount > 0 ? `(${activeFiltersCount})` : ''}
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => setIsListDrawerOpen(true)}
-                icon={<List className="w-3.5 h-3.5" />}
-                className="text-xs"
-              >
-                Danh sách ({filteredListings.length})
-              </Button>
-            </div>
+          {/* Mobile View Mode Switch (clean full-width bar, zero horizontal overflow) */}
+          <div className="lg:hidden pt-2">
+            <PublicMapViewSwitch viewMode={viewMode} onChange={setViewMode} fullWidth />
           </div>
         </div>
       </div>
 
-      {/* Tile loading warning banner (if OSM tile error occurs, dismissible) */}
+      {/* Subtle tile warning notice if OSM tiles fail */}
       {hasTileError && (
-        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 flex items-center justify-between gap-2">
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-amber-900 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
-            <span>
-              Một số lát gạch bản đồ OpenStreetMap tải chậm. Mọi dữ liệu nguồn cung vẫn hiển thị đầy đủ và chính xác trong danh sách.
-            </span>
+            <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+            <span>Bản đồ nền đang tải chậm. Số liệu thống kê theo địa phương vẫn hoạt động bình thường.</span>
           </div>
           <button
             type="button"
             onClick={() => setHasTileError(false)}
-            aria-label="Đóng thông báo tải bản đồ"
-            className="p-1 text-amber-700 hover:bg-amber-100 rounded"
+            aria-label="Đóng thông báo bản đồ nền"
+            className="p-1 text-amber-700 hover:bg-amber-100 rounded cursor-pointer"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
       )}
 
-      {/* SECTION 2: MAIN WORKSPACE (Desktop Split / Mobile Stack) */}
-      <div className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex-1 w-full flex flex-col">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1 items-stretch">
-          
-          {/* DESKTOP LEFT COLUMN: FILTERS & SCROLLABLE SOURCE LIST (lg:col-span-4 xl:col-span-4 2xl:col-span-3.5) */}
-          <aside className="hidden lg:flex flex-col lg:col-span-5 xl:col-span-4 2xl:col-span-3.5 space-y-4 max-h-[calc(100vh-210px)]">
-            
-            {/* Desktop Filters Card */}
-            <Card className="border-[var(--color-border-default)] shadow-xs bg-white shrink-0">
-              <div className="p-3 border-b border-[var(--color-border-subtle)] flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Filter className="w-3.5 h-3.5 text-[var(--color-brand-primary)]" aria-hidden="true" />
-                  <h2 className="font-heading font-bold text-xs uppercase tracking-wider text-stone-900">
-                    Bộ Lọc Bản Đồ
-                  </h2>
-                </div>
-                {activeFiltersCount > 0 && (
+      {/* Full-Width Map Workspace */}
+      <div className="max-w-[1536px] mx-auto px-3 sm:px-6 lg:px-8 py-2 sm:py-2.5 flex-1 w-full flex flex-col">
+        <section
+          aria-label="Không gian bản đồ nông nghiệp Nam Bộ"
+          className="relative flex-1 w-full h-[calc(100vh-248px)] min-h-[410px] sm:h-[calc(100vh-220px)] lg:h-[calc(100vh-164px)] lg:min-h-[560px] rounded-[var(--radius-lg,12px)] overflow-hidden border border-slate-200 bg-slate-100 shadow-xs"
+        >
+          {/* Leaflet Canvas with gentle light desaturation on tiles only */}
+          <div
+            ref={mapContainerRef}
+            data-lenis-prevent
+            className="absolute inset-0 z-10 [&_.leaflet-tile-pane]:saturate-[0.72] [&_.leaflet-tile-pane]:brightness-[1.03] [&_.leaflet-tile-pane]:contrast-[0.96]"
+          />
+
+          {/* Desktop Left Floating Compact Panel: 8 Provinces / Selected Province Detail */}
+          <div className="hidden lg:block absolute top-3 left-3 bottom-3 z-20 pointer-events-none">
+            {isDesktopPanelOpen ? (
+              <aside
+                aria-label={selectedProvinceItem ? `Chi tiết ${selectedProvinceItem.name}` : 'Danh sách 8 địa phương Nam Bộ'}
+                data-lenis-prevent
+                className="pointer-events-auto w-[296px] max-h-full bg-white/98 backdrop-blur-xs rounded-[var(--radius-lg,12px)] border border-slate-200 shadow-lg flex flex-col min-h-0 overflow-hidden"
+              >
+                {selectedProvinceItem ? (
+                  <PublicProvinceDetailContent
+                    province={selectedProvinceItem}
+                    statsEntry={selectedProvinceStats}
+                    supplyPresence={supplyPresenceByCode.get(selectedProvinceItem.code)}
+                    viewMode={viewMode}
+                    hasSeasonFilters={hasSeasonFilters}
+                    isFilteredProvince={selectedProvinceFilter === selectedProvinceItem.code}
+                    loadingStats={loadingStats}
+                    error={combinedError}
+                    userRole={user?.role}
+                    onBackToList={() => setSelectedProvinceCode(null)}
+                    onClose={() => {
+                      setSelectedProvinceCode(null)
+                      setIsDesktopPanelOpen(false)
+                    }}
+                    onToggleFilterProvince={(code) =>
+                      handleProvinceFilterChange(selectedProvinceFilter === code ? '' : code)
+                    }
+                    onRetry={handleRetryStats}
+                  />
+                ) : (
+                  <>
+                    <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+                      <div>
+                        <h2 className="font-heading font-bold text-sm text-slate-900">
+                          8 địa phương Nam Bộ
+                        </h2>
+                        <p className="text-[11px] text-slate-500">
+                          Chọn địa phương để xem thống kê
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsDesktopPanelOpen(false)}
+                        aria-label="Thu gọn danh sách 8 địa phương"
+                        title="Thu gọn"
+                        className="p-1.5 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer"
+                      >
+                        <PanelLeftClose className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    <div className="overflow-y-auto flex-1">
+                      <PublicProvinceListContent
+                        provinces={canonicalProvinces}
+                        statsByCode={statsByCode}
+                        presenceByCode={supplyPresenceByCode}
+                        viewMode={viewMode}
+                        selectedProvinceCode={selectedProvinceCode}
+                        loadingStats={loadingStats}
+                        hasError={Boolean(combinedError)}
+                        onSelectProvince={handleOpenProvinceDetail}
+                      />
+                    </div>
+                  </>
+                )}
+              </aside>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsDesktopPanelOpen(true)}
+                className="pointer-events-auto h-9 px-3.5 rounded-[var(--radius-md,8px)] bg-white/95 hover:bg-white border border-slate-200 shadow-sm text-xs font-semibold text-slate-800 inline-flex items-center gap-2 cursor-pointer transition-colors"
+              >
+                <MapPin className="w-3.5 h-3.5 text-[var(--color-brand-primary)]" aria-hidden="true" />
+                <span>8 địa phương</span>
+              </button>
+            )}
+          </div>
+
+          {/* Top Bar Over Map: Desktop View Switch + Active Viewing Pill + Status Pill + Overview Reset */}
+          <div
+            className={`absolute top-3 z-20 flex flex-wrap items-center gap-2 pointer-events-none right-14 ${
+              isDesktopPanelOpen ? 'left-3 lg:left-[320px]' : 'left-3 lg:left-[144px]'
+            }`}
+          >
+            <div className="hidden lg:block pointer-events-auto">
+              <PublicMapViewSwitch viewMode={viewMode} onChange={setViewMode} />
+            </div>
+
+            {selectedProvinceItem && (
+              <div
+                aria-live="polite"
+                className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[var(--radius-md,8px)] bg-emerald-50/95 border border-emerald-200 shadow-sm text-xs text-emerald-950"
+              >
+                <MapPin className="w-3.5 h-3.5 text-[var(--color-brand-primary)] shrink-0" aria-hidden="true" />
+                <span className="font-semibold">Đang xem: {selectedProvinceItem.name}</span>
+              </div>
+            )}
+
+            {selectedProvinceItem && (
+              <button
+                type="button"
+                onClick={handleResetView}
+                className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[var(--radius-md,8px)] bg-white/95 hover:bg-white border border-slate-200 shadow-sm text-xs font-semibold text-slate-700 hover:text-[var(--color-brand-primary)] cursor-pointer transition-colors"
+              >
+                <Compass className="w-3.5 h-3.5 text-[var(--color-brand-primary)] shrink-0" aria-hidden="true" />
+                <span>Toàn vùng Nam Bộ</span>
+              </button>
+            )}
+
+            {statusPillText && !selectedProvinceItem && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="pointer-events-auto inline-flex items-center gap-2 px-3 py-1.5 rounded-[var(--radius-md,8px)] bg-white/95 border border-slate-200 shadow-sm text-xs text-slate-700"
+              >
+                {loadingStats ? (
+                  <RotateCw className="w-3.5 h-3.5 animate-spin text-[var(--color-brand-primary)] shrink-0" aria-hidden="true" />
+                ) : (
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      disclosedCountForMode > 0
+                        ? 'bg-[var(--color-brand-primary)]'
+                        : supplyPresenceCount > 0
+                          ? 'bg-teal-500'
+                          : 'bg-slate-400'
+                    }`}
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="font-medium">{statusPillText}</span>
+                {!loadingStats && disclosedCountForMode === 0 && supplyPresenceCount === 0 && activeFiltersCount > 0 && (
                   <button
                     type="button"
                     onClick={handleResetFilters}
-                    className="text-[11px] font-medium text-[var(--color-brand-primary)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    className="text-[var(--color-brand-primary)] font-semibold hover:underline cursor-pointer"
                   >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>Đặt lại ({activeFiltersCount})</span>
+                    Đặt lại
                   </button>
                 )}
               </div>
-
-              <CardContent className="p-3 space-y-2.5">
-                {/* Search */}
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={searchKeyword}
-                    onChange={(e) => setSearchKeyword(e.target.value)}
-                    placeholder="Tìm sầu riêng, xoài, nhà vườn..."
-                    className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-[var(--radius-md,8px)] border border-stone-300 text-stone-900 placeholder:text-stone-400 focus:border-emerald-600 focus:outline-none"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  {/* Province */}
-                  <div>
-                    <label htmlFor="desktop-province" className="text-[10px] font-semibold text-stone-600 block mb-0.5">
-                      Tỉnh / Thành
-                    </label>
-                    <Select
-                      id="desktop-province"
-                      value={selectedProvince}
-                      onChange={(e) => setSelectedProvince(e.target.value)}
-                      className="w-full text-xs min-h-[32px] py-1"
-                    >
-                      <option value="">Tất cả</option>
-                      <option value="DT">Đồng Tháp</option>
-                      <option value="VL">Vĩnh Long</option>
-                      <option value="DN">Đồng Nai</option>
-                      <option value="HCM">TP. Hồ Chí Minh</option>
-                      <option value="TN">Tây Ninh</option>
-                      <option value="CT">Cần Thơ</option>
-                      <option value="AG">An Giang</option>
-                      <option value="CM">Cà Mau</option>
-                    </Select>
-                  </div>
-
-                  {/* Harvest Window */}
-                  <div>
-                    <label htmlFor="desktop-window" className="text-[10px] font-semibold text-stone-600 block mb-0.5">
-                      Thời điểm thu hoạch
-                    </label>
-                    <Select
-                      id="desktop-window"
-                      value={selectedHarvestWindow}
-                      onChange={(e) => setSelectedHarvestWindow(e.target.value)}
-                      className="w-full text-xs min-h-[32px] py-1"
-                    >
-                      <option value="ALL">Tất cả thời gian</option>
-                      <option value="15">Trong 15 ngày</option>
-                      <option value="30">Trong 30 ngày</option>
-                      <option value="45">Trong 45 ngày</option>
-                    </Select>
-                  </div>
-                </div>
-
-                {/* Status */}
-                <div>
-                  <label htmlFor="desktop-status" className="text-[10px] font-semibold text-stone-600 block mb-0.5">
-                    Trạng thái nguồn cung
-                  </label>
-                  <Select
-                    id="desktop-status"
-                    value={selectedStatus}
-                    onChange={(e) => setSelectedStatus(e.target.value as ListingStatus | 'ALL')}
-                    className="w-full text-xs min-h-[32px] py-1"
-                  >
-                    <option value="ALL">Tất cả trạng thái</option>
-                    <option value="AVAILABLE">Đang mở tiếp nhận</option>
-                    <option value="PARTIALLY_COMMITTED">Đã cam kết một phần</option>
-                    <option value="FULLY_COMMITTED">Đã cam kết 100%</option>
-                  </Select>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* List Header Count */}
-            <div className="flex items-center justify-between px-1 text-xs text-stone-600 shrink-0">
-              <span className="font-medium">
-                Tìm thấy <strong className="text-stone-900">{filteredListings.length}</strong> nguồn cung
-              </span>
-              <span className="text-[11px] text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                {mappableListings.length} điểm ghim trên bản đồ
-              </span>
-            </div>
-
-            {/* Scrollable Listings List */}
-            <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 focus:outline-none">
-              {filteredListings.length === 0 ? (
-                <Card className="border-[var(--color-border-default)] p-6 bg-white">
-                  <EmptyState
-                    title="Không có nguồn cung phù hợp"
-                    description="Thử thay đổi từ khóa hoặc bộ lọc để hiển thị kết quả."
-                    action={
-                      <Button variant="secondary" size="sm" onClick={handleResetFilters}>
-                        Xóa tất cả bộ lọc
-                      </Button>
-                    }
-                  />
-                </Card>
-              ) : (
-                filteredListings.map((item) => {
-                  const isSelected = item.id === selectedListingId
-                  const isMappable = Boolean(item.approximateCoordinates)
-
-                  return (
-                    <div
-                      key={item.id}
-                      ref={(el) => {
-                        if (el) itemRefs.current.set(item.id, el)
-                      }}
-                      onClick={() => handleSelectListing(item.id)}
-                      className={`p-3 rounded-[var(--radius-md,8px)] border transition-all cursor-pointer bg-white ${
-                        isSelected
-                          ? 'border-[var(--color-brand-primary)] ring-2 ring-emerald-500/30 bg-emerald-50/40 shadow-xs'
-                          : 'border-[var(--color-border-default)] hover:border-emerald-400 hover:shadow-xs'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2 mb-1.5">
-                        <div>
-                          <h3 className="font-heading font-bold text-sm text-[var(--color-text-primary)] leading-tight">
-                            {item.cropName}
-                          </h3>
-                          <p className="text-xs text-stone-600 line-clamp-1">{item.variety}</p>
-                        </div>
-                        <ListingStatusBadge status={item.status} />
-                      </div>
-
-                      <div className="space-y-1 text-xs text-stone-600 mb-2">
-                        <div className="flex items-center gap-1.5 text-stone-700">
-                          <MapPin className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
-                          <span className="line-clamp-1">{item.locationText}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-stone-500 text-[11px]">
-                          <Calendar className="w-3 h-3 text-stone-400 shrink-0" aria-hidden="true" />
-                          <span>Thu hoạch: <strong>{item.harvestDateText}</strong> (còn {item.daysUntilHarvest}d)</span>
-                        </div>
-                      </div>
-
-                      {/* Locality badge & map pin status */}
-                      <div className="pt-2 border-t border-stone-100 flex items-center justify-between text-[11px]">
-                        <span className="font-semibold text-emerald-800">
-                          {item.remainingQuantityText}
-                        </span>
-
-                        {isMappable ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 font-medium">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                            Vị trí gần đúng
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[10px] text-stone-500 bg-stone-100 px-1.5 py-0.5 rounded">
-                            Không ghim (bảo mật GPS)
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  )
-                })
-              )}
-            </div>
-
-            {/* Unmappable note per BR-033b */}
-            {unmappableListings.length > 0 && (
-              <div className="p-2.5 rounded-[var(--radius-sm,4px)] bg-stone-100/90 border border-stone-200 text-[11px] text-stone-600 shrink-0 flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-stone-500 shrink-0" />
-                <span>
-                  Có <strong>{unmappableListings.length}</strong> bài đăng chưa có tọa độ công khai (chỉ hiển thị vị trí hành chính dạng chữ, không ghim điểm giả mạo).
-                </span>
-              </div>
             )}
-          </aside>
+          </div>
 
-          {/* RIGHT COLUMN: INTERACTIVE LEAFLET MAP (lg:col-span-7 xl:col-span-8 2xl:col-span-8.5) */}
-          <section
-            aria-label="Bản đồ tương tác nguồn cung nông sản"
-            className="lg:col-span-7 xl:col-span-8 2xl:col-span-8.5 flex flex-col relative h-[520px] sm:h-[620px] lg:h-[calc(100vh-210px)] min-h-[480px] rounded-[var(--radius-lg,12px)] overflow-hidden border border-[var(--color-border-default)] shadow-xs bg-stone-100"
-          >
-            {/* The Actual Leaflet Map Container */}
+          {/* Non-blocking Error / Rate-Limit Banner (hidden when detail panel already displays error) */}
+          {!loadingStats && combinedError && !(selectedProvinceItem && (isDesktopPanelOpen || isMobileSheetOpen)) && (
             <div
-              ref={mapContainerRef}
-              className="w-full h-full z-10"
-              style={{ minHeight: '100%' }}
-            />
-
-            {/* Floating Top Control Bar (Legend & Reset View) */}
-            <div className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2 pointer-events-auto">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={handleResetView}
-                icon={<Compass className="w-3.5 h-3.5 text-emerald-700" />}
-                className="bg-white/95 backdrop-blur-xs text-xs font-semibold shadow-sm border-stone-300 text-stone-800 hover:bg-white h-8"
-              >
-                Góc nhìn Nam Bộ
-              </Button>
-
-              {/* Map Legend */}
-              <div className="hidden sm:inline-flex items-center gap-3 px-3 py-1 bg-white/95 backdrop-blur-xs rounded-[var(--radius-md,8px)] border border-stone-300 text-[11px] font-medium text-stone-700 shadow-sm">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#2E7D32]" />
-                  <span>Mở tiếp nhận</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#0284C7]" />
-                  <span>Cam kết 1 phần</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#D97706]" />
-                  <span>Chốt 100%</span>
+              className={`absolute top-14 z-25 pointer-events-none right-14 ${
+                isDesktopPanelOpen ? 'left-3 lg:left-[320px]' : 'left-3 lg:left-[144px]'
+              }`}
+            >
+              <div className="pointer-events-auto max-w-md rounded-[var(--radius-md,8px)] bg-white/98 border border-slate-200 shadow-md p-3 space-y-2">
+                <Alert
+                  variant={combinedError.isRateLimited ? 'warning' : 'error'}
+                  title={
+                    combinedError.isRateLimited
+                      ? 'Thao tác quá nhanh'
+                      : combinedError.isNetworkError
+                        ? 'Mất kết nối máy chủ'
+                        : 'Không thể tải dữ liệu thống kê'
+                  }
+                >
+                  <p className="text-xs">{combinedError.message}</p>
+                </Alert>
+                <div className="flex justify-end">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={handleRetryStats}
+                    icon={<RotateCw className="w-3.5 h-3.5" />}
+                  >
+                    Thử lại
+                  </Button>
                 </div>
               </div>
             </div>
+          )}
 
-            {/* Floating Custom Zoom Controls (Top Right, safe from mobile preview card) */}
-            <div className="absolute top-3 right-3 z-20 flex flex-col gap-1.5 pointer-events-auto">
-              <button
-                type="button"
-                onClick={handleZoomIn}
-                aria-label="Phóng to bản đồ"
-                className="w-8 h-8 rounded-[var(--radius-sm,4px)] bg-white text-stone-800 shadow-sm border border-stone-300 flex items-center justify-center hover:bg-stone-50 active:bg-stone-100 transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-brand-primary)]"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={handleZoomOut}
-                aria-label="Thu nhỏ bản đồ"
-                className="w-8 h-8 rounded-[var(--radius-sm,4px)] bg-white text-stone-800 shadow-sm border border-stone-300 flex items-center justify-center hover:bg-stone-50 active:bg-stone-100 transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-brand-primary)]"
-              >
-                <Minus className="w-4 h-4" />
-              </button>
-            </div>
+          {/* Top-Right Map Controls (+, -, Reset Southern Vietnam View) */}
+          <div className="absolute top-3 right-3 z-20 flex flex-col gap-1.5 pointer-events-auto">
+            <button
+              type="button"
+              onClick={handleZoomIn}
+              aria-label="Phóng to bản đồ"
+              title="Phóng to"
+              className="w-9 h-9 rounded-[var(--radius-md,8px)] bg-white/95 text-slate-800 shadow-sm border border-slate-200 flex items-center justify-center hover:bg-white active:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={handleZoomOut}
+              aria-label="Thu nhỏ bản đồ"
+              title="Thu nhỏ"
+              className="w-9 h-9 rounded-[var(--radius-md,8px)] bg-white/95 text-slate-800 shadow-sm border border-slate-200 flex items-center justify-center hover:bg-white active:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <Minus className="w-4 h-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={handleResetView}
+              aria-label="Trở về khung nhìn toàn vùng Nam Bộ"
+              title="Toàn vùng Nam Bộ"
+              className="w-9 h-9 rounded-[var(--radius-md,8px)] bg-white/95 text-[var(--color-brand-primary)] shadow-sm border border-slate-200 flex items-center justify-center hover:bg-white active:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <Compass className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
 
-            {/* Zero Results Overlay Notice on Map */}
-            {filteredListings.length === 0 && (
-              <div className="absolute inset-0 z-25 bg-white/70 backdrop-blur-xs flex items-center justify-center p-4">
-                <Card className="max-w-md p-6 text-center border-stone-300 shadow-md bg-white">
-                  <EmptyState
-                    title="Không có điểm ghim phù hợp"
-                    description="Hiện không có nguồn cung nào phù hợp với bộ lọc đã chọn. Bạn có thể xóa bộ lọc để xem toàn bộ nguồn cung Nam Bộ."
-                    action={
-                      <Button variant="primary" size="sm" onClick={handleResetFilters}>
-                        Xóa tất cả bộ lọc
-                      </Button>
-                    }
-                  />
-                </Card>
-              </div>
-            )}
-
-            {/* Floating Selected Listing Preview Card (Desktop & Mobile) */}
-            {selectedListing && (
-              <div
-                className="absolute bottom-3 left-3 right-3 sm:left-auto sm:right-3 sm:bottom-3 sm:max-w-sm z-30 pointer-events-auto transition-all animate-in fade-in slide-in-from-bottom-2 duration-200"
-              >
-                <Card className="border-[var(--color-brand-primary)] shadow-lg bg-white overflow-hidden">
-                  <div className="p-3.5 space-y-2.5">
-                    {/* Top Row: Title, status & close */}
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <h3 className="font-heading font-extrabold text-sm sm:text-base text-stone-900 leading-tight">
-                            {selectedListing.cropName}
-                          </h3>
-                          <span className="text-xs text-stone-500 font-medium">• {selectedListing.variety}</span>
-                        </div>
-                        <p className="text-[11px] text-stone-600 mt-0.5">
-                          {selectedListing.farmerName} ({selectedListing.farmerTypeText})
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        <ListingStatusBadge status={selectedListing.status} />
-                        <button
-                          type="button"
-                          onClick={() => setSelectedListingId(null)}
-                          aria-label="Đóng bảng xem trước"
-                          className="p-1 rounded text-stone-400 hover:text-stone-700 hover:bg-stone-100 transition-colors cursor-pointer"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
+          {/* Mobile Bottom Bar: Compact Selected Province Bar OR 8 địa phương Button */}
+          <div className="lg:hidden absolute bottom-3.5 left-3 right-3 z-20 pointer-events-none flex items-center justify-between gap-2">
+            {selectedProvinceItem ? (
+              <div className="pointer-events-auto w-full rounded-[var(--radius-lg,12px)] bg-white/98 border border-slate-200 shadow-lg px-3 py-2 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsMobileSheetOpen(true)}
+                  className="flex-1 min-w-0 text-left flex items-center gap-2 cursor-pointer"
+                >
+                  <MapPin className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-bold text-slate-900 truncate leading-tight">
+                      {selectedProvinceItem.name}
                     </div>
-
-                    {/* Metadata */}
-                    <div className="grid grid-cols-2 gap-2 text-xs py-1 border-y border-stone-100">
-                      <div>
-                        <span className="text-[10px] text-stone-500 block">Sản lượng khả dụng:</span>
-                        <span className="font-bold text-emerald-800 text-xs">
-                          {selectedListing.remainingQuantityText}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-stone-500 block">Dự kiến thu hoạch:</span>
-                        <span className="font-semibold text-stone-800 text-xs">
-                          {selectedListing.harvestDateText} (còn {selectedListing.daysUntilHarvest} ngày)
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Locality with approximate GPS disclosure */}
-                    <div className="flex items-start gap-1.5 text-xs text-stone-700">
-                      <MapPin className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
-                      <div className="flex flex-col">
-                        <span className="line-clamp-1">{selectedListing.locationText}</span>
-                        {selectedListing.approximateCoordinates ? (
-                          <span className="text-[10px] text-emerald-800 font-semibold inline-flex items-center gap-1 mt-0.5">
-                            <ShieldCheck className="w-3 h-3 text-emerald-700" />
-                            Vị trí gần đúng (Bảo mật GPS chính xác theo BR-033b)
-                          </span>
-                        ) : (
-                          <span className="text-[10px] text-stone-600 font-semibold inline-flex items-center gap-1 bg-stone-100 px-1.5 py-0.5 rounded mt-0.5">
-                            <ShieldCheck className="w-3 h-3 text-stone-500" />
-                            Chưa có tọa độ công khai (Bảo mật GPS chính xác theo BR-033b)
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Action Button Link to Marketplace Detail */}
-                    <div className="pt-1">
-                      <Link to={`/marketplace/${selectedListing.id}`} className="block">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          icon={<ArrowRight className="w-4 h-4" />}
-                          className="w-full justify-center min-h-[40px] text-xs font-semibold"
-                        >
-                          Xem chi tiết nguồn cung
-                        </Button>
-                      </Link>
+                    <div className="text-[11px] text-slate-600 truncate">
+                      {loadingStats
+                        ? 'Đang tải...'
+                        : combinedError
+                          ? 'Không thể tải dữ liệu'
+                          : getProvinceMetricSummaryForMode(selectedProvinceStats, viewMode) ??
+                            (viewMode === 'supply' && supplyPresenceByCode.has(selectedProvinceItem.code)
+                              ? 'Có nguồn cung (Mức 1)'
+                              : viewMode === 'supply'
+                                ? 'Nguồn cung: —'
+                                : 'Canh tác: —')}
                     </div>
                   </div>
-                </Card>
+                  <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-[var(--color-brand-primary)] shrink-0">
+                    <span>Xem chi tiết</span>
+                    <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedProvinceCode(null)
+                    if (selectedProvinceFilter) {
+                      handleProvinceFilterChange('')
+                    } else {
+                      fitOverviewBounds(false, true)
+                    }
+                  }}
+                  aria-label="Đóng địa phương đang chọn"
+                  className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0 cursor-pointer"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
               </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsMobileSheetOpen(true)}
+                className="pointer-events-auto h-11 px-4 rounded-full bg-white text-slate-900 border border-slate-200 shadow-md text-sm font-semibold inline-flex items-center gap-2 active:bg-slate-50 cursor-pointer"
+              >
+                <MapPin className="w-4 h-4 text-[var(--color-brand-primary)]" aria-hidden="true" />
+                <span>8 địa phương</span>
+                {!loadingStats && !combinedError && (disclosedCountForMode > 0 || supplyPresenceCount > 0) && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 text-[var(--color-brand-dark)] text-[11px] font-bold">
+                    {disclosedCountForMode + supplyPresenceCount}
+                  </span>
+                )}
+              </button>
             )}
-          </section>
-        </div>
+          </div>
+
+          {/* Bottom-Left Subtle Scope Notice on Desktop */}
+          <div
+            className={`hidden lg:block absolute bottom-3 z-20 pointer-events-none ${
+              isDesktopPanelOpen ? 'left-[320px]' : 'left-3'
+            }`}
+          >
+            <div className="px-2.5 py-1 rounded-md bg-white/90 border border-slate-200/80 text-[11px] text-slate-500 shadow-xs">
+              Thống kê công khai cấp tỉnh cho 8 địa phương Nam Bộ • Nền bản đồ OpenStreetMap
+            </div>
+          </div>
+        </section>
       </div>
 
-      {/* MOBILE DRAWER 1: FILTER DRAWER */}
+      {/* Mobile Drawer: Advanced Filters */}
       <Drawer
-        isOpen={isFilterDrawerOpen}
-        onClose={() => setIsFilterDrawerOpen(false)}
-        title="Bộ lọc Bản đồ nông sản"
+        isOpen={isMobileFilterOpen}
+        onClose={() => setIsMobileFilterOpen(false)}
+        title="Bộ lọc nâng cao"
         position="right"
         size="sm"
       >
-        <div className="flex flex-col gap-4 py-2">
-          {/* Keyword Search */}
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-stone-700">Từ khóa nông sản / nhà vườn</label>
-            <div className="relative">
-              <Search className="w-4 h-4 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchKeyword}
-                onChange={(e) => setSearchKeyword(e.target.value)}
-                placeholder="Sầu riêng, Xoài, Út Được..."
-                className="w-full pl-9 pr-3 py-2 text-sm rounded-[var(--radius-md,8px)] border border-stone-300 text-stone-900 focus:border-emerald-600 focus:outline-none"
-              />
-            </div>
-          </div>
+        <div className="flex flex-col gap-4 py-1">
+          <PublicMapFilterFields
+            idPrefix="mobile-map-filter"
+            provinces={canonicalProvinces}
+            categories={categoryOptions}
+            crops={cropOptions}
+            selectedProvince={selectedProvinceFilter}
+            selectedCategory={selectedCategory}
+            selectedCropId={selectedCropId}
+            selectedHarvestMonth={selectedHarvestMonth}
+            loadingOptions={loadingOptions}
+            onProvinceChange={handleProvinceFilterChange}
+            onCategoryChange={handleCategoryChange}
+            onCropChange={handleCropFilterChange}
+            onHarvestMonthChange={handleHarvestMonthChange}
+          />
 
-          {/* Province */}
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-stone-700">Tỉnh / Thành phố (Nam Bộ)</label>
-            <Select
-              value={selectedProvince}
-              onChange={(e) => setSelectedProvince(e.target.value)}
-              className="w-full text-sm min-h-[40px]"
-            >
-              <option value="">Tất cả Tỉnh / Thành phố</option>
-              <option value="DT">Đồng Tháp</option>
-              <option value="VL">Vĩnh Long</option>
-              <option value="DN">Đồng Nai</option>
-              <option value="HCM">TP. Hồ Chí Minh</option>
-              <option value="TN">Tây Ninh</option>
-              <option value="CT">Cần Thơ</option>
-              <option value="AG">An Giang</option>
-              <option value="CM">Cà Mau</option>
-            </Select>
-          </div>
-
-          {/* Harvest Window */}
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-stone-700">Thời điểm thu hoạch dự kiến</label>
-            <Select
-              value={selectedHarvestWindow}
-              onChange={(e) => setSelectedHarvestWindow(e.target.value)}
-              className="w-full text-sm min-h-[40px]"
-            >
-              <option value="ALL">Tất cả khoảng thời gian</option>
-              <option value="15">Trong vòng 15 ngày tới</option>
-              <option value="30">Trong vòng 30 ngày tới</option>
-              <option value="45">Trong vòng 45 ngày tới</option>
-            </Select>
-          </div>
-
-          {/* Status */}
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-stone-700">Trạng thái nguồn cung</label>
-            <Select
-              value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value as ListingStatus | 'ALL')}
-              className="w-full text-sm min-h-[40px]"
-            >
-              <option value="ALL">Tất cả trạng thái</option>
-              <option value="AVAILABLE">Đang mở tiếp nhận</option>
-              <option value="PARTIALLY_COMMITTED">Đã cam kết một phần</option>
-              <option value="FULLY_COMMITTED">Đã cam kết 100%</option>
-            </Select>
-          </div>
-
-          <div className="pt-4 border-t border-stone-200 flex items-center gap-2">
+          <div className="pt-4 border-t border-slate-200 flex items-center gap-2">
             <Button
               variant="secondary"
               size="md"
               onClick={handleResetFilters}
               className="w-1/2 justify-center"
             >
-              Đặt lại
+              Đặt lại tất cả
             </Button>
             <Button
               variant="primary"
               size="md"
-              onClick={() => setIsFilterDrawerOpen(false)}
+              onClick={() => setIsMobileFilterOpen(false)}
               className="w-1/2 justify-center"
             >
-              Áp dụng ({filteredListings.length})
+              Xem bản đồ
             </Button>
           </div>
         </div>
       </Drawer>
 
-      {/* MOBILE DRAWER 2: SOURCE LIST DRAWER */}
-      <Drawer
-        isOpen={isListDrawerOpen}
-        onClose={() => setIsListDrawerOpen(false)}
-        title={`Danh sách nguồn cung (${filteredListings.length})`}
-        position="right"
-        size="md"
-      >
-        <div className="flex flex-col gap-3 py-2">
-          <p className="text-xs text-stone-500">
-            Chạm vào nguồn cung để phóng to vị trí gần đúng trên bản đồ:
-          </p>
+      {/* Mobile Bottom Sheet: 8 Provinces Directory & Province Detail */}
+      {isMobileSheetOpen && (
+        <div
+          role="presentation"
+          data-lenis-prevent
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setIsMobileSheetOpen(false)
+            }
+          }}
+          className="lg:hidden fixed inset-0 z-50 bg-slate-900/40 flex items-end"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={
+              selectedProvinceItem
+                ? `Chi tiết ${selectedProvinceItem.name}`
+                : 'Danh sách 8 địa phương Nam Bộ'
+            }
+            className="w-full max-h-[82vh] bg-white rounded-t-2xl shadow-2xl border-t border-slate-200 flex flex-col overflow-hidden"
+          >
+            {/* Sheet Handle */}
+            <div className="pt-2.5 pb-1 flex justify-center shrink-0">
+              <span className="w-10 h-1 rounded-full bg-slate-300" aria-hidden="true" />
+            </div>
 
-          <div className="space-y-2.5 overflow-y-auto max-h-[calc(100vh-140px)]">
-            {filteredListings.length === 0 ? (
-              <EmptyState
-                title="Không có nguồn cung phù hợp"
-                description="Thử thay đổi bộ lọc để hiển thị kết quả."
-              />
+            {selectedProvinceItem ? (
+              <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                <PublicProvinceDetailContent
+                  province={selectedProvinceItem}
+                  statsEntry={selectedProvinceStats}
+                  supplyPresence={supplyPresenceByCode.get(selectedProvinceItem.code)}
+                  viewMode={viewMode}
+                  hasSeasonFilters={hasSeasonFilters}
+                  isFilteredProvince={selectedProvinceFilter === selectedProvinceItem.code}
+                  loadingStats={loadingStats}
+                  error={combinedError}
+                  userRole={user?.role}
+                  onBackToList={() => setSelectedProvinceCode(null)}
+                  onClose={() => setIsMobileSheetOpen(false)}
+                  onToggleFilterProvince={(code) =>
+                    handleProvinceFilterChange(selectedProvinceFilter === code ? '' : code)
+                  }
+                  onRetry={handleRetryStats}
+                />
+              </div>
             ) : (
-              filteredListings.map((item) => (
-                <div
-                  key={item.id}
-                  onClick={() => {
-                    handleSelectListing(item.id)
-                    setIsListDrawerOpen(false)
-                  }}
-                  className={`p-3 rounded-[var(--radius-md,8px)] border transition-all cursor-pointer bg-white ${
-                    selectedListingId === item.id
-                      ? 'border-[var(--color-brand-primary)] bg-emerald-50/50'
-                      : 'border-stone-200'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2 mb-1">
-                    <h4 className="font-heading font-bold text-sm text-stone-900">{item.cropName}</h4>
-                    <ListingStatusBadge status={item.status} />
+              <>
+                <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+                  <div>
+                    <h2 className="font-heading font-bold text-base text-slate-900">
+                      8 địa phương Nam Bộ
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Chọn địa phương để xem thống kê công khai
+                    </p>
                   </div>
-                  <p className="text-xs text-stone-600 line-clamp-1">{item.variety}</p>
-                  <p className="text-xs text-stone-500 mt-1">📍 {item.locationText}</p>
-                  <div className="mt-2 pt-1.5 border-t border-stone-100 flex items-center justify-between text-xs">
-                    <span className="font-bold text-emerald-800">{item.remainingQuantityText}</span>
-                    <span className="text-[11px] text-stone-500">Thu hoạch: {item.harvestDateText}</span>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileSheetOpen(false)}
+                    aria-label="Đóng danh sách địa phương"
+                    className="p-1.5 rounded-md text-slate-500 hover:bg-slate-100 cursor-pointer"
+                  >
+                    <X className="w-5 h-5" aria-hidden="true" />
+                  </button>
                 </div>
-              ))
+
+                <div className="overflow-y-auto flex-1 pb-4">
+                  <PublicProvinceListContent
+                    provinces={canonicalProvinces}
+                    statsByCode={statsByCode}
+                    presenceByCode={supplyPresenceByCode}
+                    viewMode={viewMode}
+                    selectedProvinceCode={selectedProvinceCode}
+                    loadingStats={loadingStats}
+                    hasError={Boolean(combinedError)}
+                    onSelectProvince={(code) => handleOpenProvinceDetail(code, { keepMobileSheetCollapsed: true })}
+                  />
+                </div>
+              </>
             )}
           </div>
         </div>
-      </Drawer>
+      )}
     </div>
   )
 }

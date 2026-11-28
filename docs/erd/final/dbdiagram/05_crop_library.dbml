@@ -1,0 +1,133 @@
+// ============================================================================
+// MEKAGREEN — 05. PHÂN HỆ THƯ VIỆN CÂY TRỒNG & NGUỒN TRI THỨC (5 BẢNG CHI TIẾT)
+// ============================================================================
+// Nguồn chuẩn: docs/erd/final/mekagreen_final_erd.dbml & mekagreen_final_schema.sql
+// Phạm vi file này:
+//   - 5 bảng: crop_categories, crops, crop_growth_stages,
+//             knowledge_sources, crop_knowledge_sources (bảng trung gian N:M)
+//   - 4 FK nội bộ giữa 5 bảng trên.
+//
+// CÁC FK XUYÊN NHÓM ĐƯỢC LƯỢC BỎ KHỎI HÌNH NÀY:
+//   - Outgoing sang Nhóm 1 (Core_Identity_Geo):
+//       * crops.publication_approved_by -> users.id [SET NULL] (MySQL: crops_publication_approved_by_foreign)
+//   - Incoming từ Nhóm 2 & Nhóm 3 trỏ vào `crops.id`:
+//       * crop_seasons.crop_id -> crops.id [SET NULL] (Nhóm 2)
+//       * buyer_demands.crop_id -> crops.id [SET NULL] (Nhóm 3)
+// ============================================================================
+
+Project mekagreen_crop_library {
+  database_type: 'MySQL'
+  Note: 'Nhóm 4: Crop Library & Knowledge Sources (5 bảng, 4 FK nội bộ, lược bỏ 1 outgoing FK + 2 incoming FK xuyên nhóm)'
+}
+
+Enum crop_authoring_status {
+  draft
+  source_checked
+  verified
+}
+
+Table crop_categories [headercolor: #0284C7] {
+  id bigint [pk, increment]
+  key varchar(50) [not null, unique]
+  name varchar(100) [not null]
+  slug varchar(100) [not null, unique]
+  description text
+  icon_name varchar(50)
+  display_order smallint [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    display_order [name: 'idx_crop_cat_order']
+  }
+}
+
+Table crops [headercolor: #0284C7] {
+  id bigint [pk, increment]
+  code varchar(50) [not null, unique]
+  slug varchar(100) [not null, unique]
+  common_name varchar(150) [not null]
+  scientific_name varchar(150)
+  category_id bigint [not null]
+  short_description text [not null]
+  soil_requirements text
+  climate_requirements text
+  regional_suitability varchar(255) [not null, default: 'Nam Bộ']
+  authoring_status crop_authoring_status [not null, default: 'draft']
+  reviewed_by varchar(150)
+  reviewed_at timestamp
+  reviewer_organization varchar(200)
+  is_public tinyint(1) [not null, default: 0]
+  publication_approved_by bigint [note: 'Cross-group FK -> users.id [SET NULL]']
+  publication_approved_at timestamp
+  publication_notes text
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    publication_approved_by [name: 'crops_publication_approved_by_foreign']
+    category_id [name: 'idx_crops_category']
+    (is_public, authoring_status) [name: 'idx_crops_public_status']
+    slug [name: 'idx_crops_slug']
+  }
+}
+
+Table crop_growth_stages [headercolor: #0284C7] {
+  id bigint [pk, increment]
+  crop_id bigint [not null]
+  stage_code varchar(50) [not null]
+  stage_name varchar(100) [not null]
+  order_index smallint [not null, default: 0]
+  approximate_duration_days varchar(50)
+  description text
+  key_care_tasks json
+  sensitive_issues json
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (crop_id, order_index) [name: 'idx_stages_crop_order']
+  }
+}
+
+Table knowledge_sources [headercolor: #0284C7] {
+  id bigint [pk, increment]
+  code varchar(50) [not null, unique]
+  title varchar(255) [not null]
+  author_organization varchar(200) [not null]
+  publisher varchar(200) [not null]
+  legal_decision_no varchar(100)
+  url varchar(255)
+  accessed_at date
+  scope varchar(150) [not null, default: 'SOUTHERN_VIETNAM_ONLY']
+  supported_topics json
+  unsupported_topics json
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    code [name: 'idx_knowledge_sources_code']
+  }
+}
+
+Table crop_knowledge_sources [headercolor: #0284C7] {
+  id bigint [pk, increment]
+  crop_id bigint [not null]
+  knowledge_source_id bigint [not null]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    knowledge_source_id [name: 'crop_knowledge_sources_knowledge_source_id_foreign']
+    (crop_id, knowledge_source_id) [unique, name: 'uq_crop_knowledge_source']
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Quan hệ FK nội bộ (4 FK — bao gồm quan hệ N:M crops <-> knowledge_sources)
+// ----------------------------------------------------------------------------
+
+Ref crop_cat: crops.category_id > crop_categories.id [delete: restrict]
+Ref stage_crop: crop_growth_stages.crop_id > crops.id [delete: cascade]
+Ref cks_crop: crop_knowledge_sources.crop_id > crops.id [delete: cascade]
+Ref cks_src: crop_knowledge_sources.knowledge_source_id > knowledge_sources.id [delete: cascade]

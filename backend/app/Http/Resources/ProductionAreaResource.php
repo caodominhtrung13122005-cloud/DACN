@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\SouthernVietnamGeo;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -22,6 +23,20 @@ class ProductionAreaResource extends JsonResource
         // Owner always sees their own GPS coordinates.
         // Third parties can ONLY see exact GPS if the farmer explicitly opted in (is_gps_public == true).
         $canViewExactGps = $isOwner || (bool) $this->is_gps_public;
+
+        $gpsDistanceKm = null;
+        $gpsMismatchWarning = null;
+
+        if ($canViewExactGps && $this->exact_latitude !== null && $this->exact_longitude !== null) {
+            $communeModel = $this->relationLoaded('commune') ? $this->commune : $this->commune()->with('parent')->first();
+            $eval = SouthernVietnamGeo::evaluateGpsAdministrativeMatch(
+                (float) $this->exact_latitude,
+                (float) $this->exact_longitude,
+                $communeModel
+            );
+            $gpsDistanceKm = $eval['distance_km'];
+            $gpsMismatchWarning = $eval['warning_message'];
+        }
 
         return [
             'id' => $this->id,
@@ -50,7 +65,10 @@ class ProductionAreaResource extends JsonResource
             'area_unit' => $this->area_unit,
             'exact_latitude' => $canViewExactGps ? $this->exact_latitude : null,
             'exact_longitude' => $canViewExactGps ? $this->exact_longitude : null,
+            'gps_distance_from_commune_km' => $gpsDistanceKm,
+            'gps_mismatch_warning' => $gpsMismatchWarning,
             'is_gps_public' => (bool) $this->is_gps_public,
+            'is_stats_public' => (bool) $this->is_stats_public,
             'farming_standard' => $this->farming_standard,
             'status' => $this->status,
             'created_at' => $this->created_at?->toIso8601String(),

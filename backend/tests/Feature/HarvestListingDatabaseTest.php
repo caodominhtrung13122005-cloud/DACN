@@ -96,18 +96,27 @@ class HarvestListingDatabaseTest extends TestCase
             'packaging_spec' => 'Thùng carton 18kg lót xốp lưới',
             'reference_price' => '85.000 đ/kg',
             'status' => 'AVAILABLE',
-            'moderation_status' => 'APPROVED',
             'trace_code' => 'MKG_TR_A1B2C3D4E5F6789012345678',
-            'published_at' => now(),
             'created_at' => now(),
             'updated_at' => now(),
         ]);
 
-        // Verify that available_quantity_kg was automatically computed and stored as 10000.00
+        // Verify new listings default to PENDING and remain unpublished until Admin approval,
+        // and that available_quantity_kg was automatically computed and stored as 10000.00
         $listing = DB::table('harvest_listings')->where('id', $listingId)->first();
         $this->assertEquals('10000.00', $listing->available_quantity_kg);
         $this->assertEquals('AVAILABLE', $listing->status);
+        $this->assertEquals('PENDING', $listing->moderation_status);
+        $this->assertNull($listing->published_at);
+
+        // Simulate Admin approval & publication before reserve workflow
+        DB::table('harvest_listings')->where('id', $listingId)->update([
+            'moderation_status' => 'APPROVED',
+            'published_at' => now(),
+        ]);
+        $listing = DB::table('harvest_listings')->where('id', $listingId)->first();
         $this->assertEquals('APPROVED', $listing->moderation_status);
+        $this->assertNotNull($listing->published_at);
 
         // Simulate Soft Reserve (Agreement created pending confirmation: reserved = 3500.00)
         DB::table('harvest_listings')->where('id', $listingId)->update([
@@ -245,8 +254,60 @@ class HarvestListingDatabaseTest extends TestCase
             'expected_quantity_kg' => 5000.00,
             'expected_harvest_date' => '2026-05-15',
             'packaging_spec' => 'Thùng 18kg',
-            'moderation_status' => 'REJECTED', // Not APPROVED, FLAGGED, HIDDEN!
+            'moderation_status' => 'UNKNOWN_MOD', // Not PENDING, APPROVED, REJECTED, FLAGGED, HIDDEN!
             'trace_code' => 'TRACE_MOD_000000000000000000001',
+        ]);
+    }
+
+    public function test_rejects_pending_listing_with_published_at(): void
+    {
+        $this->expectException(QueryException::class);
+        DB::table('harvest_listings')->insert([
+            'code' => 'HL-MOD-CHK-1',
+            'crop_season_id' => $this->cropSeasonId,
+            'farmer_id' => $this->farmerUserId,
+            'expected_quantity_kg' => 5000.00,
+            'expected_harvest_date' => '2026-05-15',
+            'packaging_spec' => 'Thùng 18kg',
+            'moderation_status' => 'PENDING',
+            'published_at' => now(),
+            'trace_code' => 'TRACE_MOD_CHK_00000000000000001',
+        ]);
+    }
+
+    public function test_rejects_rejected_listing_without_moderation_note_or_timestamp(): void
+    {
+        $this->expectException(QueryException::class);
+        DB::table('harvest_listings')->insert([
+            'code' => 'HL-MOD-CHK-2',
+            'crop_season_id' => $this->cropSeasonId,
+            'farmer_id' => $this->farmerUserId,
+            'expected_quantity_kg' => 5000.00,
+            'expected_harvest_date' => '2026-05-15',
+            'packaging_spec' => 'Thùng 18kg',
+            'moderation_status' => 'REJECTED',
+            'published_at' => null,
+            'moderated_at' => now(),
+            'moderation_note' => '   ', // Blank reason must fail chk_listing_rejection_reason
+            'trace_code' => 'TRACE_MOD_CHK_00000000000000002',
+        ]);
+    }
+
+    public function test_rejects_rejected_listing_with_published_at(): void
+    {
+        $this->expectException(QueryException::class);
+        DB::table('harvest_listings')->insert([
+            'code' => 'HL-MOD-CHK-3',
+            'crop_season_id' => $this->cropSeasonId,
+            'farmer_id' => $this->farmerUserId,
+            'expected_quantity_kg' => 5000.00,
+            'expected_harvest_date' => '2026-05-15',
+            'packaging_spec' => 'Thùng 18kg',
+            'moderation_status' => 'REJECTED',
+            'published_at' => now(),
+            'moderated_at' => now(),
+            'moderation_note' => 'Không đạt tiêu chuẩn ảnh thực tế',
+            'trace_code' => 'TRACE_MOD_CHK_00000000000000003',
         ]);
     }
 

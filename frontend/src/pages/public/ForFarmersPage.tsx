@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { UserCheck, ArrowRight, Shield } from 'lucide-react'
-import { Button, Card, CardContent } from '../../components/ui'
+import { Card, CardContent } from '../../components/ui'
 
 export function ForFarmersPage() {
   return (
@@ -46,15 +46,18 @@ export function ForFarmersPage() {
             </div>
 
             <div className="pt-2 flex flex-col sm:flex-row items-center gap-3">
-              <Link to="/register">
-                <Button variant="primary" size="md" icon={<ArrowRight className="w-4 h-4" />}>
-                  Đăng ký tài khoản Nhà vườn
-                </Button>
+              <Link
+                to="/register"
+                className="inline-flex items-center justify-center font-heading font-semibold text-sm rounded-lg px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs gap-2 transition-colors"
+              >
+                <span>Đăng ký tài khoản Nhà vườn</span>
+                <ArrowRight className="w-4 h-4" />
               </Link>
-              <Link to="/marketplace">
-                <Button variant="secondary" size="md">
-                  Tham quan Chợ nguồn cung
-                </Button>
+              <Link
+                to="/marketplace"
+                className="inline-flex items-center justify-center font-heading font-medium text-sm rounded-lg px-4 py-2.5 border border-stone-300 bg-white hover:bg-stone-50 text-stone-700 transition-colors"
+              >
+                Tham quan Chợ nguồn cung
               </Link>
             </div>
           </CardContent>

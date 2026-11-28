@@ -59,3 +59,8 @@ yarn-error.log*
 # Build & Compiled Output
 # ========================
 *.map
+
+# ========================
+# Local QA & Scratch Scripts
+# ========================
+scratch/

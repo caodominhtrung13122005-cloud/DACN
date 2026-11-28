@@ -1,0 +1,1282 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import {
+  AlertTriangle,
+  Building2,
+  Calendar,
+  ChevronDown,
+  ChevronUp,
+  Edit3,
+  History,
+  MapPin,
+  Package,
+  Plus,
+  RotateCw,
+  Sparkles,
+  Trees,
+  XCircle,
+} from 'lucide-react'
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Input,
+  Modal,
+  Select,
+  Skeleton,
+} from '../../components/ui'
+import { cropSeasonService } from '../../services/api/cropSeasonService'
+import { buyerDemandService } from '../../services/api/buyerDemandService'
+import { farmerHarvestListingService } from '../../services/api/farmerHarvestListingService'
+import type {
+  ApiBuyerDemand,
+  ApiCropSeason,
+  ApiOutputMatchItem,
+} from '../../features/farming/types/apiContract'
+import type {
+  FarmerHarvestListing,
+  HarvestListingBusinessStatus,
+  HarvestListingModerationStatus,
+} from '../../types/farmerHarvestListing'
+import {
+  formatKgValue,
+  formatNumericDraft,
+  parseApiValidationError,
+  validatePositiveQuantityKg,
+} from '../../utils/apiError'
+
+type OutputSupportTab = 'listings' | 'matches'
+
+interface ListingFormState {
+  crop_season_id: string
+  expected_quantity_kg: string
+  expected_harvest_date: string
+  harvest_window_days: string
+  packaging_spec: string
+  reference_price: string
+}
+
+const EMPTY_FORM: ListingFormState = {
+  crop_season_id: '',
+  expected_quantity_kg: '',
+  expected_harvest_date: '',
+  harvest_window_days: '5',
+  packaging_spec: '',
+  reference_price: '',
+}
+
+const MODERATION_BADGE: Record<
+  HarvestListingModerationStatus,
+  { label: string; variant: 'warning' | 'success' | 'error' | 'neutral' }
+> = {
+  PENDING: { label: 'Chờ duyệt', variant: 'warning' },
+  APPROVED: { label: 'Đã duyệt', variant: 'success' },
+  REJECTED: { label: 'Bị từ chối', variant: 'error' },
+  FLAGGED: { label: 'Bị gắn cờ', variant: 'warning' },
+  HIDDEN: { label: 'Tạm ẩn', variant: 'neutral' },
+}
+
+const BUSINESS_STATUS_BADGE: Record<
+  HarvestListingBusinessStatus,
+  { label: string; variant: 'info' | 'warning' | 'success' | 'neutral' | 'error' }
+> = {
+  AVAILABLE: { label: 'Đang mở kết nối', variant: 'info' },
+  PARTIALLY_COMMITTED: { label: 'Cam kết một phần', variant: 'warning' },
+  FULLY_COMMITTED: { label: 'Đã cam kết đủ', variant: 'success' },
+  CLOSED: { label: 'Đã đóng', variant: 'neutral' },
+  CANCELLED: { label: 'Đã hủy', variant: 'error' },
+}
+
+const HISTORY_ACTION_LABELS: Record<string, string> = {
+  APPROVE_LISTING: 'Quản trị viên duyệt công bố',
+  REJECT_LISTING: 'Quản trị viên từ chối',
+  HIDE: 'Tạm ẩn tin',
+  RESTORE: 'Khôi phục tin',
+  FLAG: 'Gắn cờ kiểm tra',
+}
+
+function formatDateTime(iso: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return d.toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+export function FarmerOutputSupportPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlTab = searchParams.get('tab')
+  const urlSeasonId = searchParams.get('season_id')
+
+  const [activeTab, setActiveTab] = useState<OutputSupportTab>(
+    urlTab === 'matches' ? 'matches' : 'listings',
+  )
+
+  // Farmer's seasons (eligible for creating listings & filtering matches)
+  const [seasons, setSeasons] = useState<ApiCropSeason[]>([])
+  const [loadingSeasons, setLoadingSeasons] = useState<boolean>(true)
+
+  // Tab 1: Farmer Harvest Listings
+  const [listings, setListings] = useState<FarmerHarvestListing[]>([])
+  const [loadingListings, setLoadingListings] = useState<boolean>(true)
+  const [listingsError, setListingsError] = useState<string | null>(null)
+  const [moderationFilter, setModerationFilter] = useState<HarvestListingModerationStatus | 'ALL'>('ALL')
+  const [statusFilter, setStatusFilter] = useState<HarvestListingBusinessStatus | 'ALL'>('ALL')
+  const [expandedHistoryIds, setExpandedHistoryIds] = useState<Record<number, boolean>>({})
+
+  // Feedback banner + advisory warnings from Backend
+  const [pageBanner, setPageBanner] = useState<{ variant: 'success' | 'error'; text: string } | null>(null)
+  const [advisoryWarnings, setAdvisoryWarnings] = useState<string[]>([])
+
+  // Create / Edit Modal
+  const [isFormModalOpen, setIsFormModalOpen] = useState<boolean>(false)
+  const [editingListing, setEditingListing] = useState<FarmerHarvestListing | null>(null)
+  const [formState, setFormState] = useState<ListingFormState>(EMPTY_FORM)
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({})
+  const [formSubmitError, setFormSubmitError] = useState<string | null>(null)
+  const [submittingForm, setSubmittingForm] = useState<boolean>(false)
+
+  // Close / Cancel Status Confirmation Modal
+  const [statusActionTarget, setStatusActionTarget] = useState<{
+    listing: FarmerHarvestListing
+    targetStatus: 'CLOSED' | 'CANCELLED'
+  } | null>(null)
+  const [updatingStatus, setUpdatingStatus] = useState<boolean>(false)
+
+  // Tab 2: Matches & Approved Buyer Demands (preserved)
+  const [selectedMatchSeasonId, setSelectedMatchSeasonId] = useState<string>('')
+  const [matches, setMatches] = useState<ApiOutputMatchItem[]>([])
+  const [matchDisclaimer, setMatchDisclaimer] = useState<string>('')
+  const [approvedDemands, setApprovedDemands] = useState<ApiBuyerDemand[]>([])
+  const [loadingMatches, setLoadingMatches] = useState<boolean>(false)
+  const [matchesError, setMatchesError] = useState<string | null>(null)
+
+  const eligibleSeasons = useMemo(
+    () =>
+      seasons.filter(
+        (s) =>
+          s.status !== 'CANCELLED' &&
+          s.status !== 'COMPLETED' &&
+          s.production_area?.status !== 'INACTIVE',
+      ),
+    [seasons],
+  )
+
+  const fetchSeasons = useCallback(async () => {
+    try {
+      setLoadingSeasons(true)
+      const res = await cropSeasonService.getSeasons({ per_page: 100 })
+      setSeasons(res.data || [])
+    } catch {
+      // Keep empty; user can retry via listings reload
+    } finally {
+      setLoadingSeasons(false)
+    }
+  }, [])
+
+  const fetchListings = useCallback(async () => {
+    try {
+      setLoadingListings(true)
+      setListingsError(null)
+      const res = await farmerHarvestListingService.getMyListings({
+        moderation_status: moderationFilter,
+        status: statusFilter,
+        per_page: 50,
+      })
+      setListings(res.data || [])
+    } catch (err) {
+      setListingsError(parseApiValidationError(err, 'Không thể tải danh sách tin nguồn cung.').message)
+    } finally {
+      setLoadingListings(false)
+    }
+  }, [moderationFilter, statusFilter])
+
+  const loadMatchingAndDemands = useCallback(async () => {
+    try {
+      setLoadingMatches(true)
+      setMatchesError(null)
+      const [matchesRes, demandsRes] = await Promise.all([
+        buyerDemandService.getFarmerOutputMatches(selectedMatchSeasonId || undefined),
+        buyerDemandService.getApprovedDemandsForFarmer({ per_page: 20 }),
+      ])
+      setMatches(matchesRes.data || [])
+      setMatchDisclaimer(matchesRes.meta?.advisory_disclaimer || '')
+      setApprovedDemands(demandsRes.data || [])
+    } catch {
+      setMatchesError('Không thể tải gợi ý đối chiếu nhu cầu thu mua từ máy chủ.')
+    } finally {
+      setLoadingMatches(false)
+    }
+  }, [selectedMatchSeasonId])
+
+  useEffect(() => {
+    void Promise.resolve().then(() => fetchSeasons())
+  }, [fetchSeasons])
+
+  useEffect(() => {
+    void Promise.resolve().then(() => fetchListings())
+  }, [fetchListings])
+
+  useEffect(() => {
+    if (activeTab === 'matches') {
+      void Promise.resolve().then(() => loadMatchingAndDemands())
+    }
+  }, [activeTab, loadMatchingAndDemands])
+
+  const openCreateModal = useCallback(
+    (preselectedSeasonId?: string) => {
+      const targetSeason =
+        eligibleSeasons.find((s) => String(s.id) === preselectedSeasonId) ?? eligibleSeasons[0]
+      setEditingListing(null)
+      setFormState({
+        crop_season_id: targetSeason ? String(targetSeason.id) : preselectedSeasonId || '',
+        expected_quantity_kg: '',
+        expected_harvest_date: targetSeason?.expected_harvest_start || '',
+        harvest_window_days: '5',
+        packaging_spec: '',
+        reference_price: '',
+      })
+      setFormErrors({})
+      setFormSubmitError(null)
+      setIsFormModalOpen(true)
+    },
+    [eligibleSeasons],
+  )
+
+  // Handle shortcut link from /farmer/seasons (?tab=create&season_id=...)
+  useEffect(() => {
+    if (urlTab !== 'create' || loadingSeasons) return
+    void Promise.resolve().then(() => {
+      openCreateModal(urlSeasonId || undefined)
+      const next = new URLSearchParams(searchParams)
+      next.set('tab', 'listings')
+      next.delete('season_id')
+      setSearchParams(next, { replace: true })
+    })
+  }, [urlTab, urlSeasonId, loadingSeasons, openCreateModal, searchParams, setSearchParams])
+
+  const openEditModal = (listing: FarmerHarvestListing) => {
+    setEditingListing(listing)
+    setFormState({
+      crop_season_id: String(listing.crop_season_id),
+      expected_quantity_kg: formatNumericDraft(listing.expected_quantity_kg),
+      expected_harvest_date: listing.expected_harvest_date || '',
+      harvest_window_days: String(listing.harvest_window_days || 5),
+      packaging_spec: listing.packaging_spec,
+      reference_price: listing.reference_price || '',
+    })
+    setFormErrors({})
+    setFormSubmitError(null)
+    setIsFormModalOpen(true)
+  }
+
+  const handleTabChange = (tab: OutputSupportTab) => {
+    setActiveTab(tab)
+    const next = new URLSearchParams(searchParams)
+    next.set('tab', tab)
+    setSearchParams(next, { replace: true })
+  }
+
+  const editingCommittedFloor = useMemo(() => {
+    if (!editingListing) return 0
+    return (
+      Number(editingListing.committed_quantity_kg || 0) +
+      Number(editingListing.reserved_quantity_kg || 0)
+    )
+  }, [editingListing])
+
+  const selectedFormSeason = useMemo(
+    () => seasons.find((s) => String(s.id) === formState.crop_season_id) ?? null,
+    [seasons, formState.crop_season_id],
+  )
+
+  const handleSeasonSelectChange = (seasonId: string) => {
+    const matched = seasons.find((s) => String(s.id) === seasonId)
+    setFormState((prev) => ({
+      ...prev,
+      crop_season_id: seasonId,
+      expected_harvest_date:
+        prev.expected_harvest_date || matched?.expected_harvest_start || '',
+    }))
+    setFormErrors((prev) => ({ ...prev, crop_season_id: '' }))
+  }
+
+  const validateForm = (): Record<string, string> => {
+    const errors: Record<string, string> = {}
+    if (!formState.crop_season_id) {
+      errors.crop_season_id = 'Vui lòng chọn mùa vụ canh tác.'
+    }
+    const qtyCheck = validatePositiveQuantityKg(formState.expected_quantity_kg, {
+      required: true,
+      fieldLabel: 'Khối lượng dự kiến cung ứng',
+      requiredMessage: 'Vui lòng nhập khối lượng dự kiến cung ứng (kg).',
+      min: editingCommittedFloor > 0 ? editingCommittedFloor : undefined,
+      minMessage: `Khối lượng không được nhỏ hơn mức đã cam kết và giữ chỗ (${formatKgValue(editingCommittedFloor)}).`,
+    })
+    if (!qtyCheck.valid && qtyCheck.error) {
+      errors.expected_quantity_kg = qtyCheck.error
+    }
+
+    if (!formState.expected_harvest_date) {
+      errors.expected_harvest_date = 'Vui lòng chọn ngày thu hoạch dự kiến.'
+    }
+
+    const windowTrimmed = formState.harvest_window_days.trim() || '5'
+    const windowDays = /^\d+$/.test(windowTrimmed) ? Number(windowTrimmed) : Number.NaN
+    if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 60) {
+      errors.harvest_window_days = 'Khoảng dao động phải là số nguyên từ 1 đến 60 ngày.'
+    }
+
+    if (formState.packaging_spec.trim().length < 2) {
+      errors.packaging_spec = 'Vui lòng nhập quy cách đóng gói / thu hoạch (tối thiểu 2 ký tự).'
+    }
+
+    if (formState.reference_price.trim().length > 100) {
+      errors.reference_price = 'Giá tham khảo không được vượt quá 100 ký tự.'
+    }
+    return errors
+  }
+
+  const handleFormSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    const clientErrors = validateForm()
+    if (Object.keys(clientErrors).length > 0) {
+      setFormErrors(clientErrors)
+      return
+    }
+
+    const qtyCheck = validatePositiveQuantityKg(formState.expected_quantity_kg, {
+      required: true,
+      fieldLabel: 'Khối lượng dự kiến cung ứng',
+    })
+    if (!qtyCheck.valid || qtyCheck.numericValue === null) {
+      setFormErrors({ expected_quantity_kg: qtyCheck.error || 'Khối lượng dự kiến không hợp lệ.' })
+      return
+    }
+
+    setSubmittingForm(true)
+    setFormSubmitError(null)
+    setFormErrors({})
+
+    const commonPayload = {
+      expected_quantity_kg: qtyCheck.numericValue,
+      expected_harvest_date: formState.expected_harvest_date,
+      harvest_window_days: Number(formState.harvest_window_days.trim() || '5'),
+      packaging_spec: formState.packaging_spec.trim(),
+      reference_price: formState.reference_price.trim() || null,
+    }
+
+    try {
+      const res = editingListing
+        ? await farmerHarvestListingService.updateListing(editingListing.id, {
+            ...(editingCommittedFloor === 0
+              ? { crop_season_id: Number(formState.crop_season_id) }
+              : {}),
+            ...commonPayload,
+          })
+        : await farmerHarvestListingService.createListing({
+            crop_season_id: Number(formState.crop_season_id),
+            ...commonPayload,
+          })
+
+      setIsFormModalOpen(false)
+      setEditingListing(null)
+      setPageBanner({ variant: 'success', text: res.message })
+      setAdvisoryWarnings(res.advisory_warnings ?? [])
+      setActiveTab('listings')
+      await fetchListings()
+    } catch (err) {
+      const parsed = parseApiValidationError(err, 'Không thể lưu tin nguồn cung.')
+      setFormSubmitError(parsed.message)
+      if (parsed.fieldErrors && Object.keys(parsed.fieldErrors).length > 0) {
+        setFormErrors(parsed.fieldErrors)
+      }
+    } finally {
+      setSubmittingForm(false)
+    }
+  }
+
+  const handleConfirmStatusChange = async () => {
+    if (!statusActionTarget) return
+    setUpdatingStatus(true)
+    try {
+      const res = await farmerHarvestListingService.updateListingStatus(
+        statusActionTarget.listing.id,
+        statusActionTarget.targetStatus,
+      )
+      setStatusActionTarget(null)
+      setPageBanner({ variant: 'success', text: res.message })
+      await fetchListings()
+    } catch (err) {
+      const parsed = parseApiValidationError(err, 'Không thể cập nhật trạng thái tin nguồn cung.')
+      setStatusActionTarget(null)
+      setPageBanner({ variant: 'error', text: parsed.message })
+    } finally {
+      setUpdatingStatus(false)
+    }
+  }
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-[var(--color-border-subtle)]">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold font-heading text-[var(--color-text-primary)] tracking-tight">
+            Hỗ trợ đầu ra
+          </h1>
+          <p className="text-sm text-[var(--color-text-muted)] mt-1">
+            Đăng tin nguồn cung dự kiến từ mùa vụ để gửi duyệt và xem nhu cầu thu mua phù hợp.
+          </p>
+        </div>
+
+        {!loadingSeasons && eligibleSeasons.length > 0 && (
+          <Button
+            variant="primary"
+            size="md"
+            icon={<Plus className="w-4 h-4" />}
+            onClick={() => openCreateModal()}
+            className="shrink-0 self-start sm:self-auto"
+          >
+            Đăng nguồn cung
+          </Button>
+        )}
+      </div>
+
+      {/* Feedback Banner */}
+      {pageBanner && (
+        <Alert variant={pageBanner.variant}>
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <span>{pageBanner.text}</span>
+            <button
+              type="button"
+              onClick={() => setPageBanner(null)}
+              className="font-semibold underline shrink-0 cursor-pointer"
+            >
+              Đóng
+            </button>
+          </div>
+        </Alert>
+      )}
+
+      {/* Backend Advisory Warnings (over-yield / overlapping harvest windows) */}
+      {advisoryWarnings.length > 0 && (
+        <Alert variant="warning" title="Lưu ý đối soát khối lượng nguồn cung">
+          <div className="space-y-1.5 text-xs">
+            <ul className="list-disc pl-4 space-y-1">
+              {advisoryWarnings.map((warn, idx) => (
+                <li key={idx}>{warn}</li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              onClick={() => setAdvisoryWarnings([])}
+              className="font-semibold underline cursor-pointer"
+            >
+              Đã hiểu
+            </button>
+          </div>
+        </Alert>
+      )}
+
+      {/* Two Main Tabs ONLY */}
+      <div
+        role="tablist"
+        aria-label="Phân mục hỗ trợ đầu ra"
+        className="flex items-center gap-1 border-b border-slate-200"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'listings'}
+          onClick={() => handleTabChange('listings')}
+          className={`px-3.5 py-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer inline-flex items-center gap-2 ${
+            activeTab === 'listings'
+              ? 'border-[var(--color-brand-primary)] text-[var(--color-brand-dark)]'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Package className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Tin nguồn cung của tôi</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'matches'}
+          onClick={() => handleTabChange('matches')}
+          className={`px-3.5 py-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer inline-flex items-center gap-2 ${
+            activeTab === 'matches'
+              ? 'border-[var(--color-brand-primary)] text-[var(--color-brand-dark)]'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Nhu cầu thu mua &amp; đối chiếu</span>
+        </button>
+      </div>
+
+      {/* TAB 1: FARMER HARVEST LISTINGS */}
+      {activeTab === 'listings' && (
+        <div className="space-y-4">
+          {/* Compact Filter Row (shown only when farmer has listings or active filters) */}
+          {(listings.length > 0 || moderationFilter !== 'ALL' || statusFilter !== 'ALL') && (
+            <div className="flex flex-col sm:flex-row sm:items-end gap-3 bg-white border border-[var(--color-border-default)] rounded-[var(--radius-lg,12px)] p-4 shadow-[var(--shadow-subtle)]">
+              <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Select
+                  label="Trạng thái kiểm duyệt"
+                  value={moderationFilter}
+                  onChange={(e) =>
+                    setModerationFilter(e.target.value as HarvestListingModerationStatus | 'ALL')
+                  }
+                >
+                  <option value="ALL">Tất cả trạng thái duyệt</option>
+                  <option value="PENDING">Chờ duyệt</option>
+                  <option value="APPROVED">Đã duyệt</option>
+                  <option value="REJECTED">Bị từ chối</option>
+                  <option value="HIDDEN">Tạm ẩn</option>
+                  <option value="FLAGGED">Bị gắn cờ</option>
+                </Select>
+
+                <Select
+                  label="Trạng thái tin"
+                  value={statusFilter}
+                  onChange={(e) =>
+                    setStatusFilter(e.target.value as HarvestListingBusinessStatus | 'ALL')
+                  }
+                >
+                  <option value="ALL">Tất cả trạng thái tin</option>
+                  <option value="AVAILABLE">Đang mở kết nối</option>
+                  <option value="PARTIALLY_COMMITTED">Cam kết một phần</option>
+                  <option value="FULLY_COMMITTED">Đã cam kết đủ</option>
+                  <option value="CLOSED">Đã đóng</option>
+                  <option value="CANCELLED">Đã hủy</option>
+                </Select>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {(moderationFilter !== 'ALL' || statusFilter !== 'ALL') && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setModerationFilter('ALL')
+                      setStatusFilter('ALL')
+                    }}
+                  >
+                    Xóa bộ lọc
+                  </Button>
+                )}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={fetchListings}
+                  disabled={loadingListings}
+                  icon={<RotateCw className={`w-3.5 h-3.5 ${loadingListings ? 'animate-spin' : ''}`} />}
+                >
+                  Tải lại
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {listingsError && (
+            <Alert variant="error" title="Không thể tải danh sách tin nguồn cung">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <span>{listingsError}</span>
+                <Button size="sm" variant="secondary" onClick={fetchListings}>
+                  Thử lại
+                </Button>
+              </div>
+            </Alert>
+          )}
+
+          {loadingListings ? (
+            <div className="space-y-3" aria-label="Đang tải tin nguồn cung">
+              <Skeleton variant="rectangular" height={124} />
+              <Skeleton variant="rectangular" height={124} />
+            </div>
+          ) : listings.length === 0 && !listingsError ? (
+            <div className="rounded-[var(--radius-lg,12px)] border border-dashed border-slate-300 bg-white p-8 text-center space-y-3">
+              <div className="w-11 h-11 rounded-full bg-emerald-50 text-[var(--color-brand-primary)] flex items-center justify-center mx-auto">
+                <Package className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="space-y-1 max-w-md mx-auto">
+                <h2 className="text-base font-bold text-slate-900">
+                  {moderationFilter !== 'ALL' || statusFilter !== 'ALL'
+                    ? 'Không có tin nguồn cung phù hợp bộ lọc'
+                    : 'Bạn chưa đăng tin nguồn cung nào'}
+                </h2>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {eligibleSeasons.length === 0
+                    ? 'Bạn cần có ít nhất một mùa vụ đang hoạt động trước khi đăng nguồn cung.'
+                    : 'Đăng tin nguồn cung dự kiến từ mùa vụ để Quản trị viên kiểm duyệt và kết nối đầu ra với thương nhân.'}
+                </p>
+              </div>
+              <div className="pt-1 flex justify-center gap-2">
+                {moderationFilter !== 'ALL' || statusFilter !== 'ALL' ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setModerationFilter('ALL')
+                      setStatusFilter('ALL')
+                    }}
+                  >
+                    Xóa bộ lọc
+                  </Button>
+                ) : eligibleSeasons.length === 0 ? (
+                  <Link to="/farmer/seasons?tab=create">
+                    <Button variant="primary" size="sm" icon={<Calendar className="w-4 h-4" />}>
+                      Tạo mùa vụ
+                    </Button>
+                  </Link>
+                ) : (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    icon={<Plus className="w-4 h-4" />}
+                    onClick={() => openCreateModal()}
+                  >
+                    Đăng nguồn cung đầu tiên
+                  </Button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-[var(--radius-lg,12px)] border border-slate-200 bg-white divide-y divide-slate-100 overflow-hidden">
+              {listings.map((item) => {
+                const modMeta = MODERATION_BADGE[item.moderation_status]
+                const statusMeta = BUSINESS_STATUS_BADGE[item.status]
+                const committed = Number(item.committed_quantity_kg || 0)
+                const reserved = Number(item.reserved_quantity_kg || 0)
+                const hasCommitments = committed > 0 || reserved > 0
+                const isTerminal = item.status === 'CLOSED' || item.status === 'CANCELLED'
+                const isAdminLocked =
+                  item.moderation_status === 'HIDDEN' || item.moderation_status === 'FLAGGED'
+                const canEdit = !isTerminal && !isAdminLocked
+                const canClose = !isTerminal
+                const canCancel = !isTerminal && !hasCommitments
+                const historyOpen = Boolean(expandedHistoryIds[item.id])
+
+                return (
+                  <div key={item.id} className="p-4 sm:p-5 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-mono text-slate-500">{item.code}</span>
+                          <Badge variant={modMeta.variant} size="sm">
+                            {modMeta.label}
+                          </Badge>
+                          <Badge variant={statusMeta.variant} size="sm">
+                            {statusMeta.label}
+                          </Badge>
+                        </div>
+
+                        <h2 className="text-base font-bold text-slate-900">
+                          {item.crop_season
+                            ? `${item.crop_season.crop_name} (${item.crop_season.variety}) — ${item.crop_season.season_name}`
+                            : `Mùa vụ #${item.crop_season_id}`}
+                        </h2>
+
+                        {item.production_area && (
+                          <p className="text-xs text-slate-600 inline-flex items-center gap-1.5 flex-wrap">
+                            <Trees className="w-3.5 h-3.5 text-[var(--color-brand-primary)] shrink-0" aria-hidden="true" />
+                            <span>{item.production_area.name}</span>
+                            {item.production_area.province_name && (
+                              <span>• {item.production_area.province_name}</span>
+                            )}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Actions */}
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {canEdit && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            icon={<Edit3 className="w-3.5 h-3.5" />}
+                            onClick={() => openEditModal(item)}
+                          >
+                            {item.moderation_status === 'REJECTED' ? 'Sửa & gửi lại' : 'Chỉnh sửa'}
+                          </Button>
+                        )}
+                        {canClose && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              setStatusActionTarget({ listing: item, targetStatus: 'CLOSED' })
+                            }
+                          >
+                            Đóng tin
+                          </Button>
+                        )}
+                        {canCancel && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            icon={<XCircle className="w-3.5 h-3.5 text-red-600" />}
+                            onClick={() =>
+                              setStatusActionTarget({ listing: item, targetStatus: 'CANCELLED' })
+                            }
+                            className="text-red-700 hover:bg-red-50"
+                          >
+                            Hủy tin
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Key Metrics Row (clearly separated from season yield) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs bg-slate-50/80 rounded-[var(--radius-md,8px)] border border-slate-100 p-3">
+                      <div>
+                        <span className="text-slate-500 block">Khối lượng dự kiến cung ứng</span>
+                        <strong className="text-sm text-slate-900">
+                          {formatKgValue(item.expected_quantity_kg)}
+                        </strong>
+                        {hasCommitments && (
+                          <span className="block text-[11px] text-amber-800 mt-0.5">
+                            Cam kết: {formatKgValue(committed)} • Giữ chỗ: {formatKgValue(reserved)} • Còn lại:{' '}
+                            {formatKgValue(item.available_quantity_kg)}
+                          </span>
+                        )}
+                      </div>
+
+                      <div>
+                        <span className="text-slate-500 block">Ngày thu hoạch dự kiến</span>
+                        <strong className="text-sm text-slate-900">
+                          {item.expected_harvest_date || '—'}
+                        </strong>
+                        <span className="block text-[11px] text-slate-500 mt-0.5">
+                          Dao động ± {item.harvest_window_days} ngày
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="text-slate-500 block">Quy cách &amp; tham khảo</span>
+                        <strong className="text-slate-900 font-medium block truncate" title={item.packaging_spec}>
+                          {item.packaging_spec}
+                        </strong>
+                        {item.reference_price && (
+                          <span className="block text-[11px] text-slate-600 mt-0.5">
+                            Giá tham khảo: {item.reference_price}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Season reference note (never combined with listing expected_quantity_kg) */}
+                    {item.crop_season?.expected_yield_kg && (
+                      <p className="text-[11px] text-slate-500">
+                        Tham chiếu mùa vụ: sản lượng ước tính toàn vụ là{' '}
+                        <strong className="text-slate-700">
+                          {formatKgValue(item.crop_season.expected_yield_kg)}
+                        </strong>{' '}
+                        (tách biệt với khối lượng dự kiến cung ứng của đợt tin này).
+                      </p>
+                    )}
+
+                    {/* Rejection Reason Callout */}
+                    {item.moderation_status === 'REJECTED' && item.moderation_note && (
+                      <div className="rounded-[var(--radius-md,8px)] bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-900 space-y-0.5">
+                        <div className="font-semibold">Lý do Quản trị viên từ chối:</div>
+                        <p className="text-red-800">{item.moderation_note}</p>
+                      </div>
+                    )}
+
+                    {/* Moderation History Collapsible */}
+                    {item.moderation_history.length > 0 && (
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedHistoryIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                          }
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-[var(--color-brand-primary)] cursor-pointer"
+                        >
+                          <History className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Lịch sử kiểm duyệt ({item.moderation_history.length})</span>
+                          {historyOpen ? (
+                            <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                          )}
+                        </button>
+
+                        {historyOpen && (
+                          <ul className="mt-2 pl-4 border-l-2 border-slate-200 space-y-1.5 text-xs text-slate-600">
+                            {item.moderation_history.map((log) => (
+                              <li key={log.id}>
+                                <span className="font-semibold text-slate-800">
+                                  {HISTORY_ACTION_LABELS[log.action] ?? log.action}
+                                </span>
+                                {log.created_at && (
+                                  <span className="text-slate-400"> • {formatDateTime(log.created_at)}</span>
+                                )}
+                                <p className="text-slate-600">{log.reason}</p>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: BUYER DEMANDS & SEASON MATCHING (Preserved Stage 3 functionality) */}
+      {activeTab === 'matches' && (
+        <div className="space-y-5">
+          <p className="text-xs sm:text-sm text-[var(--color-text-muted)]">
+            {matchDisclaimer ||
+              'Gợi ý đối chiếu tham khảo giữa mùa vụ của bạn và các nhu cầu thu mua đã được duyệt, không phải đơn đặt hàng tự động.'}
+          </p>
+
+          <Card className="border border-slate-200 bg-white">
+            <CardContent className="p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+              <div className="md:col-span-9">
+                <Select
+                  label="Lọc gợi ý theo mùa vụ của bạn"
+                  value={selectedMatchSeasonId}
+                  onChange={(e) => setSelectedMatchSeasonId(e.target.value)}
+                >
+                  <option value="">Tất cả mùa vụ đang hoạt động ({seasons.length} mùa vụ)</option>
+                  {seasons.map((s) => (
+                    <option key={s.id} value={String(s.id)}>
+                      {s.season_name} ({s.crop_name} • {s.expected_harvest_start} →{' '}
+                      {s.expected_harvest_end})
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="md:col-span-3">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={loadMatchingAndDemands}
+                  disabled={loadingMatches}
+                  icon={<RotateCw className={`w-3.5 h-3.5 ${loadingMatches ? 'animate-spin' : ''}`} />}
+                  className="w-full justify-center"
+                >
+                  Đối chiếu lại
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {matchesError && (
+            <Alert variant="error">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span>{matchesError}</span>
+                <Button size="sm" variant="secondary" onClick={loadMatchingAndDemands}>
+                  Thử lại
+                </Button>
+              </div>
+            </Alert>
+          )}
+
+          {loadingMatches ? (
+            <div className="space-y-3">
+              <Skeleton variant="rectangular" height={110} />
+              <Skeleton variant="rectangular" height={110} />
+            </div>
+          ) : (
+            <>
+              <div className="space-y-3">
+                <h2 className="text-sm font-bold text-slate-900">
+                  Gợi ý phù hợp với mùa vụ của bạn ({matches.length})
+                </h2>
+
+                {matches.length === 0 ? (
+                  <div className="rounded-[var(--radius-lg,12px)] border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-600 space-y-2">
+                    <p className="font-semibold text-slate-800">
+                      Chưa tìm thấy nhu cầu thu mua đã duyệt nào khớp với mùa vụ hiện tại của bạn.
+                    </p>
+                    <p>
+                      Bạn có thể xem toàn bộ nhu cầu thu mua đã duyệt bên dưới hoặc cập nhật thông tin mùa vụ.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {matches.map((item) => (
+                      <Card
+                        key={`${item.crop_season.id}-${item.buyer_demand.id}`}
+                        className="border border-emerald-200 bg-white"
+                      >
+                        <CardContent className="p-4 space-y-2.5 text-xs">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge
+                              variant={
+                                item.match_level === 'HIGH'
+                                  ? 'success'
+                                  : item.match_level === 'MEDIUM'
+                                    ? 'info'
+                                    : 'neutral'
+                              }
+                              size="sm"
+                            >
+                              Độ phù hợp: {item.match_score}/100
+                            </Badge>
+                            <span className="font-mono text-slate-500">
+                              {item.buyer_demand.code}
+                            </span>
+                            <h3 className="font-bold text-sm text-slate-900">
+                              {item.buyer_demand.title}
+                            </h3>
+                          </div>
+                          <div className="text-slate-700 flex flex-wrap gap-x-4 gap-y-1">
+                            <span className="inline-flex items-center gap-1">
+                              <Building2 className="w-3.5 h-3.5 text-[var(--color-brand-primary)]" />
+                              {item.buyer_demand.buyer_organization.display_name}
+                            </span>
+                            <span>
+                              <strong>Mùa vụ:</strong> {item.crop_season.season_name}
+                            </span>
+                            <span>
+                              <strong>Cần thu mua:</strong>{' '}
+                              {formatKgValue(item.buyer_demand.required_quantity_kg)}
+                            </span>
+                            <span>
+                              <strong>Thời gian cần:</strong> {item.buyer_demand.needed_from_date} →{' '}
+                              {item.buyer_demand.needed_to_date}
+                            </span>
+                          </div>
+                          {item.match_reasons.length > 0 && (
+                            <ul className="list-disc pl-4 text-slate-600 space-y-0.5">
+                              {item.match_reasons.map((reason, idx) => (
+                                <li key={idx}>{reason}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-3 pt-4 border-t border-slate-200">
+                <h2 className="text-sm font-bold text-slate-900">
+                  Nhu cầu thu mua đã duyệt còn hiệu lực ({approvedDemands.length})
+                </h2>
+                {approvedDemands.length === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    Chưa có nhu cầu thu mua nào được Quản trị viên duyệt và còn hiệu lực.
+                  </p>
+                ) : (
+                  <div className="rounded-[var(--radius-lg,12px)] border border-slate-200 bg-white divide-y divide-slate-100">
+                    {approvedDemands.map((d) => (
+                      <div key={d.id} className="p-4 space-y-1.5 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <span className="font-mono text-[11px] text-slate-500">{d.code}</span>
+                            <h3 className="font-bold text-sm text-slate-900">{d.title}</h3>
+                          </div>
+                          <Badge variant="success" size="sm">
+                            Đang mở
+                          </Badge>
+                        </div>
+                        <div className="text-slate-700 flex flex-wrap gap-x-4 gap-y-1">
+                          <span>
+                            <strong>Đơn vị:</strong> {d.buyer_organization.display_name}
+                          </span>
+                          <span>
+                            <strong>Nông sản:</strong> {d.crop_name}
+                            {d.variety ? ` (${d.variety})` : ''} • {formatKgValue(d.required_quantity_kg)}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-slate-600">
+                            <MapPin className="w-3.5 h-3.5 text-[var(--color-brand-primary)]" />
+                            {d.commune?.name
+                              ? `${d.commune.name}, ${d.province?.name || ''}`
+                              : d.province?.name || 'Khu vực Nam Bộ'}
+                          </span>
+                          <span>
+                            <strong>Thời gian:</strong> {d.needed_from_date} → {d.needed_to_date}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Create / Edit Listing Modal */}
+      <Modal
+        isOpen={isFormModalOpen}
+        onClose={() => !submittingForm && setIsFormModalOpen(false)}
+        title={
+          editingListing
+            ? `Chỉnh sửa tin nguồn cung (${editingListing.code})`
+            : 'Đăng tin nguồn cung dự kiến'
+        }
+        size="lg"
+      >
+        <form onSubmit={handleFormSubmit} noValidate className="space-y-4">
+          {editingListing?.moderation_status === 'APPROVED' && (
+            <Alert variant="warning" title="Lưu ý kiểm duyệt lại">
+              <p className="text-xs">
+                Thay đổi thông tin của tin đã duyệt sẽ chuyển tin về trạng thái{' '}
+                <strong>Chờ duyệt</strong> và tạm ngừng hiển thị cho thương nhân đến khi Quản trị viên duyệt lại.
+              </p>
+            </Alert>
+          )}
+
+          {editingListing?.moderation_status === 'REJECTED' && editingListing.moderation_note && (
+            <Alert variant="error" title="Lý do bị từ chối trước đó">
+              <p className="text-xs">{editingListing.moderation_note}</p>
+            </Alert>
+          )}
+
+          {formSubmitError && (
+            <Alert variant="error">
+              <p className="text-xs">{formSubmitError}</p>
+            </Alert>
+          )}
+
+          {eligibleSeasons.length === 0 && !editingListing ? (
+            <Alert variant="info" title="Chưa có mùa vụ khả dụng">
+              <div className="space-y-2 text-xs">
+                <p>
+                  Bạn cần tạo ít nhất một mùa vụ ở trạng thái Lập kế hoạch, Đang canh tác hoặc Đang thu hoạch trước khi đăng tin nguồn cung.
+                </p>
+                <Link to="/farmer/seasons?tab=create">
+                  <Button variant="primary" size="sm">
+                    Đi tới Quản lý mùa vụ
+                  </Button>
+                </Link>
+              </div>
+            </Alert>
+          ) : (
+            <>
+              <div>
+                <Select
+                  label="Mùa vụ canh tác"
+                  required
+                  value={formState.crop_season_id}
+                  onChange={(e) => handleSeasonSelectChange(e.target.value)}
+                  disabled={submittingForm || editingCommittedFloor > 0}
+                  error={formErrors.crop_season_id}
+                >
+                  <option value="">-- Chọn mùa vụ thuộc quyền sở hữu --</option>
+                  {(editingCommittedFloor > 0 && selectedFormSeason
+                    ? [selectedFormSeason]
+                    : eligibleSeasons
+                  ).map((s) => (
+                    <option key={s.id} value={String(s.id)}>
+                      {s.season_name} — {s.crop_name} ({s.variety})
+                    </option>
+                  ))}
+                </Select>
+                {editingCommittedFloor > 0 && (
+                  <p className="text-[11px] text-amber-800 mt-1">
+                    Không thể đổi mùa vụ liên kết vì tin đã có khối lượng cam kết hoặc giữ chỗ.
+                  </p>
+                )}
+              </div>
+
+              {selectedFormSeason && (
+                <div className="rounded-[var(--radius-md,8px)] bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs text-slate-700 flex flex-wrap gap-x-4 gap-y-1">
+                  <span>
+                    <strong>Vùng trồng:</strong>{' '}
+                    {selectedFormSeason.production_area?.name || '—'}
+                  </span>
+                  <span>
+                    <strong>Cây trồng:</strong> {selectedFormSeason.crop_name} (
+                    {selectedFormSeason.variety})
+                  </span>
+                  <span>
+                    <strong>Sản lượng ước tính cả vụ (tham chiếu):</strong>{' '}
+                    {selectedFormSeason.expected_yield_kg
+                      ? formatKgValue(selectedFormSeason.expected_yield_kg)
+                      : 'Chưa ước tính'}
+                  </span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <Input
+                    id="listing-expected-qty-input"
+                    label="Khối lượng dự kiến cung ứng (kg)"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    required
+                    placeholder="VD: 3000 hoặc 3000.5"
+                    value={formState.expected_quantity_kg}
+                    onChange={(e) => {
+                      setFormState((p) => ({ ...p, expected_quantity_kg: e.target.value }))
+                      setFormErrors((p) => ({ ...p, expected_quantity_kg: '' }))
+                    }}
+                    disabled={submittingForm}
+                    error={formErrors.expected_quantity_kg}
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    {editingCommittedFloor > 0
+                      ? `Tối thiểu ${formatKgValue(editingCommittedFloor)} (đã cam kết/giữ chỗ). `
+                      : ''}
+                    Đây là khối lượng dự kiến cung ứng, không phải tồn kho đã thu hoạch sẵn.
+                  </p>
+                </div>
+
+                <div>
+                  <Input
+                    label="Ngày thu hoạch dự kiến"
+                    type="date"
+                    required
+                    value={formState.expected_harvest_date}
+                    onChange={(e) => {
+                      setFormState((p) => ({ ...p, expected_harvest_date: e.target.value }))
+                      setFormErrors((p) => ({ ...p, expected_harvest_date: '' }))
+                    }}
+                    disabled={submittingForm}
+                    error={formErrors.expected_harvest_date}
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Khuyến nghị đăng trước ngày thu hoạch dự kiến 15–30 ngày khi phù hợp.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <Input
+                  id="listing-harvest-window-input"
+                  label="Khoảng dao động thu hoạch (± ngày)"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={formState.harvest_window_days}
+                  onChange={(e) => {
+                    setFormState((p) => ({ ...p, harvest_window_days: e.target.value }))
+                    setFormErrors((p) => ({ ...p, harvest_window_days: '' }))
+                  }}
+                  disabled={submittingForm}
+                  error={formErrors.harvest_window_days}
+                />
+
+                <div>
+                  <Input
+                    label="Giá tham khảo (không bắt buộc)"
+                    type="text"
+                    maxLength={100}
+                    placeholder="VD: 35.000 - 40.000 đ/kg"
+                    value={formState.reference_price}
+                    onChange={(e) => {
+                      setFormState((p) => ({ ...p, reference_price: e.target.value }))
+                      setFormErrors((p) => ({ ...p, reference_price: '' }))
+                    }}
+                    disabled={submittingForm}
+                    error={formErrors.reference_price}
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Chỉ dùng tham khảo, không phải giao dịch bán hàng hay thanh toán.
+                  </p>
+                </div>
+              </div>
+
+              <Input
+                label="Quy cách đóng gói / thu hoạch"
+                type="text"
+                required
+                maxLength={255}
+                placeholder="VD: Thùng carton 18kg lót xốp, hoặc sọt nhựa tại vườn"
+                value={formState.packaging_spec}
+                onChange={(e) => {
+                  setFormState((p) => ({ ...p, packaging_spec: e.target.value }))
+                  setFormErrors((p) => ({ ...p, packaging_spec: '' }))
+                }}
+                disabled={submittingForm}
+                error={formErrors.packaging_spec}
+              />
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={submittingForm}
+                  onClick={() => setIsFormModalOpen(false)}
+                >
+                  Hủy
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  loading={submittingForm}
+                  disabled={submittingForm}
+                >
+                  {editingListing ? 'Lưu thay đổi' : 'Gửi chờ duyệt'}
+                </Button>
+              </div>
+            </>
+          )}
+        </form>
+      </Modal>
+
+      {/* Close / Cancel Status Confirmation Modal */}
+      <Modal
+        isOpen={Boolean(statusActionTarget)}
+        onClose={() => !updatingStatus && setStatusActionTarget(null)}
+        title={
+          statusActionTarget?.targetStatus === 'CLOSED'
+            ? `Đóng tin nguồn cung ${statusActionTarget.listing.code}`
+            : `Hủy tin nguồn cung ${statusActionTarget?.listing.code ?? ''}`
+        }
+        size="sm"
+      >
+        {statusActionTarget && (
+          <div className="space-y-4">
+            <div className="flex items-start gap-2.5 text-xs text-slate-700">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+              <p className="leading-relaxed">
+                {statusActionTarget.targetStatus === 'CLOSED'
+                  ? 'Khi đóng tin, tin nguồn cung sẽ ngừng hiển thị với thương nhân mới. Thao tác này không thể hoàn tác.'
+                  : 'Khi hủy tin, tin nguồn cung sẽ bị hủy và không thể chỉnh sửa hay mở lại.'}
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={updatingStatus}
+                onClick={() => setStatusActionTarget(null)}
+              >
+                Quay lại
+              </Button>
+              <Button
+                type="button"
+                variant={statusActionTarget.targetStatus === 'CANCELLED' ? 'destructive' : 'primary'}
+                size="sm"
+                loading={updatingStatus}
+                disabled={updatingStatus}
+                onClick={handleConfirmStatusChange}
+              >
+                {statusActionTarget.targetStatus === 'CLOSED' ? 'Xác nhận đóng tin' : 'Xác nhận hủy tin'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  )
+}
+
+export default FarmerOutputSupportPage

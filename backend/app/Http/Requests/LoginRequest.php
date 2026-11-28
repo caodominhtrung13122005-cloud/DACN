@@ -22,7 +22,19 @@ class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'phone' => ['required', 'string', 'regex:/^0[35789][0-9]{8}$/'],
+            'phone' => [
+                'required',
+                'string',
+                function ($attribute, $value, $fail) {
+                    $val = trim($value);
+                    $isPhone = (bool) preg_match('/^0[35789][0-9]{8}$/', $val);
+                    $isEmail = (bool) filter_var($val, FILTER_VALIDATE_EMAIL);
+
+                    if (! $isPhone && ! $isEmail) {
+                        $fail('Vui lòng nhập số điện thoại hợp lệ (10 chữ số) hoặc địa chỉ email đúng định dạng.');
+                    }
+                },
+            ],
             'password' => ['required', 'string'],
             'remember' => ['sometimes', 'boolean'],
         ];
@@ -36,8 +48,7 @@ class LoginRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'phone.required' => 'Số điện thoại là bắt buộc.',
-            'phone.regex' => 'Số điện thoại không đúng định dạng 10 chữ số của Việt Nam.',
+            'phone.required' => 'Số điện thoại hoặc Email đăng nhập là bắt buộc.',
             'password.required' => 'Mật khẩu là bắt buộc.',
         ];
     }

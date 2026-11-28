@@ -1,259 +1,293 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  AlertCircle,
   ArrowLeft,
-  CheckCircle2,
-  Info,
-  Lock,
+  ChevronDown,
   MapPin,
   Save,
-  Sprout,
+  ShieldCheck,
+  Trash2,
 } from 'lucide-react'
 import {
   Alert,
+  Badge,
   Button,
   Card,
   CardContent,
-  CardHeader,
   Input,
   Select,
+  useToast,
 } from '../../components/ui'
 import { useAuth } from '../../features/auth'
-import { profileService } from '../../services/api/profileService'
+import { GpsMismatchWarningBanner } from '../../features/farming/components/GpsMismatchWarningBanner'
+import { ProductionAreaMapPicker } from '../../features/farming/components/ProductionAreaMapPicker'
+import { useSouthernProvinces } from '../../features/farming/hooks/useSouthernProvinces'
+import {
+  AREA_UNIT_OPTIONS,
+  assessAreaInput,
+  formatAreaEquivalentHint,
+  formatAreaUnitLabel,
+  formatUnitTypoFixDetails,
+} from '../../features/farming/utils/productionAreaUtils'
+import {
+  evaluateGpsAdministrativeMismatch,
+  resolveProvinceCameraTarget,
+} from '../../features/farming/utils/southernVietnamGeo'
 import { productionAreaService } from '../../services/api/productionAreaService'
-import type { AdministrativeUnit } from '../../types/auth'
-import type { AreaUnit } from '../../types/productionArea'
+import type { AreaUnit, CreateProductionAreaPayload } from '../../types/productionArea'
+import { parseApiValidationError } from '../../utils/apiError'
 
 export function ProductionAreaCreatePage() {
   const navigate = useNavigate()
+  const toast = useToast()
   const { user } = useAuth()
+  const {
+    provinces,
+    provinceLabelsByCode,
+    loading: provincesLoading,
+    error: provincesError,
+  } = useSouthernProvinces()
 
-  // Form Fields
+  // Trường bắt buộc mặc định (không tự chọn tỉnh/xã đầu tiên)
   const [name, setName] = useState('')
   const [selectedProvinceCode, setSelectedProvinceCode] = useState('')
   const [selectedCommuneCode, setSelectedCommuneCode] = useState('')
   const [areaValue, setAreaValue] = useState('')
   const [areaUnit, setAreaUnit] = useState<AreaUnit>('ha')
-  const [internalCode, setInternalCode] = useState('')
-  const [certifiedAreaCode, setCertifiedAreaCode] = useState('')
+  const [areaConfirmed, setAreaConfirmed] = useState(false)
+  const [unitTypoFixPending, setUnitTypoFixPending] = useState(false)
+  const [unitTypoFixConfirmed, setUnitTypoFixConfirmed] = useState(false)
+  const [isStatsPublic, setIsStatsPublic] = useState(false)
+
+  // Thông tin nâng cao (mặc định thu gọn)
+  const [showAdvanced, setShowAdvanced] = useState(false)
   const [farmingStandard, setFarmingStandard] = useState('')
+  const [certifiedAreaCode, setCertifiedAreaCode] = useState('')
+  const [internalCode, setInternalCode] = useState('')
   const [exactLatitude, setExactLatitude] = useState('')
   const [exactLongitude, setExactLongitude] = useState('')
+  const [mapFocusTrigger, setMapFocusTrigger] = useState(0)
 
-  // State Management
-  const [administrativeUnits, setAdministrativeUnits] = useState<AdministrativeUnit[]>([])
-  const [adminNotice, setAdminNotice] = useState<string>('')
-  const [loadingUnits, setLoadingUnits] = useState<boolean>(true)
-  const [submitting, setSubmitting] = useState<boolean>(false)
-  const [formErrors, setFormErrors] = useState<Record<string, string>>({})
-  const [generalError, setGeneralError] = useState<string | null>(null)
+  // Trạng thái submit & lỗi
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [profileBlocked, setProfileBlocked] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
-  // Fetch verified administrative units from database
-  useEffect(() => {
-    let isMounted = true
+  const isProfileIncomplete = user?.is_profile_completed === false || profileBlocked
 
-    async function loadUnits() {
-      try {
-        setLoadingUnits(true)
-        const res = await profileService.getAdministrativeUnits()
-        if (!isMounted) return
+  const selectedProvince = useMemo(
+    () => provinces.find((province) => province.code === selectedProvinceCode) ?? null,
+    [provinces, selectedProvinceCode],
+  )
 
-        if (res && res.data) {
-          setAdministrativeUnits(res.data)
-          if (res.notice) {
-            setAdminNotice(res.notice)
-          }
+  const availableCommunes = useMemo(
+    () => selectedProvince?.communes ?? [],
+    [selectedProvince],
+  )
 
-          if (res.data.length > 0) {
-            const firstProvince = res.data[0]
-            setSelectedProvinceCode(firstProvince.code)
-            if (firstProvince.communes && firstProvince.communes.length > 0) {
-              setSelectedCommuneCode(firstProvince.communes[0].code)
-            }
-          }
-        }
-      } catch {
-        if (!isMounted) return
-        setGeneralError('Không thể tải danh mục đơn vị hành chính từ máy chủ.')
-      } finally {
-        if (isMounted) setLoadingUnits(false)
-      }
-    }
+  const selectedCommune = useMemo(
+    () => availableCommunes.find((commune) => commune.code === selectedCommuneCode) ?? null,
+    [availableCommunes, selectedCommuneCode],
+  )
 
-    loadUnits()
+  const mapCameraTarget = useMemo(() => {
+    if (!selectedProvinceCode) return undefined
+    return resolveProvinceCameraTarget(
+      selectedProvinceCode,
+      selectedCommune,
+      selectedProvince ? provinceLabelsByCode[selectedProvince.code] || selectedProvince.name : undefined,
+    )
+  }, [selectedProvinceCode, selectedProvince, selectedCommune, provinceLabelsByCode])
 
-    return () => {
-      isMounted = false
-    }
-  }, [])
+  const areaAssessment = useMemo(
+    () => assessAreaInput(areaValue, areaUnit),
+    [areaValue, areaUnit],
+  )
 
-  // Communes list for currently selected province
-  const currentProvince = administrativeUnits.find((u) => u.code === selectedProvinceCode)
-  const availableCommunes = currentProvince?.communes || []
+  const areaEquivalentHint = useMemo(
+    () => formatAreaEquivalentHint(areaValue, areaUnit),
+    [areaValue, areaUnit],
+  )
 
-  const handleProvinceChange = (provinceCode: string) => {
-    setSelectedProvinceCode(provinceCode)
-    const prov = administrativeUnits.find((u) => u.code === provinceCode)
-    if (prov && prov.communes && prov.communes.length > 0) {
-      setSelectedCommuneCode(prov.communes[0].code)
-    } else {
-      setSelectedCommuneCode('')
-    }
-    // Clear province/commune errors on change
-    setFormErrors((prev) => {
+  const gpsMismatch = useMemo(
+    () =>
+      evaluateGpsAdministrativeMismatch({
+        latitude: exactLatitude,
+        longitude: exactLongitude,
+        provinceCode: selectedProvinceCode,
+        commune: selectedCommune,
+      }),
+    [exactLatitude, exactLongitude, selectedProvinceCode, selectedCommune],
+  )
+
+  const clearFieldError = (key: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev
       const next = { ...prev }
-      delete next.commune_code
+      delete next[key]
       return next
     })
   }
 
-  // Client-side validation prior to sending request
-  const validateForm = (): boolean => {
-    const errors: Record<string, string> = {}
-
-    // 1. Tên vùng sản xuất
-    if (!name.trim()) {
-      errors.name = 'Vui lòng nhập tên vùng sản xuất.'
-    } else if (name.trim().length > 150) {
-      errors.name = 'Tên vùng sản xuất không được vượt quá 150 ký tự.'
+  const handleProvinceChange = (nextProvinceCode: string) => {
+    setSelectedProvinceCode(nextProvinceCode)
+    setSelectedCommuneCode('')
+    clearFieldError('province_code')
+    clearFieldError('commune_code')
+    if (nextProvinceCode) {
+      setMapFocusTrigger((prev) => prev + 1)
     }
+  }
 
-    // 2. Địa bàn xã/phường
-    if (!selectedCommuneCode) {
-      errors.commune_code = 'Vui lòng chọn Xã/Phường hợp lệ.'
+  const handleCommuneChange = (nextCommuneCode: string) => {
+    setSelectedCommuneCode(nextCommuneCode)
+    clearFieldError('commune_code')
+    if (nextCommuneCode) {
+      setMapFocusTrigger((prev) => prev + 1)
     }
+  }
 
-    // 3. Diện tích
-    const trimmedArea = areaValue.trim()
-    if (!trimmedArea) {
-      errors.area_value = 'Vui lòng nhập diện tích canh tác.'
-    } else {
-      const numericArea = Number(trimmedArea)
-      if (isNaN(numericArea) || numericArea <= 0) {
-        errors.area_value = 'Diện tích phải là số dương lớn hơn 0.'
-      } else if (numericArea > 999999.99) {
-        errors.area_value = 'Diện tích không được vượt quá 999,999.99.'
-      } else if (!/^\d+(\.\d{1,2})?$/.test(trimmedArea)) {
-        errors.area_value = 'Diện tích chỉ được có tối đa 2 chữ số thập phân (vd: 1.50 hoặc 2500).'
-      }
-    }
+  const handleAreaValueChange = (nextValue: string) => {
+    setAreaValue(nextValue)
+    setAreaConfirmed(false)
+    setUnitTypoFixPending(false)
+    setUnitTypoFixConfirmed(false)
+    clearFieldError('area_value')
+    clearFieldError('area_confirmation')
+  }
 
-    // 4. Mã nội bộ & mã số vùng trồng
-    if (internalCode && internalCode.trim().length > 50) {
-      errors.internal_code = 'Mã nội bộ không được quá 50 ký tự.'
-    }
-    if (certifiedAreaCode && certifiedAreaCode.trim().length > 50) {
-      errors.certified_area_code = 'Mã số cấp không được quá 50 ký tự.'
-    }
-    if (farmingStandard && farmingStandard.trim().length > 150) {
-      errors.farming_standard = 'Tiêu chuẩn canh tác không được quá 150 ký tự.'
-    }
+  const handleAreaUnitChange = (nextUnit: AreaUnit, fromTypoFix = false) => {
+    setAreaUnit(nextUnit)
+    setAreaConfirmed(false)
+    setUnitTypoFixPending(fromTypoFix)
+    setUnitTypoFixConfirmed(false)
+    clearFieldError('area_value')
+    clearFieldError('area_unit')
+    clearFieldError('area_confirmation')
+  }
 
-    // 5. GPS Pair Validation
-    const trimmedLat = exactLatitude.trim()
-    const trimmedLng = exactLongitude.trim()
-    const hasLat = trimmedLat !== ''
-    const hasLng = trimmedLng !== ''
+  const handleClearGps = () => {
+    setExactLatitude('')
+    setExactLongitude('')
+    clearFieldError('exact_latitude')
+    clearFieldError('exact_longitude')
+  }
 
-    if (hasLat !== hasLng) {
-      errors.exact_latitude =
-        'Tọa độ GPS phải có đủ cả vĩ độ (latitude) và kinh độ (longitude), hoặc để trống cả hai.'
-      errors.exact_longitude =
-        'Tọa độ GPS phải có đủ cả vĩ độ (latitude) và kinh độ (longitude), hoặc để trống cả hai.'
-    } else if (hasLat && hasLng) {
-      const latNum = Number(trimmedLat)
-      const lngNum = Number(trimmedLng)
-
-      if (isNaN(latNum) || latNum < -90 || latNum > 90) {
-        errors.exact_latitude = 'Vĩ độ không hợp lệ (phải từ -90 đến 90 độ).'
-      } else if (!/^-?\d+(\.\d{1,7})?$/.test(trimmedLat)) {
-        errors.exact_latitude = 'Vĩ độ tối đa 7 chữ số thập phân.'
-      }
-
-      if (isNaN(lngNum) || lngNum < -180 || lngNum > 180) {
-        errors.exact_longitude = 'Kinh độ không hợp lệ (phải từ -180 đến 180 độ).'
-      } else if (!/^-?\d+(\.\d{1,7})?$/.test(trimmedLng)) {
-        errors.exact_longitude = 'Kinh độ tối đa 7 chữ số thập phân.'
-      }
-    }
-
-    setFormErrors(errors)
-    return Object.keys(errors).length === 0
+  const handlePanMapToSelectedArea = () => {
+    setMapFocusTrigger((prev) => prev + 1)
   }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setGeneralError(null)
+    if (submitting || isProfileIncomplete) return
 
-    // Check profile completion policy
-    if (user && !user.is_profile_completed) {
-      setGeneralError('Bạn cần hoàn thiện hồ sơ Nông hộ trước khi tạo vùng sản xuất mới.')
+    const nextErrors: Record<string, string> = {}
+
+    if (!name.trim()) {
+      nextErrors.name = 'Vui lòng nhập tên vùng trồng.'
+    }
+
+    if (!selectedProvinceCode) {
+      nextErrors.province_code = 'Vui lòng chọn tỉnh/thành phố.'
+    }
+
+    if (!selectedCommuneCode) {
+      nextErrors.commune_code = 'Vui lòng chọn xã/phường.'
+    }
+
+    if (!areaValue.trim()) {
+      nextErrors.area_value = 'Vui lòng nhập diện tích.'
+    } else if (areaAssessment.blockingError) {
+      nextErrors.area_value = areaAssessment.blockingError
+    } else if (unitTypoFixPending && !unitTypoFixConfirmed) {
+      nextErrors.area_confirmation =
+        'Vui lòng tích xác nhận việc sửa đơn vị từ ha sang m² trước khi lưu.'
+    } else if (areaAssessment.requiresConfirmation && !areaConfirmed) {
+      nextErrors.area_confirmation =
+        'Vui lòng tích xác nhận lại diện tích bất thường trước khi lưu.'
+    }
+
+    const latTrimmed = exactLatitude.trim()
+    const lngTrimmed = exactLongitude.trim()
+    const hasLat = latTrimmed.length > 0
+    const hasLng = lngTrimmed.length > 0
+
+    if (hasLat !== hasLng) {
+      if (!hasLat) nextErrors.exact_latitude = 'Vui lòng nhập đầy đủ cả vĩ độ và kinh độ.'
+      if (!hasLng) nextErrors.exact_longitude = 'Vui lòng nhập đầy đủ cả vĩ độ và kinh độ.'
+    } else if (hasLat && hasLng) {
+      const latNum = Number(latTrimmed)
+      const lngNum = Number(lngTrimmed)
+      if (!Number.isFinite(latNum) || latNum < -90 || latNum > 90) {
+        nextErrors.exact_latitude = 'Vĩ độ hợp lệ nằm trong khoảng từ -90 đến 90.'
+      }
+      if (!Number.isFinite(lngNum) || lngNum < -180 || lngNum > 180) {
+        nextErrors.exact_longitude = 'Kinh độ hợp lệ nằm trong khoảng từ -180 đến 180.'
+      }
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors)
+      setSubmitError('Vui lòng kiểm tra lại các thông tin còn thiếu hoặc chưa hợp lệ.')
+      if (
+        (nextErrors.exact_latitude || nextErrors.exact_longitude) &&
+        !showAdvanced
+      ) {
+        setShowAdvanced(true)
+      }
       return
     }
 
-    if (!validateForm()) {
-      return
+    setSubmitting(true)
+    setSubmitError(null)
+    setFieldErrors({})
+
+    const payload: CreateProductionAreaPayload = {
+      name: name.trim(),
+      commune_code: selectedCommuneCode,
+      area_value: areaValue.trim(),
+      area_unit: areaUnit,
+      is_gps_public: false,
+      is_stats_public: isStatsPublic,
+    }
+
+    if (farmingStandard.trim()) payload.farming_standard = farmingStandard.trim()
+    if (certifiedAreaCode.trim()) payload.certified_area_code = certifiedAreaCode.trim()
+    if (internalCode.trim()) payload.internal_code = internalCode.trim()
+
+    if (hasLat && hasLng) {
+      payload.exact_latitude = Number(latTrimmed)
+      payload.exact_longitude = Number(lngTrimmed)
+      if (gpsMismatch.isMismatched) {
+        payload.confirm_gps_override = true
+      }
     }
 
     try {
-      setSubmitting(true)
+      const created = await productionAreaService.createProductionArea(payload)
+      toast.success('Đã thêm vùng trồng mới.')
+      navigate(`/farmer/production-areas/${created.id}`, { replace: true })
+    } catch (err) {
+      const status =
+        err && typeof err === 'object' && 'response' in err
+          ? (err as { response?: { status?: number } }).response?.status
+          : undefined
 
-      const payload = {
-        name: name.trim(),
-        commune_code: selectedCommuneCode,
-        area_value: areaValue.trim(),
-        area_unit: areaUnit,
-        internal_code: internalCode.trim() || null,
-        certified_area_code: certifiedAreaCode.trim() || null,
-        farming_standard: farmingStandard.trim() || null,
-        exact_latitude: exactLatitude.trim() ? exactLatitude.trim() : null,
-        exact_longitude: exactLongitude.trim() ? exactLongitude.trim() : null,
-        is_gps_public: false, // Default private per ADR-009 & BR-033b
-        status: 'ACTIVE' as const,
+      if (status === 403) {
+        setProfileBlocked(true)
+        setSubmitError(null)
+        return
       }
 
-      await productionAreaService.createProductionArea(payload)
-
-      // Navigate back to production areas list on success
-      navigate('/farmer/production-areas', {
-        replace: true,
-        state: { createdSuccess: true, createdName: name.trim() },
-      })
-    } catch (err: unknown) {
-      if (err && typeof err === 'object' && 'response' in err) {
-        const axiosErr = err as {
-          response?: {
-            status?: number
-            data?: {
-              message?: string
-              errors?: Record<string, string[]>
-            }
-          }
-        }
-
-        if (axiosErr.response?.status === 422 && axiosErr.response.data?.errors) {
-          const apiErrors: Record<string, string> = {}
-          for (const [key, msgs] of Object.entries(axiosErr.response.data.errors)) {
-            if (msgs && msgs.length > 0) {
-              apiErrors[key] = msgs[0]
-            }
-          }
-          setFormErrors(apiErrors)
-          setGeneralError('Dữ liệu nhập chưa hợp lệ. Vui lòng kiểm tra các trường báo lỗi.')
-        } else if (axiosErr.response?.status === 403) {
-          setGeneralError(
-            axiosErr.response.data?.message ||
-              'Nông dân cần hoàn thiện hồ sơ trước khi tạo vùng sản xuất.',
-          )
-        } else {
-          setGeneralError(
-            axiosErr.response?.data?.message ||
-              'Đã xảy ra lỗi khi tạo vùng sản xuất. Vui lòng thử lại.',
-          )
-        }
-      } else {
-        setGeneralError('Lỗi kết nối máy chủ. Vui lòng kiểm tra đường truyền mạng.')
+      const parsed = parseApiValidationError(
+        err,
+        'Không thể lưu vùng trồng. Vui lòng kiểm tra lại dữ liệu.',
+      )
+      setFieldErrors(parsed.fieldErrors)
+      setSubmitError(parsed.message)
+      if (parsed.fieldErrors.exact_latitude || parsed.fieldErrors.exact_longitude) {
+        setShowAdvanced(true)
       }
     } finally {
       setSubmitting(false)
@@ -261,324 +295,485 @@ export function ProductionAreaCreatePage() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
-      {/* Header & Back Navigation */}
-      <div className="flex items-center gap-3 pb-2 border-b border-[var(--color-border-subtle)]">
-        <Link to="/farmer/production-areas">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<ArrowLeft className="w-4 h-4" />}
-            className="text-[var(--color-text-secondary)]"
-          >
-            Quay lại
-          </Button>
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      {/* Header & nút quay lại */}
+      <div className="space-y-2 border-b border-[var(--color-border-subtle)] pb-5">
+        <Link
+          to="/farmer/production-areas"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--color-brand-primary)] hover:text-[var(--color-brand-dark)] transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+          <span>Quay lại Vùng trồng của tôi</span>
         </Link>
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold font-heading text-[var(--color-text-primary)]">
-            Thêm vùng sản xuất mới
-          </h1>
-          <p className="text-xs sm:text-sm text-[var(--color-text-muted)]">
-            Khai báo thông tin thửa vườn, mã số vùng trồng và vị trí địa lý phục vụ truy xuất
-          </p>
-        </div>
+        <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--color-text-primary)] tracking-tight">
+          Thêm vùng trồng mới
+        </h1>
+        <p className="text-sm text-[var(--color-text-muted)]">
+          Chỉ cần nhập tên vườn, địa phương và diện tích để bắt đầu quản lý mùa vụ.
+        </p>
       </div>
 
-      {/* Profile Incomplete Warning Banner */}
-      {user && !user.is_profile_completed && (
-        <Alert
-          variant="warning"
-          title="Yêu cầu hoàn thiện hồ sơ"
-          icon={<AlertCircle className="w-5 h-5" />}
-        >
+      {/* Nhắc hoàn thiện hồ sơ khi bị chặn hoặc hồ sơ chưa đủ */}
+      {isProfileIncomplete && (
+        <Alert variant="warning" title="Cần hoàn thiện hồ sơ nông trại trước khi thêm vùng trồng">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-1">
             <span>
-              Theo quy định hệ thống, Nông dân cần hoàn tất thông tin hồ sơ (Tên nông hộ, Người liên hệ,
-              Địa chỉ cơ sở) trước khi đăng ký vùng sản xuất.
+              Tài khoản của bạn chưa cập nhật đầy đủ thông tin nông trại nên chưa thể lưu vùng
+              trồng mới.
             </span>
-            <Link to="/farmer/profile" className="shrink-0">
-              <Button variant="primary" size="sm">
-                Đến trang Hồ sơ
-              </Button>
+            <Link
+              to="/farmer/profile"
+              className="inline-flex items-center justify-center px-3.5 py-2 min-h-[40px] rounded-[var(--radius-md,8px)] bg-amber-800 hover:bg-amber-900 text-white text-xs sm:text-sm font-medium transition-colors shrink-0"
+            >
+              Hoàn thiện hồ sơ
             </Link>
           </div>
         </Alert>
       )}
 
-      {/* General Submission Error */}
-      {generalError && (
-        <Alert
-          variant="error"
-          title="Không thể lưu vùng sản xuất"
-          icon={<AlertCircle className="w-5 h-5" />}
-        >
-          {generalError}
+      {provincesError && (
+        <Alert variant="error" title="Không tải được danh sách tỉnh/xã">
+          {provincesError}
         </Alert>
       )}
 
-      {/* Administrative Units Notice */}
-      {adminNotice && (
-        <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-[var(--radius-md,8px)] text-xs text-amber-900 flex items-start gap-2">
-          <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-          <div className="leading-relaxed">
-            <strong>Lưu ý danh mục hành chính:</strong> {adminNotice}
-          </div>
-        </div>
+      {submitError && (
+        <Alert variant="error" title="Chưa thể lưu vùng trồng">
+          {submitError}
+        </Alert>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Card 1: Thông tin cơ bản */}
-        <Card className="border border-[var(--color-border-default)] shadow-sm">
-          <CardHeader>
-            <div className="flex items-center gap-2 text-emerald-800 font-semibold text-base">
-              <Sprout className="w-5 h-5 text-emerald-600" />
-              <span>1. Thông tin cơ bản (Bắt buộc)</span>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4 pt-2">
-            {/* Tên vùng sản xuất */}
+      <form onSubmit={handleSubmit} noValidate className="space-y-5">
+        {/* Khối thông tin bắt buộc */}
+        <Card>
+          <CardContent className="p-5 sm:p-6 space-y-5">
             <Input
-              label="Tên vùng sản xuất"
+              id="area-name"
+              label="Tên vùng trồng"
               required
-              placeholder="Vd: Vườn xoài Cát Chu Tân Thuận, Ruộng lúa ST25 Kênh 7..."
               value={name}
               onChange={(e) => {
                 setName(e.target.value)
-                if (formErrors.name) {
-                  setFormErrors((prev) => ({ ...prev, name: '' }))
-                }
+                clearFieldError('name')
               }}
-              error={formErrors.name}
-              helperText="Tên gọi quen thuộc để bạn và thương lái dễ dàng nhận diện."
-              disabled={submitting}
+              placeholder="Ví dụ: Vườn xoài Cát Chu"
+              error={fieldErrors.name}
             />
 
-            {/* Địa bàn hành chính: Tỉnh + Xã */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Select
+                id="province-select"
                 label="Tỉnh / Thành phố"
                 required
                 value={selectedProvinceCode}
                 onChange={(e) => handleProvinceChange(e.target.value)}
-                disabled={loadingUnits || submitting || administrativeUnits.length === 0}
+                placeholder={provincesLoading ? 'Đang tải danh sách...' : 'Chọn tỉnh/thành phố'}
+                disabled={provincesLoading || provinces.length === 0}
+                error={fieldErrors.province_code}
               >
-                {administrativeUnits.map((prov) => (
-                  <option key={prov.code} value={prov.code}>
-                    {prov.name}
+                {provinces.map((province) => (
+                  <option key={province.code} value={province.code}>
+                    {provinceLabelsByCode[province.code] || province.name}
                   </option>
                 ))}
               </Select>
 
               <Select
-                label="Xã / Phường / Thị trấn"
+                id="commune-select"
+                label="Xã / Phường"
                 required
                 value={selectedCommuneCode}
-                onChange={(e) => {
-                  setSelectedCommuneCode(e.target.value)
-                  if (formErrors.commune_code) {
-                    setFormErrors((prev) => ({ ...prev, commune_code: '' }))
-                  }
-                }}
-                error={formErrors.commune_code}
-                disabled={loadingUnits || submitting || availableCommunes.length === 0}
-                helperText={
-                  availableCommunes.length === 0 && !loadingUnits
-                    ? 'Tỉnh này chưa có xã trong dữ liệu chuẩn hóa.'
-                    : undefined
+                onChange={(e) => handleCommuneChange(e.target.value)}
+                placeholder={
+                  selectedProvinceCode ? 'Chọn xã/phường' : 'Chọn tỉnh/thành phố trước'
                 }
+                disabled={!selectedProvinceCode || availableCommunes.length === 0}
+                error={fieldErrors.commune_code}
               >
-                {availableCommunes.map((comm) => (
-                  <option key={comm.code} value={comm.code}>
-                    {comm.name}
-                    {comm.historical_names ? ` (${comm.historical_names})` : ''}
+                {availableCommunes.map((commune) => (
+                  <option key={commune.code} value={commune.code}>
+                    {commune.name}
                   </option>
                 ))}
               </Select>
             </div>
 
-            {/* Diện tích & Đơn vị */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="sm:col-span-2">
-                <Input
-                  label="Diện tích canh tác"
-                  required
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="Vd: 2.50 hoặc 1500"
-                  value={areaValue}
-                  onChange={(e) => {
-                    setAreaValue(e.target.value)
-                    if (formErrors.area_value) {
-                      setFormErrors((prev) => ({ ...prev, area_value: '' }))
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
+                <div className="sm:col-span-7">
+                  <Input
+                    id="area-value"
+                    type="number"
+                    step="any"
+                    min="0"
+                    inputMode="decimal"
+                    label="Diện tích"
+                    required
+                    value={areaValue}
+                    onChange={(e) => handleAreaValueChange(e.target.value)}
+                    placeholder="Ví dụ: 2.5"
+                    helperText={
+                      !fieldErrors.area_value && !areaAssessment.blockingError
+                        ? areaEquivalentHint || 'Nhập số lớn hơn 0.'
+                        : undefined
                     }
+                    error={fieldErrors.area_value || areaAssessment.blockingError || undefined}
+                  />
+                </div>
+
+                <div className="sm:col-span-5">
+                  <Select
+                    id="area-unit"
+                    label="Đơn vị"
+                    required
+                    value={areaUnit}
+                    onChange={(e) => handleAreaUnitChange(e.target.value as AreaUnit)}
+                    error={fieldErrors.area_unit}
+                  >
+                    {AREA_UNIT_OPTIONS.map((unitOption) => (
+                      <option key={unitOption.value} value={unitOption.value}>
+                        {unitOption.label}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              </div>
+
+              {/* Phân biệt quy đổi đơn vị và sửa lỗi nhập nhầm đơn vị khi > 500 ha */}
+              {(() => {
+                const typoDetails = areaAssessment.canSuggestSwitchToM2
+                  ? formatUnitTypoFixDetails(areaAssessment.numericValue)
+                  : null
+                if (!typoDetails) return null
+                return (
+                  <div className="p-3.5 rounded-[var(--radius-md,8px)] bg-red-50 border border-red-200 text-xs sm:text-sm text-red-950 space-y-2.5">
+                    <div className="space-y-1 leading-relaxed">
+                      <p className="font-semibold text-red-900">
+                        Phân biệt quy đổi đơn vị và sửa lỗi nhập nhầm đơn vị:
+                      </p>
+                      <p>
+                        • <strong>Quy đổi vật lý:</strong> {typoDetails.numFormatted} ha tương đương{' '}
+                        <strong>{typoDetails.physicalM2Formatted} m²</strong> (vượt mức tối đa 500
+                        ha).
+                      </p>
+                      <p>
+                        • <strong>Sửa nhập nhầm đơn vị:</strong> Nếu thực tế khu vườn chỉ rộng{' '}
+                        <strong>{typoDetails.numFormatted} m²</strong> (~
+                        {typoDetails.correctedHaFormatted} ha) do chọn nhầm đơn vị ha, hãy bấm nút
+                        bên dưới để giữ con số {typoDetails.numFormatted} và sửa đơn vị sang m²
+                        (hoặc tự nhập lại số ha đúng).
+                      </p>
+                    </div>
+                    <div>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => handleAreaUnitChange('m2', true)}
+                      >
+                        Sửa đơn vị thành {typoDetails.numFormatted} m² (giữ số{' '}
+                        {typoDetails.numFormatted})
+                      </Button>
+                    </div>
+                  </div>
+                )
+              })()}
+
+              {unitTypoFixPending && (
+                <Alert variant="warning" title="Xác nhận sửa lỗi chọn nhầm đơn vị (ha → m²)">
+                  <div className="space-y-2">
+                    <p>
+                      Bạn vừa giữ nguyên con số <strong>{areaValue.trim()}</strong> và đổi đơn vị từ{' '}
+                      <strong>ha</strong> sang <strong>m²</strong> ({areaEquivalentHint}). Đây là
+                      thao tác sửa lại đơn vị đã chọn nhầm, không phải quy đổi diện tích vật lý.
+                    </p>
+                    <label className="flex items-start gap-2.5 cursor-pointer select-none font-medium text-amber-950">
+                      <input
+                        id="confirm-unit-typo-fix"
+                        type="checkbox"
+                        checked={unitTypoFixConfirmed}
+                        onChange={(e) => {
+                          setUnitTypoFixConfirmed(e.target.checked)
+                          clearFieldError('area_confirmation')
+                        }}
+                        className="mt-0.5 h-4 w-4 rounded border-amber-400 text-[var(--color-brand-primary)]"
+                      />
+                      <span>
+                        Tôi xác nhận diện tích thực tế của khu vườn là{' '}
+                        <strong>{areaValue.trim()} m²</strong> (không phải {areaValue.trim()} ha).
+                      </span>
+                    </label>
+                    {fieldErrors.area_confirmation && (
+                      <p role="alert" className="text-xs font-semibold text-red-700">
+                        {fieldErrors.area_confirmation}
+                      </p>
+                    )}
+                  </div>
+                </Alert>
+              )}
+
+              {/* Cảnh báo + checkbox xác nhận cho diện tích bất thường (50–500 ha hoặc < 50 m²) */}
+              {areaAssessment.requiresConfirmation && areaAssessment.warningTitle && (
+                <Alert variant="warning" title={areaAssessment.warningTitle}>
+                  <div className="space-y-2.5">
+                    <p>{areaAssessment.warningMessage}</p>
+                    <label className="flex items-start gap-2.5 cursor-pointer select-none font-medium text-amber-950">
+                      <input
+                        id="confirm-abnormal-area"
+                        type="checkbox"
+                        checked={areaConfirmed}
+                        onChange={(e) => {
+                          setAreaConfirmed(e.target.checked)
+                          clearFieldError('area_confirmation')
+                        }}
+                        className="mt-0.5 h-4 w-4 rounded border-amber-400 text-[var(--color-brand-primary)] focus:ring-[var(--color-brand-primary)]"
+                      />
+                      <span>
+                        Tôi xác nhận diện tích{' '}
+                        <strong>
+                          {areaValue.trim()} {formatAreaUnitLabel(areaUnit)}
+                        </strong>{' '}
+                        là đúng thực tế.
+                      </span>
+                    </label>
+                    {fieldErrors.area_confirmation && (
+                      <p role="alert" className="text-xs font-semibold text-red-700">
+                        {fieldErrors.area_confirmation}
+                      </p>
+                    )}
+                  </div>
+                </Alert>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Quyền chia sẻ thống kê công khai (mặc định TẮT) */}
+        <Card>
+          <CardContent className="p-5 sm:p-6 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck
+                  className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
+                  aria-hidden="true"
+                />
+                <h2 className="font-heading font-semibold text-base text-[var(--color-text-primary)]">
+                  Quyền chia sẻ thống kê công khai
+                </h2>
+              </div>
+              <Badge variant={isStatsPublic ? 'success' : 'neutral'} size="sm">
+                {isStatsPublic ? 'Đồng ý chia sẻ thống kê' : 'Đang riêng tư'}
+              </Badge>
+            </div>
+
+            <label
+              htmlFor="area-is-stats-public"
+              className="flex items-start gap-3 p-3.5 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-slate-50/70 hover:bg-slate-50 cursor-pointer select-none transition-colors"
+            >
+              <input
+                id="area-is-stats-public"
+                type="checkbox"
+                checked={isStatsPublic}
+                onChange={(e) => setIsStatsPublic(e.target.checked)}
+                disabled={isProfileIncomplete || submitting}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[var(--color-brand-primary)] focus:ring-[var(--color-brand-primary)]"
+              />
+              <span className="space-y-1 text-xs sm:text-sm leading-relaxed">
+                <span className="block font-medium text-[var(--color-text-primary)]">
+                  Cho phép đóng góp vùng trồng này vào thống kê công khai cấp tỉnh/thành
+                </span>
+                <span className="block text-xs text-[var(--color-text-muted)]">
+                  Mặc định <strong>tắt (riêng tư)</strong>. Khi bạn bật đồng ý ở cả vùng trồng và
+                  mùa vụ, hệ thống có thể hiển thị trạng thái <strong>Có nguồn cung</strong> ở cấp
+                  tỉnh/thành (khi có tin nguồn cung đã duyệt) và cộng vào biểu đồ tổng hợp khi
+                  tỉnh/thành có đủ từ <strong>3 nhà vườn độc lập</strong> trở lên.
+                </span>
+                <span className="block text-xs text-[var(--color-text-muted)]">
+                  Không công khai tên vườn, thông tin cá nhân hay tọa độ GPS chính xác. Tọa độ GPS
+                  luôn giữ riêng tư độc lập theo mặc định.
+                </span>
+              </span>
+            </label>
+          </CardContent>
+        </Card>
+
+        {/* Mục Thông tin nâng cao (mặc định thu gọn) */}
+        <Card>
+          <button
+            type="button"
+            id="toggle-advanced-fields-btn"
+            aria-expanded={showAdvanced}
+            aria-controls="advanced-fields-panel"
+            onClick={() => setShowAdvanced((prev) => !prev)}
+            className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50/70 transition-colors cursor-pointer rounded-[var(--radius-md,8px)]"
+          >
+            <div>
+              <div className="font-heading font-semibold text-base text-[var(--color-text-primary)]">
+                Thông tin nâng cao (Tùy chọn)
+              </div>
+              <p className="text-xs sm:text-sm text-[var(--color-text-muted)] mt-0.5">
+                Tiêu chuẩn canh tác, mã số vùng trồng và vị trí GPS trên bản đồ cá nhân.
+              </p>
+            </div>
+            <ChevronDown
+              className={`w-5 h-5 text-[var(--color-text-muted)] shrink-0 transition-transform ${
+                showAdvanced ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+
+          {showAdvanced && (
+            <CardContent
+              id="advanced-fields-panel"
+              className="px-5 pb-5 sm:px-6 sm:pb-6 pt-2 border-t border-[var(--color-border-subtle)] space-y-5"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <Input
+                  id="farming-standard"
+                  label="Tiêu chuẩn canh tác"
+                  value={farmingStandard}
+                  onChange={(e) => {
+                    setFarmingStandard(e.target.value)
+                    clearFieldError('farming_standard')
                   }}
-                  error={formErrors.area_value}
-                  helperText="Số dương, tối đa 2 chữ số thập phân."
-                  disabled={submitting}
+                  placeholder="Ví dụ: VietGAP"
+                  error={fieldErrors.farming_standard}
+                />
+
+                <Input
+                  id="certified-area-code"
+                  label="Mã số vùng trồng (MSVT)"
+                  value={certifiedAreaCode}
+                  onChange={(e) => {
+                    setCertifiedAreaCode(e.target.value)
+                    clearFieldError('certified_area_code')
+                  }}
+                  placeholder="Ví dụ: VN-DT-..."
+                  error={fieldErrors.certified_area_code}
+                />
+
+                <Input
+                  id="internal-code"
+                  label="Mã vùng trồng nội bộ"
+                  value={internalCode}
+                  onChange={(e) => {
+                    setInternalCode(e.target.value)
+                    clearFieldError('internal_code')
+                  }}
+                  placeholder="Ví dụ: VUON-01"
+                  error={fieldErrors.internal_code}
                 />
               </div>
 
-              <div>
-                <Select
-                  label="Đơn vị tính"
-                  required
-                  value={areaUnit}
-                  onChange={(e) => setAreaUnit(e.target.value as AreaUnit)}
-                  disabled={submitting}
-                >
-                  <option value="ha">Hecta (ha)</option>
-                  <option value="m2">Mét vuông (m²)</option>
-                </Select>
+              <div className="pt-3 border-t border-[var(--color-border-subtle)] space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div className="flex items-start gap-2">
+                    <MapPin
+                      className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">
+                        Vị trí GPS khu vườn (Không bắt buộc)
+                      </h3>
+                      <p className="text-xs text-[var(--color-text-muted)]">
+                        Bạn có thể bỏ trống nếu chưa cần chấm điểm vị trí trên bản đồ.
+                      </p>
+                    </div>
+                  </div>
+
+                  {(exactLatitude || exactLongitude) && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleClearGps}
+                      icon={<Trash2 className="w-3.5 h-3.5" />}
+                    >
+                      Xóa vị trí GPS
+                    </Button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Input
+                    id="exact-latitude"
+                    type="number"
+                    step="any"
+                    label="Vĩ độ (Latitude)"
+                    value={exactLatitude}
+                    onChange={(e) => {
+                      setExactLatitude(e.target.value)
+                      clearFieldError('exact_latitude')
+                    }}
+                    placeholder="Ví dụ: 10.4521"
+                    error={fieldErrors.exact_latitude}
+                  />
+                  <Input
+                    id="exact-longitude"
+                    type="number"
+                    step="any"
+                    label="Kinh độ (Longitude)"
+                    value={exactLongitude}
+                    onChange={(e) => {
+                      setExactLongitude(e.target.value)
+                      clearFieldError('exact_longitude')
+                    }}
+                    placeholder="Ví dụ: 105.6328"
+                    error={fieldErrors.exact_longitude}
+                  />
+                </div>
+
+                <GpsMismatchWarningBanner
+                  isMismatched={gpsMismatch.isMismatched}
+                  distKm={gpsMismatch.distKm}
+                  communeName={selectedCommune?.name}
+                  provinceName={
+                    selectedProvince
+                      ? provinceLabelsByCode[selectedProvince.code] || selectedProvince.name
+                      : undefined
+                  }
+                  onPanMap={handlePanMapToSelectedArea}
+                />
+
+                <ProductionAreaMapPicker
+                  latitude={exactLatitude}
+                  longitude={exactLongitude}
+                  onChange={(lat, lng) => {
+                    setExactLatitude(lat)
+                    setExactLongitude(lng)
+                    clearFieldError('exact_latitude')
+                    clearFieldError('exact_longitude')
+                  }}
+                  onClear={handleClearGps}
+                  centerCommune={mapCameraTarget}
+                  focusTrigger={mapFocusTrigger}
+                  title="Chấm vị trí khu vườn (Tùy chọn)"
+                  height="260px"
+                />
               </div>
-            </div>
-          </CardContent>
+            </CardContent>
+          )}
         </Card>
 
-        {/* Card 2: Thông tin bổ sung */}
-        <Card className="border border-[var(--color-border-default)] shadow-sm">
-          <CardHeader>
-            <div className="flex items-center gap-2 text-slate-800 font-semibold text-base">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-              <span>2. Thông tin bổ sung & Tiêu chuẩn canh tác (Tùy chọn)</span>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4 pt-2">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input
-                label="Mã vùng trồng nội bộ"
-                placeholder="Vd: VT-01, LO-B2..."
-                value={internalCode}
-                onChange={(e) => {
-                  setInternalCode(e.target.value)
-                  if (formErrors.internal_code) {
-                    setFormErrors((prev) => ({ ...prev, internal_code: '' }))
-                  }
-                }}
-                error={formErrors.internal_code}
-                helperText="Mã tự quản lý của hộ / hợp tác xã."
-                disabled={submitting}
-              />
-
-              <Input
-                label="Mã số vùng trồng chính thức"
-                placeholder="Vd: MSVT-82-01-XXXX"
-                value={certifiedAreaCode}
-                onChange={(e) => {
-                  setCertifiedAreaCode(e.target.value)
-                  if (formErrors.certified_area_code) {
-                    setFormErrors((prev) => ({ ...prev, certified_area_code: '' }))
-                  }
-                }}
-                error={formErrors.certified_area_code}
-                helperText="Do Chi cục Trồng trọt & BVTV cấp nếu có."
-                disabled={submitting}
-              />
-            </div>
-
-            <Input
-              label="Tiêu chuẩn canh tác áp dụng"
-              placeholder="Vd: VietGAP, GlobalGAP, Hữu cơ (Organic), An toàn sinh học..."
-              value={farmingStandard}
-              onChange={(e) => {
-                setFarmingStandard(e.target.value)
-                if (formErrors.farming_standard) {
-                  setFormErrors((prev) => ({ ...prev, farming_standard: '' }))
-                }
-              }}
-              error={formErrors.farming_standard}
-              helperText="Ghi rõ tiêu chuẩn áp dụng để tăng độ tin cậy với thương lái."
-              disabled={submitting}
-            />
-          </CardContent>
-        </Card>
-
-        {/* Card 3: Vị trí GPS & Quyền riêng tư */}
-        <Card className="border border-[var(--color-border-default)] shadow-sm">
-          <CardHeader>
-            <div className="flex items-center gap-2 text-slate-800 font-semibold text-base">
-              <MapPin className="w-5 h-5 text-emerald-600" />
-              <span>3. Tọa độ vị trí GPS (Tùy chọn)</span>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4 pt-2">
-            {/* GPS Privacy Info Box */}
-            <div className="p-3.5 bg-emerald-50/70 border border-emerald-200/80 rounded-[var(--radius-md,8px)] text-xs text-emerald-950 space-y-1.5">
-              <div className="flex items-center gap-1.5 font-semibold text-emerald-900">
-                <Lock className="w-4 h-4 text-emerald-700" />
-                <span>Bảo vệ quyền riêng tư vị trí nhà vườn (Quy tắc BR-033b)</span>
-              </div>
-              <p className="leading-relaxed text-emerald-900/90">
-                Mặc định hệ thống <strong>luôn giữ bí mật tọa độ chính xác</strong> của bạn. Trên bản
-                đồ công cộng chỉ hiển thị nhãn <em>"Vị trí gần đúng"</em> theo cấp Xã. Tọa độ chỉ
-                dùng cho bạn quản lý nội bộ.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input
-                label="Vĩ độ (Latitude)"
-                type="text"
-                inputMode="decimal"
-                placeholder="Vd: 10.3541200"
-                value={exactLatitude}
-                onChange={(e) => {
-                  setExactLatitude(e.target.value)
-                  if (formErrors.exact_latitude) {
-                    setFormErrors((prev) => ({ ...prev, exact_latitude: '' }))
-                  }
-                }}
-                error={formErrors.exact_latitude}
-                helperText="Giá trị từ -90 đến 90, tối đa 7 số thập phân."
-                disabled={submitting}
-              />
-
-              <Input
-                label="Kinh độ (Longitude)"
-                type="text"
-                inputMode="decimal"
-                placeholder="Vd: 105.8923400"
-                value={exactLongitude}
-                onChange={(e) => {
-                  setExactLongitude(e.target.value)
-                  if (formErrors.exact_longitude) {
-                    setFormErrors((prev) => ({ ...prev, exact_longitude: '' }))
-                  }
-                }}
-                error={formErrors.exact_longitude}
-                helperText="Giá trị từ -180 đến 180, tối đa 7 số thập phân."
-                disabled={submitting}
-              />
-            </div>
-            <p className="text-[11px] text-[var(--color-text-muted)] italic">
-              * Lưu ý: Bạn có thể để trống tọa độ GPS nếu chưa có thiết bị đo.
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Action Buttons */}
-        <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-3 pt-4 border-t border-[var(--color-border-subtle)]">
-          <Link to="/farmer/production-areas" className="w-full sm:w-auto">
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              className="w-full sm:w-auto"
-              disabled={submitting}
-            >
-              Hủy bỏ
-            </Button>
+        {/* Thanh hành động */}
+        <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3 pt-1">
+          <Link
+            to="/farmer/production-areas"
+            className="inline-flex items-center justify-center h-10 px-4 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white hover:bg-slate-50 text-sm font-medium text-[var(--color-text-secondary)] transition-colors"
+          >
+            Hủy
           </Link>
-
           <Button
             type="submit"
-            variant="primary"
-            size="md"
-            icon={<Save className="w-4 h-4" />}
             loading={submitting}
-            disabled={submitting || (user !== null && !user?.is_profile_completed)}
-            className="w-full sm:w-auto shadow-sm"
+            loadingText="Đang lưu..."
+            disabled={isProfileIncomplete}
+            icon={<Save className="w-4 h-4" />}
+            className="min-h-[44px] sm:min-h-[40px]"
           >
-            Lưu vùng sản xuất
+            Lưu vùng trồng
           </Button>
         </div>
       </form>

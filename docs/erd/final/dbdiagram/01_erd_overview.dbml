@@ -1,0 +1,317 @@
+// ============================================================================
+// MEKAGREEN — 01. SƠ ĐỒ ERD TỔNG QUAN (BẢN TRÌNH BÀY RÚT GỌN CHO DBDIAGRAM.IO)
+// ============================================================================
+// LƯU Ý QUAN TRỌNG:
+//   - Đây là BẢN TRÌNH BÀY RÚT GỌN dành riêng cho vẽ sơ đồ tổng quan trên dbdiagram.io
+//     (20 bảng nghiệp vụ + đầy đủ 37 quan hệ FK).
+//   - KHÔNG phải bản DDL để khởi tạo database. Bản chuẩn đầy đủ cột dùng để khởi tạo
+//     và kiểm toán xem tại:
+//       * docs/erd/final/mekagreen_final_erd.dbml
+//       * docs/erd/final/mekagreen_final_schema.sql
+//   - Tên quan hệ (Ref) đã được rút gọn để không đè chữ khi hiển thị toàn cảnh;
+//     KHÔNG thay đổi cặp cột FK, bội số (1:1 / 1:N), ON DELETE hay constraint thật
+//     trong MySQL `mekagreen`.
+//   - `headercolor` và `TableGroup` dùng để phân màu 4 phân hệ (tài khoản miễn phí
+//     vẫn parse bình thường và tự bỏ qua màu nếu dbdiagram.io không bật Pro styling).
+// ============================================================================
+
+Project mekagreen_overview {
+  database_type: 'MySQL'
+  Note: 'BẢN TRÌNH BÀY RÚT GỌN (20 bảng, 37 FK) — Nguồn chuẩn: mekagreen_final_erd.dbml & mekagreen_final_schema.sql'
+}
+
+// ----------------------------------------------------------------------------
+// Nhóm 1: Core Identity & Geo (4 bảng)
+// ----------------------------------------------------------------------------
+
+Table users [headercolor: #087F5B] {
+  id bigint [pk, increment]
+  phone varchar(20) [not null, unique]
+  email varchar(150) [unique]
+  role varchar(20) [not null, note: 'FARMER | BUYER | ADMIN']
+  account_type varchar(20) [note: 'INDIVIDUAL | COOPERATIVE (Farmer)']
+  full_name varchar(100) [not null]
+  status varchar(20) [not null, default: 'ACTIVE', note: 'ACTIVE | SUSPENDED | PENDING_REVIEW']
+}
+
+Table administrative_units [headercolor: #087F5B] {
+  code varchar(20) [pk, note: '2 số (8 tỉnh) / 5 số (854 xã Nam Bộ 2025)']
+  name varchar(100) [not null]
+  level varchar(20) [not null, note: 'PROVINCE | COMMUNE']
+  parent_code varchar(20)
+}
+
+Table farmer_profiles [headercolor: #087F5B] {
+  id bigint [pk, increment]
+  user_id bigint [not null, unique]
+  farm_name varchar(150) [not null]
+  phone_contact varchar(20) [not null]
+  commune_code varchar(20) [not null]
+}
+
+Table buyer_profiles [headercolor: #087F5B] {
+  id bigint [pk, increment]
+  user_id bigint [not null, unique]
+  company_name varchar(150) [not null]
+  buyer_type varchar(30) [not null]
+  commune_code varchar(20) [not null]
+}
+
+// ----------------------------------------------------------------------------
+// Nhóm 2: Farming Operations (5 bảng)
+// ----------------------------------------------------------------------------
+
+Table production_areas [headercolor: #2B8A3E] {
+  id bigint [pk, increment]
+  farmer_id bigint [not null]
+  commune_code varchar(20) [not null]
+  name varchar(150) [not null]
+  area_value decimal(8,2) [not null]
+  area_unit varchar(10) [not null, default: 'ha', note: 'ha | m2']
+  is_gps_public tinyint(1) [not null, default: 0]
+  is_stats_public tinyint(1) [not null, default: 0]
+  farming_standard varchar(150)
+  status varchar(20) [not null, default: 'ACTIVE']
+}
+
+Table production_area_documents [headercolor: #2B8A3E] {
+  id bigint [pk, increment]
+  production_area_id bigint [not null]
+  document_name varchar(150) [not null]
+  review_status varchar(20) [not null, default: 'PENDING']
+  reviewed_by bigint
+}
+
+Table crop_seasons [headercolor: #2B8A3E] {
+  id bigint [pk, increment]
+  production_area_id bigint [not null]
+  crop_id bigint [note: 'Nullable FK -> crops.id']
+  season_name varchar(100) [not null]
+  crop_name varchar(100) [not null]
+  expected_yield_kg decimal(12,2)
+  expected_harvest_start date [not null]
+  expected_harvest_end date [not null]
+  status varchar(20) [not null, default: 'ACTIVE']
+  is_stats_public tinyint(1) [not null, default: 0]
+}
+
+Table farming_logs [headercolor: #2B8A3E] {
+  id bigint [pk, increment]
+  crop_season_id bigint [not null]
+  log_date date [not null]
+  activity_type varchar(20) [not null]
+  title varchar(150) [not null]
+}
+
+Table farming_log_photos [headercolor: #2B8A3E] {
+  id bigint [pk, increment]
+  farming_log_id bigint [not null]
+  photo_url varchar(255) [not null]
+}
+
+// ----------------------------------------------------------------------------
+// Nhóm 3: Market, Demands & Moderation (6 bảng)
+// ----------------------------------------------------------------------------
+
+Table harvest_listings [headercolor: #D97706] {
+  id bigint [pk, increment]
+  code varchar(30) [not null, unique]
+  crop_season_id bigint [not null]
+  farmer_id bigint [not null]
+  expected_quantity_kg decimal(12,2) [not null]
+  available_quantity_kg decimal(12,2) [note: 'STORED GENERATED']
+  expected_harvest_date date [not null]
+  status varchar(30) [not null, default: 'AVAILABLE']
+  moderation_status varchar(20) [not null, default: 'PENDING']
+  moderated_by bigint
+  trace_code varchar(32) [not null, unique]
+}
+
+Table buyer_demands [headercolor: #D97706] {
+  id bigint [pk, increment]
+  code varchar(30) [not null, unique]
+  buyer_id bigint [not null]
+  crop_id bigint
+  title varchar(150) [not null]
+  crop_name varchar(100) [not null]
+  required_quantity_kg decimal(12,2) [not null]
+  province_code varchar(20)
+  commune_code varchar(20)
+  needed_from_date date [not null]
+  needed_to_date date [not null]
+  status varchar(20) [not null, default: 'OPEN']
+  moderation_status varchar(20) [not null, default: 'PENDING']
+  moderated_by bigint
+}
+
+Table purchase_proposals [headercolor: #D97706] {
+  id bigint [pk, increment]
+  listing_id bigint [not null]
+  buyer_id bigint [not null]
+  farmer_id bigint [not null]
+  proposed_quantity_kg decimal(12,2) [not null]
+  pickup_date date [not null]
+  status varchar(20) [not null, default: 'PENDING']
+}
+
+Table procurement_agreements [headercolor: #D97706] {
+  id bigint [pk, increment]
+  code varchar(30) [not null, unique]
+  proposal_id bigint [not null, unique]
+  listing_id bigint [not null]
+  farmer_id bigint [not null]
+  buyer_id bigint [not null]
+  agreed_quantity_kg decimal(12,2) [not null]
+  status varchar(30) [not null, default: 'PENDING_CONFIRMATION']
+  cancelled_by_user_id bigint
+}
+
+Table contact_access_logs [headercolor: #D97706] {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  harvest_listing_id bigint [not null]
+  contact_type varchar(20) [not null]
+  accessed_at timestamp [not null, default: `now()`]
+}
+
+Table moderation_logs [headercolor: #D97706] {
+  id bigint [pk, increment]
+  admin_id bigint [not null]
+  target_type varchar(30) [not null, note: 'Đa hình logic: HARVEST_LISTING | PRODUCTION_AREA | USER | BUYER_DEMAND']
+  target_id bigint [not null]
+  action varchar(30) [not null]
+  created_at timestamp [not null, default: `now()`]
+}
+
+// ----------------------------------------------------------------------------
+// Nhóm 4: Crop Library & Knowledge Sources (5 bảng)
+// ----------------------------------------------------------------------------
+
+Table crop_categories [headercolor: #0284C7] {
+  id bigint [pk, increment]
+  key varchar(50) [not null, unique]
+  name varchar(100) [not null]
+  slug varchar(100) [not null, unique]
+}
+
+Table crops [headercolor: #0284C7] {
+  id bigint [pk, increment]
+  code varchar(50) [not null, unique]
+  slug varchar(100) [not null, unique]
+  common_name varchar(150) [not null]
+  category_id bigint [not null]
+  authoring_status varchar(20) [not null, default: 'draft']
+  is_public tinyint(1) [not null, default: 0]
+  publication_approved_by bigint
+}
+
+Table crop_growth_stages [headercolor: #0284C7] {
+  id bigint [pk, increment]
+  crop_id bigint [not null]
+  stage_code varchar(50) [not null]
+  stage_name varchar(100) [not null]
+  order_index smallint [not null, default: 0]
+}
+
+Table knowledge_sources [headercolor: #0284C7] {
+  id bigint [pk, increment]
+  code varchar(50) [not null, unique]
+  title varchar(255) [not null]
+  author_organization varchar(200) [not null]
+  scope varchar(150) [not null, default: 'SOUTHERN_VIETNAM_ONLY']
+}
+
+Table crop_knowledge_sources [headercolor: #0284C7] {
+  id bigint [pk, increment]
+  crop_id bigint [not null]
+  knowledge_source_id bigint [not null]
+
+  indexes {
+    (crop_id, knowledge_source_id) [unique]
+  }
+}
+
+// ----------------------------------------------------------------------------
+// TableGroups (4 Phân hệ)
+// ----------------------------------------------------------------------------
+
+TableGroup Core_Identity_Geo [color: #087F5B] {
+  users
+  administrative_units
+  farmer_profiles
+  buyer_profiles
+}
+
+TableGroup Farming_Operations [color: #2B8A3E] {
+  production_areas
+  production_area_documents
+  crop_seasons
+  farming_logs
+  farming_log_photos
+}
+
+TableGroup Market_Procurement [color: #D97706] {
+  harvest_listings
+  buyer_demands
+  purchase_proposals
+  procurement_agreements
+  contact_access_logs
+  moderation_logs
+}
+
+TableGroup Crop_Library [color: #0284C7] {
+  crop_categories
+  crops
+  crop_growth_stages
+  knowledge_sources
+  crop_knowledge_sources
+}
+
+// ----------------------------------------------------------------------------
+// ĐỦ 37 QUAN HỆ FK (RÚT GỌN NHÃN HIỂN THỊ, BẢO TOÀN BỘI SỐ & ON DELETE)
+// ----------------------------------------------------------------------------
+
+// Nhóm 1 (5 FK)
+Ref admin_parent: administrative_units.parent_code > administrative_units.code [delete: restrict]
+Ref fp_user: farmer_profiles.user_id - users.id [delete: restrict]
+Ref fp_comm: farmer_profiles.commune_code > administrative_units.code [delete: restrict]
+Ref bp_user: buyer_profiles.user_id - users.id [delete: restrict]
+Ref bp_comm: buyer_profiles.commune_code > administrative_units.code [delete: restrict]
+
+// Nhóm 4 (5 FK)
+Ref crop_cat: crops.category_id > crop_categories.id [delete: restrict]
+Ref crop_approver: crops.publication_approved_by > users.id [delete: set null]
+Ref stage_crop: crop_growth_stages.crop_id > crops.id [delete: cascade]
+Ref cks_crop: crop_knowledge_sources.crop_id > crops.id [delete: cascade]
+Ref cks_src: crop_knowledge_sources.knowledge_source_id > knowledge_sources.id [delete: cascade]
+
+// Nhóm 2 (7 FK)
+Ref area_comm: production_areas.commune_code > administrative_units.code [delete: restrict]
+Ref area_farmer: production_areas.farmer_id > users.id [delete: restrict]
+Ref doc_area: production_area_documents.production_area_id > production_areas.id [delete: cascade]
+Ref doc_rev: production_area_documents.reviewed_by > users.id [delete: set null]
+Ref season_area: crop_seasons.production_area_id > production_areas.id [delete: restrict]
+Ref season_crop: crop_seasons.crop_id > crops.id [delete: set null]
+Ref log_season: farming_logs.crop_season_id > crop_seasons.id [delete: cascade]
+Ref photo_log: farming_log_photos.farming_log_id > farming_logs.id [delete: cascade]
+
+// Nhóm 3 (19 FK: 4 nội bộ + 15 xuyên nhóm)
+Ref hl_mod: harvest_listings.moderated_by > users.id [delete: set null]
+Ref hl_season: harvest_listings.crop_season_id > crop_seasons.id [delete: restrict]
+Ref hl_farmer: harvest_listings.farmer_id > users.id [delete: restrict]
+Ref bd_buyer: buyer_demands.buyer_id > users.id [delete: restrict]
+Ref bd_comm: buyer_demands.commune_code > administrative_units.code [delete: restrict]
+Ref bd_crop: buyer_demands.crop_id > crops.id [delete: set null]
+Ref bd_mod: buyer_demands.moderated_by > users.id [delete: set null]
+Ref bd_prov: buyer_demands.province_code > administrative_units.code [delete: restrict]
+Ref pp_buyer: purchase_proposals.buyer_id > users.id [delete: restrict]
+Ref pp_farmer: purchase_proposals.farmer_id > users.id [delete: restrict]
+Ref pp_hl: purchase_proposals.listing_id > harvest_listings.id [delete: restrict]
+Ref agr_buyer: procurement_agreements.buyer_id > users.id [delete: restrict]
+Ref agr_canceller: procurement_agreements.cancelled_by_user_id > users.id [delete: restrict]
+Ref agr_farmer: procurement_agreements.farmer_id > users.id [delete: restrict]
+Ref agr_hl: procurement_agreements.listing_id > harvest_listings.id [delete: restrict]
+Ref agr_pp: procurement_agreements.proposal_id - purchase_proposals.id [delete: restrict]
+Ref cal_hl: contact_access_logs.harvest_listing_id > harvest_listings.id [delete: cascade]
+Ref cal_user: contact_access_logs.user_id > users.id [delete: cascade]
+Ref mod_admin: moderation_logs.admin_id > users.id [delete: restrict]

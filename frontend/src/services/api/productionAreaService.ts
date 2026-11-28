@@ -4,6 +4,7 @@ import type {
   PaginatedProductionAreaResponse,
   ProductionArea,
   SingleProductionAreaResponse,
+  UpdateProductionAreaPayload,
 } from '../../types/productionArea'
 
 export const productionAreaService = {
@@ -60,6 +61,60 @@ export const productionAreaService = {
       sanitizedPayload,
     )
     return res.data.data
+  },
+
+  /**
+   * Update an existing production area for authenticated farmer.
+   * Endpoint: PUT /api/farmer/production-areas/{id}
+   */
+  async updateProductionArea(
+    id: number | string,
+    payload: UpdateProductionAreaPayload,
+  ): Promise<ProductionArea> {
+    const sanitizedPayload: UpdateProductionAreaPayload = { ...payload }
+
+    if (sanitizedPayload.area_value !== undefined) {
+      sanitizedPayload.area_value = String(sanitizedPayload.area_value).trim()
+    }
+    if (sanitizedPayload.internal_code !== undefined) {
+      sanitizedPayload.internal_code = sanitizedPayload.internal_code
+        ? sanitizedPayload.internal_code.trim()
+        : null
+    }
+    if (sanitizedPayload.certified_area_code !== undefined) {
+      sanitizedPayload.certified_area_code = sanitizedPayload.certified_area_code
+        ? sanitizedPayload.certified_area_code.trim()
+        : null
+    }
+    if (sanitizedPayload.farming_standard !== undefined) {
+      sanitizedPayload.farming_standard = sanitizedPayload.farming_standard
+        ? sanitizedPayload.farming_standard.trim()
+        : null
+    }
+
+    // GPS coordinate pair: if both are empty strings, nullify
+    if (
+      (sanitizedPayload.exact_latitude === '' || sanitizedPayload.exact_latitude === null) &&
+      (sanitizedPayload.exact_longitude === '' || sanitizedPayload.exact_longitude === null)
+    ) {
+      sanitizedPayload.exact_latitude = null
+      sanitizedPayload.exact_longitude = null
+    }
+
+    const res = await apiClient.put<SingleProductionAreaResponse>(
+      `/farmer/production-areas/${id}`,
+      sanitizedPayload,
+    )
+    return res.data.data
+  },
+
+  /**
+   * Delete a production area owned by authenticated farmer.
+   * Endpoint: DELETE /api/farmer/production-areas/{id}
+   */
+  async deleteProductionArea(id: number | string): Promise<{ message: string }> {
+    const res = await apiClient.delete<{ message: string }>(`/farmer/production-areas/${id}`)
+    return res.data
   },
 }
 

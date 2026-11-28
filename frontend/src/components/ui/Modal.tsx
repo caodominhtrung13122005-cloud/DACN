@@ -48,39 +48,55 @@ export function Modal({
   const titleId = `${generatedId}-title`
   const descriptionId = `${generatedId}-description`
   const modalRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
 
-  // ESC key and body scroll lock
+  // Always keep latest onClose callback without re-triggering open/focus effects on parent re-renders
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+
+  // Body scroll lock, ESC handling, and one-time initial focus when modal opens
   useEffect(() => {
     if (!isOpen) return
 
+    const previousActiveElement =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
     const originalOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
 
     const handleKeyDown = (e: globalThis.KeyboardEvent) => {
       if (closeOnEsc && e.key === 'Escape') {
-        onClose()
+        onCloseRef.current()
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
 
-    // Focus modal container on open
-    const timer = setTimeout(() => {
-      modalRef.current?.focus()
-    }, 50)
+    // Focus modal container ONCE upon opening, only if focus is not already inside it
+    const frameId = window.requestAnimationFrame(() => {
+      const container = modalRef.current
+      if (!container) return
+      const active = document.activeElement
+      if (!active || !container.contains(active)) {
+        container.focus({ preventScroll: true })
+      }
+    })
 
     return () => {
       document.body.style.overflow = originalOverflow
       window.removeEventListener('keydown', handleKeyDown)
-      clearTimeout(timer)
+      window.cancelAnimationFrame(frameId)
+      if (previousActiveElement && previousActiveElement.isConnected) {
+        previousActiveElement.focus({ preventScroll: true })
+      }
     }
-  }, [isOpen, closeOnEsc, onClose])
+  }, [isOpen, closeOnEsc])
 
   if (!isOpen) return null
 
   const handleBackdropClick = (e: MouseEvent<HTMLDivElement>) => {
     if (closeOnBackdropClick && e.target === e.currentTarget) {
-      onClose()
+      onCloseRef.current()
     }
   }
 
@@ -88,13 +104,13 @@ export function Modal({
     // Keep focus within modal if Tab is pressed
     if (e.key === 'Tab' && modalRef.current) {
       const focusableElements = modalRef.current.querySelectorAll<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
       )
       if (focusableElements.length > 0) {
         const firstElement = focusableElements[0]
         const lastElement = focusableElements[focusableElements.length - 1]
 
-        if (e.shiftKey && document.activeElement === firstElement) {
+        if (e.shiftKey && (document.activeElement === firstElement || document.activeElement === modalRef.current)) {
           e.preventDefault()
           lastElement.focus()
         } else if (!e.shiftKey && document.activeElement === lastElement) {
@@ -108,6 +124,7 @@ export function Modal({
   return (
     <div
       role="presentation"
+      data-lenis-prevent
       onClick={handleBackdropClick}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40"
     >

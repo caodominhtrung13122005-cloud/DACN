@@ -1,0 +1,299 @@
+// ============================================================================
+// MEKAGREEN — 04. PHÂN HỆ ĐẦU RA, NHU CẦU & KIỂM DUYỆT (6 BẢNG CHI TIẾT)
+// ============================================================================
+// Nguồn chuẩn: docs/erd/final/mekagreen_final_erd.dbml & mekagreen_final_schema.sql
+// Phạm vi file này:
+//   - 6 bảng: harvest_listings, buyer_demands, purchase_proposals,
+//             procurement_agreements, contact_access_logs, moderation_logs
+//   - 4 FK nội bộ (gồm quan hệ 1:0..1 procurement_agreements.proposal_id -> purchase_proposals.id).
+//
+// CÁC FK XUYÊN NHÓM ĐƯỢC LƯỢC BỎ KHỎI HÌNH NÀY (15 Outgoing FKs):
+//   - Sang Nhóm 1 Core_Identity_Geo (13 FK):
+//       * harvest_listings.farmer_id -> users.id [RESTRICT]
+//       * harvest_listings.moderated_by -> users.id [SET NULL]
+//       * buyer_demands.buyer_id -> users.id [RESTRICT]
+//       * buyer_demands.moderated_by -> users.id [SET NULL]
+//       * buyer_demands.province_code -> administrative_units.code [RESTRICT]
+//       * buyer_demands.commune_code -> administrative_units.code [RESTRICT]
+//       * purchase_proposals.buyer_id -> users.id [RESTRICT]
+//       * purchase_proposals.farmer_id -> users.id [RESTRICT]
+//       * procurement_agreements.farmer_id -> users.id [RESTRICT]
+//       * procurement_agreements.buyer_id -> users.id [RESTRICT]
+//       * procurement_agreements.cancelled_by_user_id -> users.id [RESTRICT]
+//       * contact_access_logs.user_id -> users.id [CASCADE]
+//       * moderation_logs.admin_id -> users.id [RESTRICT]
+//   - Sang Nhóm 2 Farming_Operations (1 FK):
+//       * harvest_listings.crop_season_id -> crop_seasons.id [RESTRICT]
+//   - Sang Nhóm 4 Crop_Library (1 FK):
+//       * buyer_demands.crop_id -> crops.id [SET NULL]
+//   - Lưu ý đa hình: moderation_logs(target_type, target_id) trỏ logic tới
+//     HARVEST_LISTING | PRODUCTION_AREA | USER | BUYER_DEMAND (không có SQL FK).
+// ============================================================================
+
+Project mekagreen_market_procurement {
+  database_type: 'MySQL'
+  Note: 'Nhóm 3: Market, Demands & Moderation (6 bảng, 4 FK nội bộ, lược bỏ 15 outgoing FK xuyên nhóm)'
+}
+
+Enum harvest_listing_status {
+  AVAILABLE
+  PARTIALLY_COMMITTED
+  FULLY_COMMITTED
+  CLOSED
+  CANCELLED
+}
+
+Enum harvest_listing_moderation_status {
+  PENDING
+  APPROVED
+  REJECTED
+  FLAGGED
+  HIDDEN
+}
+
+Enum demand_pickup_method {
+  AT_FARM
+  AT_COLLECTION_POINT
+  NEGOTIABLE
+}
+
+Enum demand_business_status {
+  OPEN
+  CLOSED
+  FULFILLED
+  CANCELLED
+}
+
+Enum demand_moderation_status {
+  PENDING
+  APPROVED
+  REJECTED
+  HIDDEN
+}
+
+Enum proposal_pickup_method {
+  AT_FARM
+  AT_COLLECTION_POINT
+}
+
+Enum proposal_status_enum {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+  EXPIRED
+}
+
+Enum agreement_status_enum {
+  PENDING_CONFIRMATION
+  CONFIRMED
+  CANCELLED
+}
+
+Enum cancelled_by_enum {
+  FARMER
+  BUYER
+  SYSTEM
+}
+
+Enum contact_type_enum {
+  PHONE
+  ZALO
+  FACEBOOK
+}
+
+Enum moderation_target_type {
+  HARVEST_LISTING
+  PRODUCTION_AREA
+  USER
+  BUYER_DEMAND
+}
+
+Enum moderation_action_enum {
+  APPROVE_LISTING
+  REJECT_LISTING
+  APPROVE_DEMAND
+  REJECT_DEMAND
+  HIDE
+  RESTORE
+  FLAG
+  APPROVE_DOC
+  REJECT_DOC
+  SUSPEND_USER
+}
+
+Table harvest_listings [headercolor: #D97706] {
+  id bigint [pk, increment]
+  code varchar(30) [not null, unique]
+  crop_season_id bigint [not null, note: 'Cross-group FK -> crop_seasons.id [RESTRICT]']
+  farmer_id bigint [not null, note: 'Cross-group FK -> users.id [RESTRICT]']
+  expected_quantity_kg decimal(12,2) [not null]
+  committed_quantity_kg decimal(12,2) [not null, default: 0.00]
+  reserved_quantity_kg decimal(12,2) [not null, default: 0.00]
+  available_quantity_kg decimal(12,2) [note: 'STORED GENERATED: expected_quantity_kg - committed_quantity_kg - reserved_quantity_kg']
+  expected_harvest_date date [not null]
+  harvest_window_days smallint [not null, default: 5]
+  packaging_spec varchar(255) [not null]
+  reference_price varchar(100)
+  status harvest_listing_status [not null, default: 'AVAILABLE']
+  moderation_status harvest_listing_moderation_status [not null, default: 'PENDING', note: 'Pre-moderation default PENDING; Admin approval required before published_at is set']
+  moderated_by bigint [note: 'Cross-group FK -> users.id [SET NULL]']
+  moderated_at timestamp
+  moderation_note varchar(255)
+  trace_code varchar(32) [not null, unique]
+  published_at timestamp
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    moderated_by [name: 'fk_listings_moderator']
+    crop_season_id [name: 'idx_listings_crop_season']
+    (farmer_id, status) [name: 'idx_listings_farmer']
+    (status, moderation_status, expected_harvest_date) [name: 'idx_listings_market']
+    (moderation_status, created_at) [name: 'idx_listings_moderation_queue']
+  }
+
+  Note: 'CHECKs: chk_listing_available_non_negative, chk_listing_expected_positive, chk_listing_moderation_published, chk_listing_quantity_ceiling, chk_listing_rejection_reason | Triggers: trg_harvest_listings_bi, trg_harvest_listings_bu'
+}
+
+Table buyer_demands [headercolor: #D97706] {
+  id bigint [pk, increment]
+  code varchar(30) [not null, unique]
+  buyer_id bigint [not null, note: 'Cross-group FK -> users.id [RESTRICT]']
+  crop_id bigint [note: 'Cross-group FK -> crops.id [SET NULL]']
+  title varchar(150) [not null]
+  crop_name varchar(100) [not null]
+  variety varchar(100)
+  category varchar(50) [not null]
+  required_quantity_kg decimal(12,2) [not null]
+  province_code varchar(20) [note: 'Cross-group FK -> administrative_units.code [RESTRICT]']
+  commune_code varchar(20) [note: 'Cross-group FK -> administrative_units.code [RESTRICT]']
+  needed_from_date date [not null]
+  needed_to_date date [not null]
+  quality_requirements text
+  pickup_method demand_pickup_method [not null, default: 'NEGOTIABLE']
+  reference_price varchar(100)
+  notes text
+  status demand_business_status [not null, default: 'OPEN']
+  moderation_status demand_moderation_status [not null, default: 'PENDING', note: 'Pre-moderation default PENDING; Admin approval required before farmer discovery/matching']
+  moderated_by bigint [note: 'Cross-group FK -> users.id [SET NULL]']
+  moderated_at timestamp
+  moderation_note varchar(255)
+  published_at timestamp
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    commune_code [name: 'fk_buyer_demands_commune']
+    moderated_by [name: 'fk_buyer_demands_moderator']
+    (buyer_id, status) [name: 'idx_demands_buyer']
+    (crop_id, category) [name: 'idx_demands_crop']
+    (province_code, commune_code) [name: 'idx_demands_location']
+    (moderation_status, created_at) [name: 'idx_demands_mod_queue']
+    (status, moderation_status, needed_from_date, needed_to_date) [name: 'idx_demands_public']
+  }
+
+  Note: 'CHECKs: chk_demand_dates, chk_demand_mod_published, chk_demand_qty_positive, chk_demand_rejection_reason | Triggers: trg_buyer_demands_bi, trg_buyer_demands_bu'
+}
+
+Table purchase_proposals [headercolor: #D97706] {
+  id bigint [pk, increment]
+  listing_id bigint [not null]
+  buyer_id bigint [not null, note: 'Cross-group FK -> users.id [RESTRICT]']
+  farmer_id bigint [not null, note: 'Cross-group FK -> users.id [RESTRICT]']
+  proposed_quantity_kg decimal(12,2) [not null]
+  proposed_price varchar(100) [not null]
+  pickup_date date [not null]
+  pickup_method proposal_pickup_method [not null, default: 'AT_FARM']
+  note text
+  status proposal_status_enum [not null, default: 'PENDING']
+  expired_reason varchar(255)
+  responded_at timestamp
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (buyer_id, status) [name: 'idx_proposals_buyer']
+    (farmer_id, status) [name: 'idx_proposals_farmer']
+    (listing_id, status) [name: 'idx_proposals_listing_status']
+  }
+
+  Note: 'CHECKs: chk_proposal_buyer_not_farmer, chk_proposal_qty_positive | Triggers: trg_purchase_proposals_bi, trg_purchase_proposals_bu'
+}
+
+Table procurement_agreements [headercolor: #D97706] {
+  id bigint [pk, increment]
+  code varchar(30) [not null, unique]
+  proposal_id bigint [not null, unique]
+  listing_id bigint [not null]
+  farmer_id bigint [not null, note: 'Cross-group FK -> users.id [RESTRICT]']
+  buyer_id bigint [not null, note: 'Cross-group FK -> users.id [RESTRICT]']
+  agreed_crop_name varchar(100) [not null]
+  agreed_variety varchar(100) [not null]
+  agreed_quantity_kg decimal(12,2) [not null]
+  agreed_price varchar(100) [not null]
+  agreed_pickup_date date [not null]
+  agreed_pickup_method varchar(50) [not null]
+  agreed_packaging varchar(255) [not null]
+  agreed_notes text
+  farmer_confirmed_at timestamp
+  buyer_confirmed_at timestamp
+  confirmed_at timestamp
+  status agreement_status_enum [not null, default: 'PENDING_CONFIRMATION']
+  cancelled_by cancelled_by_enum
+  cancelled_by_user_id bigint [note: 'Cross-group FK -> users.id [RESTRICT]']
+  cancellation_reason varchar(150)
+  cancellation_note text
+  cancelled_at timestamp
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (buyer_id, status) [name: 'idx_agreements_buyer_status']
+    (farmer_id, status) [name: 'idx_agreements_farmer_status']
+    (listing_id, status) [name: 'idx_agreements_listing_status']
+    cancelled_by_user_id [name: 'procurement_agreements_cancelled_by_user_id_foreign']
+  }
+
+  Note: 'CHECKs: chk_agreement_cancelled_actor, chk_agreement_cancelled_state, chk_agreement_confirmed_state, chk_agreement_qty_positive | Triggers: trg_agreements_bi, trg_agreements_bu'
+}
+
+Table contact_access_logs [headercolor: #D97706] {
+  id bigint [pk, increment]
+  user_id bigint [not null, note: 'Cross-group FK -> users.id [CASCADE]']
+  harvest_listing_id bigint [not null]
+  contact_type contact_type_enum [not null]
+  ip_address varchar(45)
+  accessed_at timestamp [not null, default: `now()`]
+
+  indexes {
+    harvest_listing_id [name: 'idx_contact_logs_listing']
+    (user_id, harvest_listing_id) [name: 'idx_contact_logs_user_listing']
+  }
+}
+
+Table moderation_logs [headercolor: #D97706] {
+  id bigint [pk, increment]
+  admin_id bigint [not null, note: 'Cross-group FK -> users.id [RESTRICT]']
+  target_type moderation_target_type [not null, note: 'Polymorphic audit target: HARVEST_LISTING | PRODUCTION_AREA | USER | BUYER_DEMAND']
+  target_id bigint [not null, note: 'Polymorphic ID (application/audit log without SQL FK)']
+  action moderation_action_enum [not null]
+  reason varchar(255) [not null]
+  created_at timestamp [not null, default: `now()`]
+
+  indexes {
+    admin_id [name: 'idx_moderation_admin']
+    (target_type, target_id) [name: 'idx_moderation_target']
+  }
+
+  Note: 'Triggers: trg_moderation_logs_bi, trg_moderation_logs_bu'
+}
+
+// ----------------------------------------------------------------------------
+// Quan hệ FK nội bộ (4 FK)
+// ----------------------------------------------------------------------------
+
+Ref pp_hl: purchase_proposals.listing_id > harvest_listings.id [delete: restrict]
+Ref agr_hl: procurement_agreements.listing_id > harvest_listings.id [delete: restrict]
+Ref agr_pp: procurement_agreements.proposal_id - purchase_proposals.id [delete: restrict]
+Ref cal_hl: contact_access_logs.harvest_listing_id > harvest_listings.id [delete: cascade]

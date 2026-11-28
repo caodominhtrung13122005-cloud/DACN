@@ -38,5 +38,28 @@ apiClient.interceptors.request.use((config) => {
   return config
 })
 
+let inFlightCsrfPromise: Promise<void> | null = null
+
+export async function ensureCsrfCookie(force = false): Promise<void> {
+  if (typeof document === 'undefined') return
+  if (!force && document.cookie.includes('XSRF-TOKEN=')) return
+
+  if (!inFlightCsrfPromise) {
+    inFlightCsrfPromise = axios
+      .get(`${BACKEND_URL}/sanctum/csrf-cookie`, {
+        withCredentials: true,
+        headers: {
+          Accept: 'application/json',
+        },
+      })
+      .then(() => undefined)
+      .finally(() => {
+        inFlightCsrfPromise = null
+      })
+  }
+
+  await inFlightCsrfPromise
+}
+
 export default apiClient
 

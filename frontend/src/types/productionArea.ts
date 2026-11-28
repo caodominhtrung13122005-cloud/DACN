@@ -18,6 +18,17 @@ export interface ProductionAreaCommune {
   parent?: ProductionAreaCommuneParent | null
 }
 
+export interface ProductionAreaSeasonSummary {
+  id: number
+  name: string
+  crop_name?: string | null
+  variety?: string | null
+  status: 'PLANNING' | 'ACTIVE' | 'HARVESTING' | 'COMPLETED' | 'CANCELLED'
+  start_date?: string | null
+  expected_harvest_start?: string | null
+  expected_harvest_end?: string | null
+}
+
 export interface ProductionArea {
   id: number
   farmer_id: number
@@ -30,9 +41,15 @@ export interface ProductionArea {
   area_unit: AreaUnit
   exact_latitude?: string | number | null
   exact_longitude?: string | number | null
+  gps_distance_from_commune_km?: number | null
+  gps_mismatch_warning?: string | null
   is_gps_public: boolean
+  is_stats_public?: boolean
   farming_standard?: string | null
   status: ProductionAreaStatus
+  crop_name?: string | null
+  current_season?: ProductionAreaSeasonSummary | null
+  seasons?: ProductionAreaSeasonSummary[] | null
   created_at?: string
   updated_at?: string
 }
@@ -47,7 +64,25 @@ export interface CreateProductionAreaPayload {
   farming_standard?: string | null
   exact_latitude?: number | string | null
   exact_longitude?: number | string | null
+  confirm_gps_override?: boolean
   is_gps_public?: boolean
+  is_stats_public?: boolean
+  status?: ProductionAreaStatus
+}
+
+export interface UpdateProductionAreaPayload {
+  name?: string
+  commune_code?: string
+  area_value?: string
+  area_unit?: AreaUnit
+  internal_code?: string | null
+  certified_area_code?: string | null
+  farming_standard?: string | null
+  exact_latitude?: number | string | null
+  exact_longitude?: number | string | null
+  confirm_gps_override?: boolean
+  is_gps_public?: boolean
+  is_stats_public?: boolean
   status?: ProductionAreaStatus
 }
 

@@ -2,20 +2,38 @@
 
 namespace App\Http\Requests;
 
+use App\Models\AdministrativeUnit;
+use App\Models\ProductionArea;
+use App\Support\SouthernVietnamGeo;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdateProductionAreaRequest extends FormRequest
 {
+    private ?ProductionArea $existingArea = null;
+
     /**
      * Determine if the user is authorized to make this request.
-     * Route middleware and controller policy verify strict ownership.
+     * Enforces role and strict record ownership before validation runs (blocks IDOR validation oracle).
      */
     public function authorize(): bool
     {
         $user = $this->user();
+        if (! $user || ! $user->isFarmer()) {
+            return false;
+        }
 
-        return $user && $user->isFarmer();
+        $areaId = $this->route('id');
+        if ($areaId !== null && ctype_digit((string) $areaId)) {
+            $existing = ProductionArea::find((int) $areaId);
+            if ($existing !== null) {
+                $this->existingArea = $existing;
+
+                return $user->can('update', $existing);
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -32,7 +50,7 @@ class UpdateProductionAreaRequest extends FormRequest
                 'required',
                 'string',
                 'max:20',
-                Rule::exists('administrative_units', 'code')->where(fn ($query) => $query->where('level', 'COMMUNE')),
+                AdministrativeUnit::communeExistsRule(),
             ],
             'area_value' => [
                 'sometimes',
@@ -59,36 +77,58 @@ class UpdateProductionAreaRequest extends FormRequest
                 'regex:/^-?\d+(\.\d{1,7})?$/',
             ],
             'is_gps_public' => ['sometimes', 'boolean'],
+            'is_stats_public' => ['sometimes', 'boolean'],
+            'confirm_gps_override' => ['nullable', 'boolean'],
             'status' => ['sometimes', 'required', 'string', Rule::in(['ACTIVE', 'INACTIVE'])],
         ];
     }
 
     /**
-     * Configure the validator instance for GPS pair consistency during update.
+     * Configure the validator instance for GPS pair consistency, area unit ceiling, and geographic boundary verification during update.
      */
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
-            $hasLatKey = $this->has('exact_latitude');
-            $hasLngKey = $this->has('exact_longitude');
+            $existingArea = $this->existingArea;
 
-            // If neither key is sent in the PUT request, existing GPS coordinates remain untouched
-            if (! $hasLatKey && ! $hasLngKey) {
-                return;
+            // 1. Area unit sanity ceiling evaluated over effective values (input merged with stored row)
+            if ($this->hasAny(['area_value', 'area_unit'])) {
+                $areaVal = $this->exists('area_value')
+                    ? $this->input('area_value')
+                    : $existingArea?->area_value;
+                $areaUnit = $this->exists('area_unit')
+                    ? ($this->input('area_unit') ?: $existingArea?->area_unit)
+                    : ($existingArea?->area_unit ?? 'ha');
+
+                if (is_numeric($areaVal)) {
+                    $numArea = (float) $areaVal;
+                    if ($areaUnit === 'ha' && $numArea > 500.00) {
+                        $validator->errors()->add(
+                            'area_value',
+                            'Diện tích canh tác theo đơn vị Hecta (ha) không được vượt quá 500 ha cho một vùng trồng. Nếu bạn đang nhập theo Mét vuông (m²), vui lòng chọn đơn vị là m².'
+                        );
+                    }
+                }
             }
 
-            $lat = $this->input('exact_latitude');
-            $lng = $this->input('exact_longitude');
+            // 2. GPS pair parity evaluated over effective values (prevents partial PUT violating chk_prod_area_gps_pair)
+            if ($this->hasAny(['exact_latitude', 'exact_longitude'])) {
+                $lat = $this->exists('exact_latitude')
+                    ? $this->input('exact_latitude')
+                    : $existingArea?->exact_latitude;
+                $lng = $this->exists('exact_longitude')
+                    ? $this->input('exact_longitude')
+                    : $existingArea?->exact_longitude;
 
-            $hasLat = $lat !== null && $lat !== '';
-            $hasLng = $lng !== null && $lng !== '';
+                $hasLat = $lat !== null && $lat !== '';
+                $hasLng = $lng !== null && $lng !== '';
 
-            // If coordinate fields are sent, either both must have numeric values or both must be null
-            if ($hasLat xor $hasLng) {
-                $validator->errors()->add(
-                    'exact_latitude',
-                    'Tọa độ GPS phải có đủ cả vĩ độ (latitude) và kinh độ (longitude), hoặc cả hai cùng để trống.'
-                );
+                if ($hasLat xor $hasLng) {
+                    $validator->errors()->add(
+                        'exact_latitude',
+                        'Tọa độ GPS phải có đủ cả vĩ độ (latitude) và kinh độ (longitude), hoặc cả hai cùng để trống.'
+                    );
+                }
             }
         });
     }

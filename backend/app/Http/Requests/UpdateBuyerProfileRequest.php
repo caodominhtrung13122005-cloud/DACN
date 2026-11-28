@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\AdministrativeUnit;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -12,7 +13,7 @@ class UpdateBuyerProfileRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user() && ($this->user()->isBuyer() || $this->user()->isAdmin());
+        return $this->user() && $this->user()->isBuyer();
     }
 
     /**
@@ -36,7 +37,7 @@ class UpdateBuyerProfileRequest extends FormRequest
                     'OTHER',
                 ]),
             ],
-            'commune_code' => ['required', 'string', 'exists:administrative_units,code'],
+            'commune_code' => ['required', 'string', 'max:20', AdministrativeUnit::communeExistsRule()],
             'address_detail' => ['required', 'string', 'max:255'],
             'tax_code' => ['nullable', 'string', 'max:30'],
             'warehouse_info' => ['nullable', 'string'],

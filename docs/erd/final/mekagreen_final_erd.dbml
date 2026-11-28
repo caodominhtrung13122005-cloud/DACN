@@ -1,0 +1,686 @@
+// ============================================================================
+// MEKAGREEN — Final Audited Canonical ERD Schema (DBML for dbdiagram.io)
+// Introspected & synced directly with live MySQL 8.0.30 (`mekagreen`, 25/25 migrations)
+// Scope: Strictly 20 business tables (excludes Laravel technical tables: migrations, personal_access_tokens)
+// ============================================================================
+
+Project mekagreen_final_erd {
+  database_type: 'MySQL'
+  Note: 'MEKAGREEN Final Audited Schema (MySQL 8.0.30, 20 business tables, 16 integrity triggers)'
+}
+
+// ----------------------------------------------------------------------------
+// Enums (Exact Values Verified Against MySQL 8.0.30)
+// ----------------------------------------------------------------------------
+Enum user_role {
+  FARMER
+  BUYER
+  ADMIN
+}
+
+Enum farmer_account_type {
+  INDIVIDUAL
+  COOPERATIVE
+}
+
+Enum user_status {
+  ACTIVE
+  SUSPENDED
+  PENDING_REVIEW
+}
+
+Enum admin_level {
+  PROVINCE
+  COMMUNE
+}
+
+Enum buyer_type_enum {
+  TRADER
+  PURCHASING_COMPANY
+  WHOLESALER
+  PROCESSOR
+  EXPORTER
+  COOPERATIVE_BUYER
+  OTHER
+}
+
+Enum area_unit_enum {
+  ha
+  m2
+}
+
+Enum production_area_status {
+  ACTIVE
+  INACTIVE
+}
+
+Enum document_review_status {
+  PENDING
+  REVIEWED
+  REJECTED
+}
+
+Enum crop_season_status {
+  PLANNING
+  ACTIVE
+  HARVESTING
+  COMPLETED
+  CANCELLED
+}
+
+Enum farming_activity_type {
+  WATERING
+  FERTILIZING
+  PEST_CONTROL
+  WEEDING
+  HARVESTING
+  OTHER
+}
+
+Enum harvest_listing_status {
+  AVAILABLE
+  PARTIALLY_COMMITTED
+  FULLY_COMMITTED
+  CLOSED
+  CANCELLED
+}
+
+Enum harvest_listing_moderation_status {
+  PENDING
+  APPROVED
+  REJECTED
+  FLAGGED
+  HIDDEN
+}
+
+Enum demand_pickup_method {
+  AT_FARM
+  AT_COLLECTION_POINT
+  NEGOTIABLE
+}
+
+Enum demand_business_status {
+  OPEN
+  CLOSED
+  FULFILLED
+  CANCELLED
+}
+
+Enum demand_moderation_status {
+  PENDING
+  APPROVED
+  REJECTED
+  HIDDEN
+}
+
+Enum proposal_pickup_method {
+  AT_FARM
+  AT_COLLECTION_POINT
+}
+
+Enum proposal_status_enum {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+  EXPIRED
+}
+
+Enum agreement_status_enum {
+  PENDING_CONFIRMATION
+  CONFIRMED
+  CANCELLED
+}
+
+Enum cancelled_by_enum {
+  FARMER
+  BUYER
+  SYSTEM
+}
+
+Enum contact_type_enum {
+  PHONE
+  ZALO
+  FACEBOOK
+}
+
+Enum moderation_target_type {
+  HARVEST_LISTING
+  PRODUCTION_AREA
+  USER
+  BUYER_DEMAND
+}
+
+Enum moderation_action_enum {
+  APPROVE_LISTING
+  REJECT_LISTING
+  APPROVE_DEMAND
+  REJECT_DEMAND
+  HIDE
+  RESTORE
+  FLAG
+  APPROVE_DOC
+  REJECT_DOC
+  SUSPEND_USER
+}
+
+Enum crop_authoring_status {
+  draft
+  source_checked
+  verified
+}
+
+Table users {
+  id bigint [pk, increment]
+  phone varchar(20) [not null, unique]
+  email varchar(150) [unique]
+  password varchar(255) [not null]
+  role user_role [not null]
+  account_type farmer_account_type
+  full_name varchar(100) [not null]
+  status user_status [not null, default: 'ACTIVE']
+  remember_token varchar(100)
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (role, status) [name: 'idx_users_role_status']
+  }
+}
+
+Table administrative_units {
+  code varchar(20) [pk, note: '2-digit Province (75,79,80,82,86,91,92,96) or 5-digit Commune per QD 19/2025/QD-TTg']
+  name varchar(100) [not null]
+  level admin_level [not null]
+  parent_code varchar(20)
+  historical_names varchar(255)
+  centroid_latitude decimal(10,7) [note: 'CHECK chk_admin_centroid_pair; currently NULL until verified official GIS']
+  centroid_longitude decimal(10,7)
+
+  indexes {
+    level [name: 'idx_admin_level']
+    parent_code [name: 'idx_admin_parent']
+  }
+
+  Note: 'CHECKs: chk_admin_centroid_pair'
+}
+
+Table farmer_profiles {
+  id bigint [pk, increment]
+  user_id bigint [not null, unique]
+  farm_name varchar(150) [not null]
+  contact_person varchar(100) [not null]
+  phone_contact varchar(20) [not null]
+  zalo_phone varchar(20)
+  facebook_url varchar(255)
+  commune_code varchar(20) [not null]
+  address_detail varchar(255)
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    commune_code [name: 'fk_farmer_profiles_commune']
+  }
+
+  Note: 'Triggers: trg_farmer_profiles_bi, trg_farmer_profiles_bu'
+}
+
+Table buyer_profiles {
+  id bigint [pk, increment]
+  user_id bigint [not null, unique]
+  company_name varchar(150) [not null]
+  buyer_type buyer_type_enum [not null]
+  commune_code varchar(20) [not null]
+  address_detail varchar(255) [not null]
+  tax_code varchar(30)
+  warehouse_info text
+  target_crops text
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    commune_code [name: 'fk_buyer_profiles_commune']
+  }
+
+  Note: 'Triggers: trg_buyer_profiles_bi, trg_buyer_profiles_bu'
+}
+
+Table crop_categories {
+  id bigint [pk, increment]
+  key varchar(50) [not null, unique]
+  name varchar(100) [not null]
+  slug varchar(100) [not null, unique]
+  description text
+  icon_name varchar(50)
+  display_order smallint [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    display_order [name: 'idx_crop_cat_order']
+  }
+}
+
+Table knowledge_sources {
+  id bigint [pk, increment]
+  code varchar(50) [not null, unique]
+  title varchar(255) [not null]
+  author_organization varchar(200) [not null]
+  publisher varchar(200) [not null]
+  legal_decision_no varchar(100)
+  url varchar(255)
+  accessed_at date
+  scope varchar(150) [not null, default: 'SOUTHERN_VIETNAM_ONLY']
+  supported_topics json
+  unsupported_topics json
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    code [name: 'idx_knowledge_sources_code']
+  }
+}
+
+Table crops {
+  id bigint [pk, increment]
+  code varchar(50) [not null, unique]
+  slug varchar(100) [not null, unique]
+  common_name varchar(150) [not null]
+  scientific_name varchar(150)
+  category_id bigint [not null]
+  short_description text [not null]
+  soil_requirements text
+  climate_requirements text
+  regional_suitability varchar(255) [not null, default: 'Nam Bộ']
+  authoring_status crop_authoring_status [not null, default: 'draft']
+  reviewed_by varchar(150)
+  reviewed_at timestamp
+  reviewer_organization varchar(200)
+  is_public tinyint(1) [not null, default: 0]
+  publication_approved_by bigint
+  publication_approved_at timestamp
+  publication_notes text
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    publication_approved_by [name: 'crops_publication_approved_by_foreign']
+    category_id [name: 'idx_crops_category']
+    (is_public, authoring_status) [name: 'idx_crops_public_status']
+    slug [name: 'idx_crops_slug']
+  }
+}
+
+Table crop_growth_stages {
+  id bigint [pk, increment]
+  crop_id bigint [not null]
+  stage_code varchar(50) [not null]
+  stage_name varchar(100) [not null]
+  order_index smallint [not null, default: 0]
+  approximate_duration_days varchar(50)
+  description text
+  key_care_tasks json
+  sensitive_issues json
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (crop_id, order_index) [name: 'idx_stages_crop_order']
+  }
+}
+
+Table crop_knowledge_sources {
+  id bigint [pk, increment]
+  crop_id bigint [not null]
+  knowledge_source_id bigint [not null]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    knowledge_source_id [name: 'crop_knowledge_sources_knowledge_source_id_foreign']
+    (crop_id, knowledge_source_id) [unique, name: 'uq_crop_knowledge_source']
+  }
+}
+
+Table production_areas {
+  id bigint [pk, increment]
+  farmer_id bigint [not null]
+  commune_code varchar(20) [not null]
+  name varchar(150) [not null]
+  internal_code varchar(50)
+  certified_area_code varchar(50)
+  area_value decimal(8,2) [not null]
+  area_unit area_unit_enum [not null, default: 'ha']
+  exact_latitude decimal(10,7)
+  exact_longitude decimal(10,7)
+  is_gps_public tinyint(1) [not null, default: 0, note: 'Privacy default 0 (false); controls exact GPS visibility only (BR-033b)']
+  is_stats_public tinyint(1) [not null, default: 0, note: 'Opt-in default 0 (false); controls province map aggregation only, independent of is_gps_public (BR-081)']
+  farming_standard varchar(150)
+  status production_area_status [not null, default: 'ACTIVE']
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    commune_code [name: 'idx_prod_areas_commune']
+    farmer_id [name: 'idx_prod_areas_farmer']
+    (is_stats_public, status, commune_code, farmer_id) [name: 'idx_prod_areas_stats_public']
+  }
+
+  Note: 'CHECKs: chk_prod_area_gps_pair | Triggers: trg_prod_areas_bi, trg_prod_areas_bu'
+}
+
+Table production_area_documents {
+  id bigint [pk, increment]
+  production_area_id bigint [not null]
+  document_name varchar(150) [not null]
+  file_path varchar(255) [not null]
+  review_status document_review_status [not null, default: 'PENDING']
+  reviewer_note varchar(255)
+  reviewed_by bigint
+  reviewed_at timestamp
+  created_at timestamp [not null, default: `now()`]
+
+  indexes {
+    production_area_id [name: 'production_area_documents_production_area_id_foreign']
+    reviewed_by [name: 'production_area_documents_reviewed_by_foreign']
+  }
+}
+
+Table crop_seasons {
+  id bigint [pk, increment]
+  production_area_id bigint [not null]
+  crop_id bigint [note: 'Nullable FK -> crops.id ON DELETE SET NULL']
+  season_name varchar(100) [not null]
+  crop_name varchar(100) [not null]
+  variety varchar(100) [not null]
+  category varchar(50) [not null]
+  expected_yield_kg decimal(12,2) [note: 'CHECK NULL OR > 0.00; whole-season estimate distinct from harvest_listings.expected_quantity_kg']
+  start_date date [not null]
+  expected_harvest_start date [not null]
+  expected_harvest_end date [not null]
+  status crop_season_status [not null, default: 'ACTIVE']
+  is_stats_public tinyint(1) [not null, default: 0, note: 'Opt-in default 0 (false); requires opt-in + k>=3 farmers for /map stats']
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    crop_id [name: 'idx_seasons_crop']
+    (expected_harvest_start, expected_harvest_end) [name: 'idx_seasons_harvest_window']
+    production_area_id [name: 'idx_seasons_prod_area']
+    (is_stats_public, status, production_area_id) [name: 'idx_seasons_stats_public']
+  }
+
+  Note: 'CHECKs: chk_season_dates, chk_season_expected_yield_positive'
+}
+
+Table farming_logs {
+  id bigint [pk, increment]
+  crop_season_id bigint [not null]
+  log_date date [not null]
+  activity_type farming_activity_type [not null]
+  title varchar(150) [not null]
+  description text [not null]
+  created_at timestamp [not null, default: `now()`]
+
+  indexes {
+    (crop_season_id, log_date) [name: 'idx_farming_logs_season_date']
+  }
+}
+
+Table farming_log_photos {
+  id bigint [pk, increment]
+  farming_log_id bigint [not null]
+  photo_url varchar(255) [not null]
+  caption varchar(150)
+  sort_order smallint [not null, default: 0]
+
+  indexes {
+    farming_log_id [name: 'farming_log_photos_farming_log_id_foreign']
+  }
+}
+
+Table harvest_listings {
+  id bigint [pk, increment]
+  code varchar(30) [not null, unique]
+  crop_season_id bigint [not null]
+  farmer_id bigint [not null]
+  expected_quantity_kg decimal(12,2) [not null]
+  committed_quantity_kg decimal(12,2) [not null, default: 0.00]
+  reserved_quantity_kg decimal(12,2) [not null, default: 0.00]
+  available_quantity_kg decimal(12,2) [note: 'STORED GENERATED: expected_quantity_kg - committed_quantity_kg - reserved_quantity_kg']
+  expected_harvest_date date [not null]
+  harvest_window_days smallint [not null, default: 5]
+  packaging_spec varchar(255) [not null]
+  reference_price varchar(100)
+  status harvest_listing_status [not null, default: 'AVAILABLE']
+  moderation_status harvest_listing_moderation_status [not null, default: 'PENDING', note: 'Pre-moderation default PENDING; Admin approval required before published_at is set']
+  moderated_by bigint
+  moderated_at timestamp
+  moderation_note varchar(255)
+  trace_code varchar(32) [not null, unique]
+  published_at timestamp
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    moderated_by [name: 'fk_listings_moderator']
+    crop_season_id [name: 'idx_listings_crop_season']
+    (farmer_id, status) [name: 'idx_listings_farmer']
+    (status, moderation_status, expected_harvest_date) [name: 'idx_listings_market']
+    (moderation_status, created_at) [name: 'idx_listings_moderation_queue']
+  }
+
+  Note: 'CHECKs: chk_listing_available_non_negative, chk_listing_expected_positive, chk_listing_moderation_published, chk_listing_quantity_ceiling, chk_listing_rejection_reason | Triggers: trg_harvest_listings_bi, trg_harvest_listings_bu'
+}
+
+Table buyer_demands {
+  id bigint [pk, increment]
+  code varchar(30) [not null, unique]
+  buyer_id bigint [not null]
+  crop_id bigint
+  title varchar(150) [not null]
+  crop_name varchar(100) [not null]
+  variety varchar(100)
+  category varchar(50) [not null]
+  required_quantity_kg decimal(12,2) [not null]
+  province_code varchar(20)
+  commune_code varchar(20)
+  needed_from_date date [not null]
+  needed_to_date date [not null]
+  quality_requirements text
+  pickup_method demand_pickup_method [not null, default: 'NEGOTIABLE']
+  reference_price varchar(100)
+  notes text
+  status demand_business_status [not null, default: 'OPEN']
+  moderation_status demand_moderation_status [not null, default: 'PENDING', note: 'Pre-moderation default PENDING; Admin approval required before farmer discovery/matching']
+  moderated_by bigint
+  moderated_at timestamp
+  moderation_note varchar(255)
+  published_at timestamp
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    commune_code [name: 'fk_buyer_demands_commune']
+    moderated_by [name: 'fk_buyer_demands_moderator']
+    (buyer_id, status) [name: 'idx_demands_buyer']
+    (crop_id, category) [name: 'idx_demands_crop']
+    (province_code, commune_code) [name: 'idx_demands_location']
+    (moderation_status, created_at) [name: 'idx_demands_mod_queue']
+    (status, moderation_status, needed_from_date, needed_to_date) [name: 'idx_demands_public']
+  }
+
+  Note: 'CHECKs: chk_demand_dates, chk_demand_mod_published, chk_demand_qty_positive, chk_demand_rejection_reason | Triggers: trg_buyer_demands_bi, trg_buyer_demands_bu'
+}
+
+Table purchase_proposals {
+  id bigint [pk, increment]
+  listing_id bigint [not null]
+  buyer_id bigint [not null]
+  farmer_id bigint [not null]
+  proposed_quantity_kg decimal(12,2) [not null]
+  proposed_price varchar(100) [not null]
+  pickup_date date [not null]
+  pickup_method proposal_pickup_method [not null, default: 'AT_FARM']
+  note text
+  status proposal_status_enum [not null, default: 'PENDING']
+  expired_reason varchar(255)
+  responded_at timestamp
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (buyer_id, status) [name: 'idx_proposals_buyer']
+    (farmer_id, status) [name: 'idx_proposals_farmer']
+    (listing_id, status) [name: 'idx_proposals_listing_status']
+  }
+
+  Note: 'CHECKs: chk_proposal_buyer_not_farmer, chk_proposal_qty_positive | Triggers: trg_purchase_proposals_bi, trg_purchase_proposals_bu'
+}
+
+Table procurement_agreements {
+  id bigint [pk, increment]
+  code varchar(30) [not null, unique]
+  proposal_id bigint [not null, unique]
+  listing_id bigint [not null]
+  farmer_id bigint [not null]
+  buyer_id bigint [not null]
+  agreed_crop_name varchar(100) [not null]
+  agreed_variety varchar(100) [not null]
+  agreed_quantity_kg decimal(12,2) [not null]
+  agreed_price varchar(100) [not null]
+  agreed_pickup_date date [not null]
+  agreed_pickup_method varchar(50) [not null]
+  agreed_packaging varchar(255) [not null]
+  agreed_notes text
+  farmer_confirmed_at timestamp
+  buyer_confirmed_at timestamp
+  confirmed_at timestamp
+  status agreement_status_enum [not null, default: 'PENDING_CONFIRMATION']
+  cancelled_by cancelled_by_enum
+  cancelled_by_user_id bigint
+  cancellation_reason varchar(150)
+  cancellation_note text
+  cancelled_at timestamp
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (buyer_id, status) [name: 'idx_agreements_buyer_status']
+    (farmer_id, status) [name: 'idx_agreements_farmer_status']
+    (listing_id, status) [name: 'idx_agreements_listing_status']
+    cancelled_by_user_id [name: 'procurement_agreements_cancelled_by_user_id_foreign']
+  }
+
+  Note: 'CHECKs: chk_agreement_cancelled_actor, chk_agreement_cancelled_state, chk_agreement_confirmed_state, chk_agreement_qty_positive | Triggers: trg_agreements_bi, trg_agreements_bu'
+}
+
+Table contact_access_logs {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  harvest_listing_id bigint [not null]
+  contact_type contact_type_enum [not null]
+  ip_address varchar(45)
+  accessed_at timestamp [not null, default: `now()`]
+
+  indexes {
+    harvest_listing_id [name: 'idx_contact_logs_listing']
+    (user_id, harvest_listing_id) [name: 'idx_contact_logs_user_listing']
+  }
+}
+
+Table moderation_logs {
+  id bigint [pk, increment]
+  admin_id bigint [not null]
+  target_type moderation_target_type [not null, note: 'Polymorphic audit target: HARVEST_LISTING | PRODUCTION_AREA | USER | BUYER_DEMAND']
+  target_id bigint [not null, note: 'Polymorphic ID (application/audit log without SQL FK)']
+  action moderation_action_enum [not null]
+  reason varchar(255) [not null]
+  created_at timestamp [not null, default: `now()`]
+
+  indexes {
+    admin_id [name: 'idx_moderation_admin']
+    (target_type, target_id) [name: 'idx_moderation_target']
+  }
+
+  Note: 'Triggers: trg_moderation_logs_bi, trg_moderation_logs_bu'
+}
+
+// ----------------------------------------------------------------------------
+// TableGroups (4 Domain Modules — Strictly 20 Business Tables)
+// ----------------------------------------------------------------------------
+
+TableGroup Core_Identity_Geo [color: #087F5B] {
+  users
+  administrative_units
+  farmer_profiles
+  buyer_profiles
+}
+
+TableGroup Farming_Operations [color: #2B8A3E] {
+  production_areas
+  production_area_documents
+  crop_seasons
+  farming_logs
+  farming_log_photos
+}
+
+TableGroup Market_Procurement [color: #D97706] {
+  buyer_demands
+  harvest_listings
+  purchase_proposals
+  procurement_agreements
+  contact_access_logs
+  moderation_logs
+}
+
+TableGroup Crop_Library [color: #0284C7] {
+  crop_categories
+  crops
+  crop_growth_stages
+  knowledge_sources
+  crop_knowledge_sources
+}
+
+// ----------------------------------------------------------------------------
+// Relationships (Exact Foreign Keys & Cardinalities: 1:0..1 vs 1:N)
+// Note: N:M between crops and knowledge_sources via crop_knowledge_sources
+// ----------------------------------------------------------------------------
+
+Ref fk_admin_units_parent: administrative_units.parent_code > administrative_units.code [delete: restrict]
+Ref farmer_profiles_user_id_foreign: farmer_profiles.user_id - users.id [delete: restrict]
+Ref fk_farmer_profiles_commune: farmer_profiles.commune_code > administrative_units.code [delete: restrict]
+Ref buyer_profiles_user_id_foreign: buyer_profiles.user_id - users.id [delete: restrict]
+Ref fk_buyer_profiles_commune: buyer_profiles.commune_code > administrative_units.code [delete: restrict]
+Ref crops_category_id_foreign: crops.category_id > crop_categories.id [delete: restrict]
+Ref crops_publication_approved_by_foreign: crops.publication_approved_by > users.id [delete: set null]
+Ref crop_growth_stages_crop_id_foreign: crop_growth_stages.crop_id > crops.id [delete: cascade]
+Ref crop_knowledge_sources_crop_id_foreign: crop_knowledge_sources.crop_id > crops.id [delete: cascade]
+Ref crop_knowledge_sources_knowledge_source_id_foreign: crop_knowledge_sources.knowledge_source_id > knowledge_sources.id [delete: cascade]
+Ref fk_production_areas_commune: production_areas.commune_code > administrative_units.code [delete: restrict]
+Ref production_areas_farmer_id_foreign: production_areas.farmer_id > users.id [delete: restrict]
+Ref production_area_documents_production_area_id_foreign: production_area_documents.production_area_id > production_areas.id [delete: cascade]
+Ref production_area_documents_reviewed_by_foreign: production_area_documents.reviewed_by > users.id [delete: set null]
+Ref crop_seasons_production_area_id_foreign: crop_seasons.production_area_id > production_areas.id [delete: restrict]
+Ref fk_crop_seasons_crop: crop_seasons.crop_id > crops.id [delete: set null]
+Ref farming_logs_crop_season_id_foreign: farming_logs.crop_season_id > crop_seasons.id [delete: cascade]
+Ref farming_log_photos_farming_log_id_foreign: farming_log_photos.farming_log_id > farming_logs.id [delete: cascade]
+Ref fk_listings_moderator: harvest_listings.moderated_by > users.id [delete: set null]
+Ref harvest_listings_crop_season_id_foreign: harvest_listings.crop_season_id > crop_seasons.id [delete: restrict]
+Ref harvest_listings_farmer_id_foreign: harvest_listings.farmer_id > users.id [delete: restrict]
+Ref fk_buyer_demands_buyer: buyer_demands.buyer_id > users.id [delete: restrict]
+Ref fk_buyer_demands_commune: buyer_demands.commune_code > administrative_units.code [delete: restrict]
+Ref fk_buyer_demands_crop: buyer_demands.crop_id > crops.id [delete: set null]
+Ref fk_buyer_demands_moderator: buyer_demands.moderated_by > users.id [delete: set null]
+Ref fk_buyer_demands_province: buyer_demands.province_code > administrative_units.code [delete: restrict]
+Ref purchase_proposals_buyer_id_foreign: purchase_proposals.buyer_id > users.id [delete: restrict]
+Ref purchase_proposals_farmer_id_foreign: purchase_proposals.farmer_id > users.id [delete: restrict]
+Ref purchase_proposals_listing_id_foreign: purchase_proposals.listing_id > harvest_listings.id [delete: restrict]
+Ref procurement_agreements_buyer_id_foreign: procurement_agreements.buyer_id > users.id [delete: restrict]
+Ref procurement_agreements_cancelled_by_user_id_foreign: procurement_agreements.cancelled_by_user_id > users.id [delete: restrict]
+Ref procurement_agreements_farmer_id_foreign: procurement_agreements.farmer_id > users.id [delete: restrict]
+Ref procurement_agreements_listing_id_foreign: procurement_agreements.listing_id > harvest_listings.id [delete: restrict]
+Ref procurement_agreements_proposal_id_foreign: procurement_agreements.proposal_id - purchase_proposals.id [delete: restrict]
+Ref contact_access_logs_harvest_listing_id_foreign: contact_access_logs.harvest_listing_id > harvest_listings.id [delete: cascade]
+Ref contact_access_logs_user_id_foreign: contact_access_logs.user_id > users.id [delete: cascade]
+Ref moderation_logs_admin_id_foreign: moderation_logs.admin_id > users.id [delete: restrict]

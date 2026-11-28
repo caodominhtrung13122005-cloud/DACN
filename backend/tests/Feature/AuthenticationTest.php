@@ -313,7 +313,7 @@ class AuthenticationTest extends BaseTestCase
         $this->assertAuthenticatedAs($user);
     }
 
-    public function test_login_rejects_email_and_strictly_requires_phone_per_po_001(): void
+    public function test_login_supports_both_phone_and_email(): void
     {
         $user = User::factory()->create([
             'phone' => '0933445588',
@@ -324,15 +324,46 @@ class AuthenticationTest extends BaseTestCase
             'status' => 'ACTIVE',
         ]);
 
-        $response = $this->postJson('/api/login', [
+        // 1. Login with email
+        $responseEmail = $this->postJson('/api/login', [
             'phone' => 'farmer.email@mekagreen.vn',
             'password' => 'CorrectPassword123!',
         ]);
 
-        $response->assertStatus(422)
-            ->assertJsonValidationErrors(['phone']);
+        $responseEmail->assertStatus(200)
+            ->assertJson([
+                'message' => 'Đăng nhập thành công.',
+                'user' => [
+                    'id' => $user->id,
+                    'phone' => '0933445588',
+                    'email' => 'farmer.email@mekagreen.vn',
+                    'role' => 'FARMER',
+                ],
+            ]);
 
+        $this->assertAuthenticatedAs($user);
+
+        // Logout
+        $this->postJson('/api/logout');
         $this->assertGuest();
+
+        // 2. Login with phone
+        $responsePhone = $this->postJson('/api/login', [
+            'phone' => '0933445588',
+            'password' => 'CorrectPassword123!',
+        ]);
+
+        $responsePhone->assertStatus(200);
+        $this->assertAuthenticatedAs($user);
+
+        // 3. Reject invalid input format (neither phone nor email)
+        $responseInvalid = $this->postJson('/api/login', [
+            'phone' => 'invalid_identifier_format',
+            'password' => 'CorrectPassword123!',
+        ]);
+
+        $responseInvalid->assertStatus(422)
+            ->assertJsonValidationErrors(['phone']);
     }
 
     public function test_failed_login_with_incorrect_password(): void

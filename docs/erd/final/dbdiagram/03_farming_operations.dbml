@@ -1,0 +1,163 @@
+// ============================================================================
+// MEKAGREEN — 03. PHÂN HỆ CANH TÁC & VÙNG TRỒNG (5 BẢNG CHI TIẾT)
+// ============================================================================
+// Nguồn chuẩn: docs/erd/final/mekagreen_final_erd.dbml & mekagreen_final_schema.sql
+// Phạm vi file này:
+//   - 5 bảng: production_areas, production_area_documents, crop_seasons,
+//             farming_logs, farming_log_photos
+//   - 4 FK nội bộ giữa 5 bảng trên.
+//
+// CÁC FK XUYÊN NHÓM ĐƯỢC LƯỢC BỎ KHỎI HÌNH NÀY:
+//   - Outgoing sang Nhóm 1 (Core_Identity_Geo):
+//       * production_areas.farmer_id -> users.id [RESTRICT] (MySQL: production_areas_farmer_id_foreign)
+//       * production_areas.commune_code -> administrative_units.code [RESTRICT] (MySQL: fk_production_areas_commune)
+//       * production_area_documents.reviewed_by -> users.id [SET NULL] (MySQL: production_area_documents_reviewed_by_foreign)
+//   - Outgoing sang Nhóm 4 (Crop_Library):
+//       * crop_seasons.crop_id -> crops.id [SET NULL] (MySQL: fk_crop_seasons_crop)
+//   - Incoming từ Nhóm 3 (Market_Procurement):
+//       * harvest_listings.crop_season_id -> crop_seasons.id [RESTRICT]
+// ============================================================================
+
+Project mekagreen_farming_operations {
+  database_type: 'MySQL'
+  Note: 'Nhóm 2: Farming Operations (5 bảng, 4 FK nội bộ, lược bỏ 4 outgoing FK + 1 incoming FK xuyên nhóm)'
+}
+
+Enum area_unit_enum {
+  ha
+  m2
+}
+
+Enum production_area_status {
+  ACTIVE
+  INACTIVE
+}
+
+Enum document_review_status {
+  PENDING
+  REVIEWED
+  REJECTED
+}
+
+Enum crop_season_status {
+  PLANNING
+  ACTIVE
+  HARVESTING
+  COMPLETED
+  CANCELLED
+}
+
+Enum farming_activity_type {
+  WATERING
+  FERTILIZING
+  PEST_CONTROL
+  WEEDING
+  HARVESTING
+  OTHER
+}
+
+Table production_areas [headercolor: #2B8A3E] {
+  id bigint [pk, increment]
+  farmer_id bigint [not null, note: 'Cross-group FK -> users.id [RESTRICT]']
+  commune_code varchar(20) [not null, note: 'Cross-group FK -> administrative_units.code [RESTRICT]']
+  name varchar(150) [not null]
+  internal_code varchar(50)
+  certified_area_code varchar(50)
+  area_value decimal(8,2) [not null]
+  area_unit area_unit_enum [not null, default: 'ha']
+  exact_latitude decimal(10,7)
+  exact_longitude decimal(10,7)
+  is_gps_public tinyint(1) [not null, default: 0, note: 'Privacy default 0 (false); controls exact GPS visibility only (BR-033b)']
+  is_stats_public tinyint(1) [not null, default: 0, note: 'Opt-in default 0 (false); controls province map aggregation only, independent of is_gps_public (BR-081)']
+  farming_standard varchar(150)
+  status production_area_status [not null, default: 'ACTIVE']
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    commune_code [name: 'idx_prod_areas_commune']
+    farmer_id [name: 'idx_prod_areas_farmer']
+    (is_stats_public, status, commune_code, farmer_id) [name: 'idx_prod_areas_stats_public']
+  }
+
+  Note: 'CHECKs: chk_prod_area_gps_pair | Triggers: trg_prod_areas_bi, trg_prod_areas_bu'
+}
+
+Table production_area_documents [headercolor: #2B8A3E] {
+  id bigint [pk, increment]
+  production_area_id bigint [not null]
+  document_name varchar(150) [not null]
+  file_path varchar(255) [not null]
+  review_status document_review_status [not null, default: 'PENDING']
+  reviewer_note varchar(255)
+  reviewed_by bigint [note: 'Cross-group FK -> users.id [SET NULL]']
+  reviewed_at timestamp
+  created_at timestamp [not null, default: `now()`]
+
+  indexes {
+    production_area_id [name: 'production_area_documents_production_area_id_foreign']
+    reviewed_by [name: 'production_area_documents_reviewed_by_foreign']
+  }
+}
+
+Table crop_seasons [headercolor: #2B8A3E] {
+  id bigint [pk, increment]
+  production_area_id bigint [not null]
+  crop_id bigint [note: 'Cross-group nullable FK -> crops.id [SET NULL]']
+  season_name varchar(100) [not null]
+  crop_name varchar(100) [not null]
+  variety varchar(100) [not null]
+  category varchar(50) [not null]
+  expected_yield_kg decimal(12,2) [note: 'CHECK NULL OR > 0.00; whole-season estimate distinct from harvest_listings.expected_quantity_kg']
+  start_date date [not null]
+  expected_harvest_start date [not null]
+  expected_harvest_end date [not null]
+  status crop_season_status [not null, default: 'ACTIVE']
+  is_stats_public tinyint(1) [not null, default: 0, note: 'Opt-in default 0 (false); requires opt-in + k>=3 farmers for /map stats']
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    crop_id [name: 'idx_seasons_crop']
+    (expected_harvest_start, expected_harvest_end) [name: 'idx_seasons_harvest_window']
+    production_area_id [name: 'idx_seasons_prod_area']
+    (is_stats_public, status, production_area_id) [name: 'idx_seasons_stats_public']
+  }
+
+  Note: 'CHECKs: chk_season_dates, chk_season_expected_yield_positive'
+}
+
+Table farming_logs [headercolor: #2B8A3E] {
+  id bigint [pk, increment]
+  crop_season_id bigint [not null]
+  log_date date [not null]
+  activity_type farming_activity_type [not null]
+  title varchar(150) [not null]
+  description text [not null]
+  created_at timestamp [not null, default: `now()`]
+
+  indexes {
+    (crop_season_id, log_date) [name: 'idx_farming_logs_season_date']
+  }
+}
+
+Table farming_log_photos [headercolor: #2B8A3E] {
+  id bigint [pk, increment]
+  farming_log_id bigint [not null]
+  photo_url varchar(255) [not null]
+  caption varchar(150)
+  sort_order smallint [not null, default: 0]
+
+  indexes {
+    farming_log_id [name: 'farming_log_photos_farming_log_id_foreign']
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Quan hệ FK nội bộ (4 FK)
+// ----------------------------------------------------------------------------
+
+Ref doc_area: production_area_documents.production_area_id > production_areas.id [delete: cascade]
+Ref season_area: crop_seasons.production_area_id > production_areas.id [delete: restrict]
+Ref log_season: farming_logs.crop_season_id > crop_seasons.id [delete: cascade]
+Ref photo_log: farming_log_photos.farming_log_id > farming_logs.id [delete: cascade]

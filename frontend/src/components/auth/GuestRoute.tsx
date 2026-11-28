@@ -22,7 +22,7 @@ export function GuestRoute({ children }: { children?: React.ReactNode }) {
       BUYER: '/buyer',
       ADMIN: '/admin',
     }
-    return <Navigate to={roleRedirectMap[user.role] || '/marketplace'} replace />
+    return <Navigate to={roleRedirectMap[user.role] || '/'} replace />
   }
 
   return children ? <>{children}</> : <Outlet />

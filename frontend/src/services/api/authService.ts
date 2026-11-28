@@ -1,25 +1,20 @@
 import axios from 'axios'
-import { apiClient, BACKEND_URL } from './client'
+import { apiClient, ensureCsrfCookie } from './client'
 import type { AuthResponse, LoginPayload, RegisterPayload, User } from '../../types/auth'
 
 export const authService = {
   /**
-   * Initialize Sanctum CSRF cookie for stateful SPA authentication.
+   * Initialize or refresh Sanctum CSRF cookie for stateful SPA authentication.
    */
-  async getCsrfCookie(): Promise<void> {
-    await axios.get(`${BACKEND_URL}/sanctum/csrf-cookie`, {
-      withCredentials: true,
-      headers: {
-        Accept: 'application/json',
-      },
-    })
+  async getCsrfCookie(force = false): Promise<void> {
+    await ensureCsrfCookie(force)
   },
 
   /**
    * Register a new FARMER or BUYER user.
    */
   async register(payload: RegisterPayload): Promise<AuthResponse> {
-    await this.getCsrfCookie()
+    await this.getCsrfCookie(true)
     const response = await apiClient.post<AuthResponse>('/register', payload)
     return response.data
   },
@@ -28,17 +23,34 @@ export const authService = {
    * Log in user with phone number and password.
    */
   async login(payload: LoginPayload): Promise<AuthResponse> {
-    await this.getCsrfCookie()
+    await this.getCsrfCookie(true)
     const response = await apiClient.post<AuthResponse>('/login', payload)
     return response.data
   },
 
   /**
    * Log out current user and invalidate server session.
+   * Ensures a fresh CSRF cookie and retries at most once on HTTP 419 (stale CSRF token).
    */
   async logout(): Promise<{ message: string }> {
-    const response = await apiClient.post<{ message: string }>('/logout')
-    return response.data
+    await ensureCsrfCookie()
+    try {
+      const response = await apiClient.post<{ message: string }>('/logout')
+      return response.data
+    } catch (err: unknown) {
+      if (axios.isAxiosError(err)) {
+        const status = err.response?.status
+        if (status === 419) {
+          await ensureCsrfCookie(true)
+          const retryResponse = await apiClient.post<{ message: string }>('/logout')
+          return retryResponse.data
+        }
+        if (status === 401) {
+          return { message: 'Phiên đăng nhập đã kết thúc.' }
+        }
+      }
+      throw err
+    }
   },
 
   /**

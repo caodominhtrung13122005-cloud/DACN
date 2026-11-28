@@ -31,4 +31,11 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'meka_ai' => [
+        'api_key' => env('OPENAI_API_KEY', ''),
+        'base_url' => env('OPENAI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta/openai'),
+        'model' => env('OPENAI_MODEL', 'gemini-2.5-flash'),
+        'system_prompt' => env('MEKAGREEN_SYSTEM_PROMPT', ''),
+    ],
+
 ];

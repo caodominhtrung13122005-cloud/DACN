@@ -49,7 +49,7 @@ class ProfileController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        if (! $user->isFarmer() && ! $user->isAdmin()) {
+        if (! $user->isFarmer()) {
             return response()->json([
                 'message' => 'Bạn không có quyền truy cập hồ sơ nông dân.',
             ], 403);
@@ -73,7 +73,7 @@ class ProfileController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        if (! $user->isFarmer() && ! $user->isAdmin()) {
+        if (! $user->isFarmer()) {
             return response()->json([
                 'message' => 'Chỉ tài khoản Nông dân mới có thể cập nhật hồ sơ nông dân.',
             ], 403);
@@ -105,7 +105,7 @@ class ProfileController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        if (! $user->isBuyer() && ! $user->isAdmin()) {
+        if (! $user->isBuyer()) {
             return response()->json([
                 'message' => 'Bạn không có quyền truy cập hồ sơ thương nhân.',
             ], 403);
@@ -129,7 +129,7 @@ class ProfileController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        if (! $user->isBuyer() && ! $user->isAdmin()) {
+        if (! $user->isBuyer()) {
             return response()->json([
                 'message' => 'Chỉ tài khoản Thương nhân mới có thể cập nhật hồ sơ thương nhân.',
             ], 403);
@@ -166,7 +166,7 @@ class ProfileController extends Controller
         return response()->json([
             'data' => $provinces,
             'total_provinces' => $provinces->count(),
-            'notice' => 'Danh mục hành chính chuẩn hóa Nam Bộ theo QĐ 19/2025/QĐ-TTg (Tỉnh Đồng Tháp: 82 - Xã Mỹ Đức Tây: 28405).',
+            'notice' => 'Danh mục hành chính chuẩn hóa 8 tỉnh/thành Nam Bộ sau sáp nhập theo QĐ 19/2025/QĐ-TTg (TP. Hồ Chí Minh, Đồng Nai, Tây Ninh, Đồng Tháp, Vĩnh Long, TP. Cần Thơ, An Giang, Cà Mau).',
         ], 200);
     }
 
@@ -215,7 +215,7 @@ class ProfileController extends Controller
                 'phone_contact' => ['required', 'string', 'regex:/^0[35789][0-9]{8}$/'],
                 'zalo_phone' => ['nullable', 'string', 'regex:/^0[35789][0-9]{8}$/'],
                 'facebook_url' => ['nullable', 'url', 'max:255'],
-                'commune_code' => ['required', 'string', 'exists:administrative_units,code'],
+                'commune_code' => ['required', 'string', 'max:20', AdministrativeUnit::communeExistsRule()],
                 'address_detail' => ['nullable', 'string', 'max:255'],
             ]);
 
@@ -254,7 +254,7 @@ class ProfileController extends Controller
                         'OTHER',
                     ]),
                 ],
-                'commune_code' => ['required', 'string', 'exists:administrative_units,code'],
+                'commune_code' => ['required', 'string', 'max:20', AdministrativeUnit::communeExistsRule()],
                 'address_detail' => ['required', 'string', 'max:255'],
                 'tax_code' => ['nullable', 'string', 'max:30'],
                 'warehouse_info' => ['nullable', 'string'],

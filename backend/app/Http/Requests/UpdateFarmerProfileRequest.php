@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\AdministrativeUnit;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateFarmerProfileRequest extends FormRequest
@@ -11,7 +12,7 @@ class UpdateFarmerProfileRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user() && ($this->user()->isFarmer() || $this->user()->isAdmin());
+        return $this->user() && $this->user()->isFarmer();
     }
 
     /**
@@ -27,7 +28,7 @@ class UpdateFarmerProfileRequest extends FormRequest
             'phone_contact' => ['required', 'string', 'regex:/^0[35789][0-9]{8}$/'],
             'zalo_phone' => ['nullable', 'string', 'regex:/^0[35789][0-9]{8}$/'],
             'facebook_url' => ['nullable', 'url', 'max:255'],
-            'commune_code' => ['required', 'string', 'exists:administrative_units,code'],
+            'commune_code' => ['required', 'string', 'max:20', AdministrativeUnit::communeExistsRule()],
             'address_detail' => ['nullable', 'string', 'max:255'],
         ];
     }

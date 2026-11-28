@@ -36,6 +36,8 @@ class CropSeasonAndFarmingLogDatabaseTest extends TestCase
         DB::table('farming_logs')->delete();
         DB::table('harvest_listings')->delete();
         DB::table('crop_seasons')->delete();
+        DB::table('crops')->where('code', 'LIKE', 'TEST_CS_%')->delete();
+        DB::table('crop_categories')->where('key', 'LIKE', 'test_cs_%')->delete();
         DB::table('production_area_documents')->delete();
         DB::table('production_areas')->delete();
         DB::table('farmer_profiles')->delete();
@@ -257,6 +259,78 @@ class CropSeasonAndFarmingLogDatabaseTest extends TestCase
         $this->assertDatabaseHas('production_area_documents', [
             'id' => $docId,
             'reviewed_by' => null,
+        ]);
+    }
+
+    public function test_crop_id_fk_enforces_reference_and_sets_null_on_crop_delete(): void
+    {
+        $catId = DB::table('crop_categories')->insertGetId([
+            'key' => 'test_cs_fruit',
+            'name' => 'Cây ăn trái test',
+            'slug' => 'test-cs-fruit',
+            'display_order' => 99,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $cropId = DB::table('crops')->insertGetId([
+            'code' => 'TEST_CS_XOAI',
+            'slug' => 'test-cs-xoai',
+            'common_name' => 'Xoài Test',
+            'category_id' => $catId,
+            'short_description' => 'Mô tả ngắn test',
+            'authoring_status' => 'verified',
+            'reviewed_by' => 'Chuyên gia test',
+            'reviewed_at' => now(),
+            'is_public' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $seasonId = DB::table('crop_seasons')->insertGetId([
+            'production_area_id' => $this->productionAreaId,
+            'crop_id' => $cropId,
+            'season_name' => 'Vụ Xoài Library',
+            'crop_name' => 'Xoài Test',
+            'variety' => 'Cát Hòa Lộc',
+            'category' => 'test_cs_fruit',
+            'expected_yield_kg' => 3200.50,
+            'start_date' => '2026-01-01',
+            'expected_harvest_start' => '2026-05-01',
+            'expected_harvest_end' => '2026-05-20',
+            'status' => 'PLANNING',
+        ]);
+
+        $this->assertDatabaseHas('crop_seasons', [
+            'id' => $seasonId,
+            'crop_id' => $cropId,
+            'expected_yield_kg' => '3200.50',
+        ]);
+
+        DB::table('crops')->where('id', $cropId)->delete();
+
+        $this->assertDatabaseHas('crop_seasons', [
+            'id' => $seasonId,
+            'crop_id' => null,
+            'crop_name' => 'Xoài Test',
+        ]);
+    }
+
+    public function test_rejects_non_positive_expected_yield_kg_at_database_level(): void
+    {
+        $this->expectException(QueryException::class);
+
+        DB::table('crop_seasons')->insert([
+            'production_area_id' => $this->productionAreaId,
+            'season_name' => 'Vụ Sản Lượng 0',
+            'crop_name' => 'Sầu riêng',
+            'variety' => 'Ri6',
+            'category' => 'fruit',
+            'expected_yield_kg' => 0.00,
+            'start_date' => '2026-01-01',
+            'expected_harvest_start' => '2026-05-01',
+            'expected_harvest_end' => '2026-05-20',
+            'status' => 'ACTIVE',
         ]);
     }
 }

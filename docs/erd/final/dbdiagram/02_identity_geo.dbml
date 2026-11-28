@@ -1,0 +1,152 @@
+// ============================================================================
+// MEKAGREEN — 02. PHÂN HỆ ĐỊNH DANH & ĐỊA GIỚI (4 BẢNG CHI TIẾT)
+// ============================================================================
+// Nguồn chuẩn: docs/erd/final/mekagreen_final_erd.dbml & mekagreen_final_schema.sql
+// Phạm vi file này:
+//   - 4 bảng: users, administrative_units, farmer_profiles, buyer_profiles
+//   - 5 FK nội bộ (1:0..1 với farmer_profiles/buyer_profiles; 1:N địa giới).
+//
+// CÁC FK XUYÊN NHÓM ĐƯỢC LƯỢC BỎ KHỎI HÌNH NÀY (chỉ trỏ TỪ phân hệ khác VÀO nhóm 1):
+//   - Từ Nhóm 2 (Farming_Operations):
+//       * production_areas.farmer_id -> users.id [RESTRICT]
+//       * production_areas.commune_code -> administrative_units.code [RESTRICT]
+//       * production_area_documents.reviewed_by -> users.id [SET NULL]
+//   - Từ Nhóm 3 (Market_Procurement):
+//       * harvest_listings.farmer_id -> users.id [RESTRICT]
+//       * harvest_listings.moderated_by -> users.id [SET NULL]
+//       * buyer_demands.buyer_id -> users.id [RESTRICT]
+//       * buyer_demands.moderated_by -> users.id [SET NULL]
+//       * buyer_demands.province_code -> administrative_units.code [RESTRICT]
+//       * buyer_demands.commune_code -> administrative_units.code [RESTRICT]
+//       * purchase_proposals.buyer_id -> users.id [RESTRICT]
+//       * purchase_proposals.farmer_id -> users.id [RESTRICT]
+//       * procurement_agreements.farmer_id -> users.id [RESTRICT]
+//       * procurement_agreements.buyer_id -> users.id [RESTRICT]
+//       * procurement_agreements.cancelled_by_user_id -> users.id [RESTRICT]
+//       * contact_access_logs.user_id -> users.id [CASCADE]
+//       * moderation_logs.admin_id -> users.id [RESTRICT]
+//   - Từ Nhóm 4 (Crop_Library):
+//       * crops.publication_approved_by -> users.id [SET NULL]
+// ============================================================================
+
+Project mekagreen_identity_geo {
+  database_type: 'MySQL'
+  Note: 'Nhóm 1: Core Identity & Geo (4 bảng, 5 FK nội bộ, lược bỏ 17 FK incoming từ các phân hệ khác)'
+}
+
+Enum user_role {
+  FARMER
+  BUYER
+  ADMIN
+}
+
+Enum farmer_account_type {
+  INDIVIDUAL
+  COOPERATIVE
+}
+
+Enum user_status {
+  ACTIVE
+  SUSPENDED
+  PENDING_REVIEW
+}
+
+Enum admin_level {
+  PROVINCE
+  COMMUNE
+}
+
+Enum buyer_type_enum {
+  TRADER
+  PURCHASING_COMPANY
+  WHOLESALER
+  PROCESSOR
+  EXPORTER
+  COOPERATIVE_BUYER
+  OTHER
+}
+
+Table users [headercolor: #087F5B] {
+  id bigint [pk, increment]
+  phone varchar(20) [not null, unique]
+  email varchar(150) [unique]
+  password varchar(255) [not null]
+  role user_role [not null]
+  account_type farmer_account_type
+  full_name varchar(100) [not null]
+  status user_status [not null, default: 'ACTIVE']
+  remember_token varchar(100)
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (role, status) [name: 'idx_users_role_status']
+  }
+}
+
+Table administrative_units [headercolor: #087F5B] {
+  code varchar(20) [pk, note: '2-digit Province (75,79,80,82,86,91,92,96) or 5-digit Commune per QD 19/2025/QD-TTg']
+  name varchar(100) [not null]
+  level admin_level [not null]
+  parent_code varchar(20)
+  historical_names varchar(255)
+  centroid_latitude decimal(10,7) [note: 'CHECK chk_admin_centroid_pair; NULL until verified official GIS']
+  centroid_longitude decimal(10,7)
+
+  indexes {
+    level [name: 'idx_admin_level']
+    parent_code [name: 'idx_admin_parent']
+  }
+
+  Note: 'CHECKs: chk_admin_centroid_pair | Incoming FKs lược bỏ từ Nhóm 2 & 3 (production_areas, buyer_demands)'
+}
+
+Table farmer_profiles [headercolor: #087F5B] {
+  id bigint [pk, increment]
+  user_id bigint [not null, unique]
+  farm_name varchar(150) [not null]
+  contact_person varchar(100) [not null]
+  phone_contact varchar(20) [not null]
+  zalo_phone varchar(20)
+  facebook_url varchar(255)
+  commune_code varchar(20) [not null]
+  address_detail varchar(255)
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    commune_code [name: 'fk_farmer_profiles_commune']
+  }
+
+  Note: 'Triggers: trg_farmer_profiles_bi, trg_farmer_profiles_bu'
+}
+
+Table buyer_profiles [headercolor: #087F5B] {
+  id bigint [pk, increment]
+  user_id bigint [not null, unique]
+  company_name varchar(150) [not null]
+  buyer_type buyer_type_enum [not null]
+  commune_code varchar(20) [not null]
+  address_detail varchar(255) [not null]
+  tax_code varchar(30)
+  warehouse_info text
+  target_crops text
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    commune_code [name: 'fk_buyer_profiles_commune']
+  }
+
+  Note: 'Triggers: trg_buyer_profiles_bi, trg_buyer_profiles_bu'
+}
+
+// ----------------------------------------------------------------------------
+// Quan hệ FK nội bộ (5 FK)
+// ----------------------------------------------------------------------------
+
+Ref admin_parent: administrative_units.parent_code > administrative_units.code [delete: restrict]
+Ref fp_user: farmer_profiles.user_id - users.id [delete: restrict]
+Ref fp_comm: farmer_profiles.commune_code > administrative_units.code [delete: restrict]
+Ref bp_user: buyer_profiles.user_id - users.id [delete: restrict]
+Ref bp_comm: buyer_profiles.commune_code > administrative_units.code [delete: restrict]

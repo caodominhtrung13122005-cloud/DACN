@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Models\AdministrativeUnit;
 use App\Models\ProductionArea;
+use App\Support\SouthernVietnamGeo;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -46,7 +48,7 @@ class StoreProductionAreaRequest extends FormRequest
                 'required',
                 'string',
                 'max:20',
-                Rule::exists('administrative_units', 'code')->where(fn ($query) => $query->where('level', 'COMMUNE')),
+                AdministrativeUnit::communeExistsRule(),
             ],
             'area_value' => [
                 'required',
@@ -72,16 +74,32 @@ class StoreProductionAreaRequest extends FormRequest
                 'regex:/^-?\d+(\.\d{1,7})?$/',
             ],
             'is_gps_public' => ['nullable', 'boolean'],
+            'is_stats_public' => ['nullable', 'boolean'],
+            'confirm_gps_override' => ['nullable', 'boolean'],
             'status' => ['nullable', 'string', Rule::in(['ACTIVE', 'INACTIVE'])],
         ];
     }
 
     /**
-     * Configure the validator instance for GPS pair consistency.
+     * Configure the validator instance for GPS pair consistency, area unit ceiling, and geographic boundary verification.
      */
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            // 1. Area unit sanity ceiling (prevent entering m2 value like 1500 under default 'ha' unit)
+            $areaVal = $this->input('area_value');
+            $areaUnit = $this->input('area_unit') ?: 'ha';
+            if (is_numeric($areaVal)) {
+                $numArea = (float) $areaVal;
+                if ($areaUnit === 'ha' && $numArea > 500.00) {
+                    $validator->errors()->add(
+                        'area_value',
+                        'Diện tích canh tác theo đơn vị Hecta (ha) không được vượt quá 500 ha cho một vùng trồng. Nếu bạn đang nhập theo Mét vuông (m²), vui lòng chọn đơn vị là m².'
+                    );
+                }
+            }
+
+            // 2. GPS coordinates pair consistency (Note: geographic mismatch is advisory via ProductionAreaResource, never hard-blocked with 422)
             $lat = $this->input('exact_latitude');
             $lng = $this->input('exact_longitude');
 

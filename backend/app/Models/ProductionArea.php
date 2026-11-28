@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ProductionArea extends Model
 {
@@ -29,6 +30,7 @@ class ProductionArea extends Model
         'exact_latitude',
         'exact_longitude',
         'is_gps_public',
+        'is_stats_public',
         'farming_standard',
         'status',
     ];
@@ -41,6 +43,7 @@ class ProductionArea extends Model
     protected $attributes = [
         'area_unit' => 'ha',
         'is_gps_public' => false,
+        'is_stats_public' => false,
         'status' => 'ACTIVE',
     ];
 
@@ -52,6 +55,7 @@ class ProductionArea extends Model
     protected $casts = [
         'area_value' => 'decimal:2',
         'is_gps_public' => 'boolean',
+        'is_stats_public' => 'boolean',
         'exact_latitude' => 'decimal:7',
         'exact_longitude' => 'decimal:7',
     ];
@@ -70,6 +74,14 @@ class ProductionArea extends Model
     public function commune(): BelongsTo
     {
         return $this->belongsTo(AdministrativeUnit::class, 'commune_code', 'code');
+    }
+
+    /**
+     * Crop seasons cultivated in this production area.
+     */
+    public function cropSeasons(): HasMany
+    {
+        return $this->hasMany(CropSeason::class, 'production_area_id');
     }
 
     /**

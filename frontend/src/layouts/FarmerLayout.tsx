@@ -1,127 +1,290 @@
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, LogOut, Sprout, Store, Trees, UserCheck } from 'lucide-react'
-import { Button } from '../components/ui'
+import {
+  Calendar,
+  ChevronDown,
+  ClipboardList,
+  Globe,
+  Handshake,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Sprout,
+  Trees,
+  TrendingUp,
+  User,
+} from 'lucide-react'
+import { Drawer } from '../components/ui'
 import { useAuth } from '../features/auth'
 
 export function FarmerLayout() {
   const navigate = useNavigate()
   const { user, logout } = useAuth()
 
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const userMenuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!userMenuOpen) return
+
+    const handleMouseDown = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false)
+      }
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setUserMenuOpen(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleMouseDown)
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown)
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [userMenuOpen])
+
   const handleLogout = async () => {
+    setUserMenuOpen(false)
+    setMobileDrawerOpen(false)
     await logout()
     navigate('/', { replace: true })
   }
 
+  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
+    `flex items-center gap-2.5 px-3 py-2 rounded-[var(--radius-md,8px)] text-sm font-medium transition-colors ${
+      isActive
+        ? 'bg-emerald-50 text-[var(--color-brand-dark)] font-semibold'
+        : 'text-[var(--color-text-secondary)] hover:bg-slate-100 hover:text-[var(--color-text-primary)]'
+    }`
+
+  const renderSidebarNavigation = (onNavigate?: () => void) => (
+    <nav aria-label="Điều hướng Cổng Nông dân" className="space-y-5">
+      <div>
+        <NavLink to="/farmer" end onClick={onNavigate} className={navLinkClass}>
+          <LayoutDashboard
+            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
+            aria-hidden="true"
+          />
+          <span>Tổng quan</span>
+        </NavLink>
+      </div>
+
+      <div className="space-y-1">
+        <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+          Quản lý canh tác
+        </div>
+        <NavLink to="/farmer/production-areas" onClick={onNavigate} className={navLinkClass}>
+          <Trees
+            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
+            aria-hidden="true"
+          />
+          <span>Vùng trồng của tôi</span>
+        </NavLink>
+        <NavLink to="/farmer/seasons" onClick={onNavigate} className={navLinkClass}>
+          <Calendar
+            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
+            aria-hidden="true"
+          />
+          <span>Mùa vụ canh tác</span>
+        </NavLink>
+        <NavLink to="/farmer/logs" onClick={onNavigate} className={navLinkClass}>
+          <ClipboardList
+            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
+            aria-hidden="true"
+          />
+          <span>Nhật ký canh tác</span>
+        </NavLink>
+      </div>
+
+      <div className="space-y-1">
+        <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+          Kết nối &amp; Hỗ trợ
+        </div>
+        <NavLink to="/farmer/output-support" onClick={onNavigate} className={navLinkClass}>
+          <TrendingUp
+            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
+            aria-hidden="true"
+          />
+          <span>Hỗ trợ đầu ra</span>
+        </NavLink>
+        <NavLink to="/farmer/proposals" onClick={onNavigate} className={navLinkClass}>
+          <Handshake
+            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
+            aria-hidden="true"
+          />
+          <span>Đề nghị &amp; Cam kết</span>
+        </NavLink>
+      </div>
+    </nav>
+  )
+
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-[var(--color-bg-page)]">
-      <aside className="w-full md:w-64 border-b md:border-b-0 md:border-r border-[var(--color-border-subtle)] bg-white p-4 flex flex-col justify-between shrink-0">
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-[var(--radius-md,8px)] bg-[var(--color-brand-primary)] text-white flex items-center justify-center">
-              <Sprout className="w-5 h-5" />
+    <div className="min-h-screen flex bg-[var(--color-bg-page)]">
+      {/* Desktop Sidebar */}
+      <aside
+        data-testid="farmer-desktop-sidebar"
+        className="hidden md:flex md:w-64 border-r border-[var(--color-border-subtle)] bg-white p-4 flex-col shrink-0"
+      >
+        <div className="flex items-center gap-2.5 px-2 pb-5 mb-4 border-b border-[var(--color-border-subtle)]">
+          <div className="w-8 h-8 rounded-[var(--radius-md,8px)] bg-[var(--color-brand-primary)] text-white flex items-center justify-center shrink-0">
+            <Sprout className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <div className="font-heading font-bold text-sm text-[var(--color-brand-dark)] leading-tight">
+              MEKAGREEN
             </div>
-            <div>
-              <div className="font-bold text-sm text-[var(--color-brand-dark)]">Cổng Nông dân</div>
-              <div className="text-[11px] text-[var(--color-text-muted)]">MEKAGREEN Nam Bộ</div>
+            <div className="text-xs text-[var(--color-text-muted)] truncate">Cổng Nông dân</div>
+          </div>
+        </div>
+
+        {renderSidebarNavigation()}
+      </aside>
+
+      {/* Mobile Drawer Sidebar */}
+      <Drawer
+        isOpen={mobileDrawerOpen}
+        onClose={() => setMobileDrawerOpen(false)}
+        position="left"
+        size="sm"
+        title={
+          <span className="inline-flex items-center gap-2">
+            <span className="w-7 h-7 rounded-[var(--radius-md,8px)] bg-[var(--color-brand-primary)] text-white inline-flex items-center justify-center">
+              <Sprout className="w-4 h-4" aria-hidden="true" />
+            </span>
+            <span>MEKAGREEN — Cổng Nông dân</span>
+          </span>
+        }
+      >
+        {renderSidebarNavigation(() => setMobileDrawerOpen(false))}
+      </Drawer>
+
+      {/* Main Column: Topbar + Page Outlet */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="h-14 bg-white border-b border-[var(--color-border-subtle)] px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
+          {/* Mobile menu trigger */}
+          <div className="flex items-center gap-2.5 md:hidden">
+            <button
+              type="button"
+              id="farmer-mobile-menu-btn"
+              onClick={() => setMobileDrawerOpen(true)}
+              aria-label="Mở menu điều hướng"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
+            >
+              <Menu className="w-5 h-5" aria-hidden="true" />
+            </button>
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-[var(--radius-md,8px)] bg-[var(--color-brand-primary)] text-white flex items-center justify-center shrink-0">
+                <Sprout className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <span className="font-heading font-bold text-sm text-[var(--color-brand-dark)]">
+                MEKAGREEN
+              </span>
             </div>
           </div>
 
-          {user && (
-            <div className="p-3 bg-emerald-50 rounded-[var(--radius-md,8px)] border border-emerald-100 text-xs">
-              <div className="font-semibold text-emerald-900">{user.full_name}</div>
-              <div className="text-[11px] text-emerald-700 font-mono">{user.phone}</div>
-              <div className="flex items-center justify-between mt-1 pt-1 border-t border-emerald-200/60">
-                <span className="text-[10px] text-emerald-600 uppercase font-bold">
-                  {user.account_type || 'INDIVIDUAL'}
-                </span>
-                <span
-                  className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
-                    user.is_profile_completed
-                      ? 'bg-emerald-200 text-emerald-900'
-                      : 'bg-amber-100 text-amber-800'
-                  }`}
-                >
-                  {user.is_profile_completed ? 'Đã hoàn tất' : 'Chưa xong'}
-                </span>
-              </div>
-            </div>
-          )}
+          <div className="hidden md:block" />
 
-          <nav className="flex flex-col gap-1 text-sm">
-            <NavLink
-              to="/farmer"
-              end
-              className={({ isActive }) =>
-                `flex items-center gap-2 px-3 py-2 rounded text-xs font-medium transition-colors ${
-                  isActive
-                    ? 'bg-emerald-50 text-emerald-900 font-semibold'
-                    : 'text-slate-700 hover:bg-slate-100'
-                }`
-              }
-            >
-              <LayoutDashboard className="w-4 h-4 text-emerald-700" />
-              Bảng điều khiển
-            </NavLink>
-
-            <NavLink
-              to="/farmer/production-areas"
-              className={({ isActive }) =>
-                `flex items-center gap-2 px-3 py-2 rounded text-xs font-medium transition-colors ${
-                  isActive
-                    ? 'bg-emerald-50 text-emerald-900 font-semibold'
-                    : 'text-slate-700 hover:bg-slate-100'
-                }`
-              }
-            >
-              <Trees className="w-4 h-4 text-emerald-700" />
-              Vùng sản xuất
-            </NavLink>
-
-            <NavLink
-              to="/farmer/profile"
-              className={({ isActive }) =>
-                `flex items-center justify-between px-3 py-2 rounded text-xs font-medium transition-colors ${
-                  isActive
-                    ? 'bg-emerald-50 text-emerald-900 font-semibold'
-                    : 'text-slate-700 hover:bg-slate-100'
-                }`
-              }
-            >
-              <div className="flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-emerald-700" />
-                Hồ sơ Nông hộ
-              </div>
-              {!user?.is_profile_completed && (
-                <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-              )}
-            </NavLink>
-
+          {/* Topbar Right: Globe | User ChevronDown */}
+          <div className="flex items-center gap-2.5 ml-auto">
             <Link
-              to="/marketplace"
-              className="flex items-center gap-2 px-3 py-2 rounded text-slate-700 hover:bg-slate-100 text-xs font-medium transition-colors"
+              to="/"
+              id="farmer-topbar-globe-btn"
+              title="Về website"
+              aria-label="Về website"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:text-[var(--color-text-primary)] transition-colors"
             >
-              <Store className="w-4 h-4 text-slate-500" />
-              Xem Chợ nguồn cung
+              <Globe className="w-4 h-4" aria-hidden="true" />
             </Link>
-          </nav>
-        </div>
 
-        <div className="pt-4 border-t border-slate-100 mt-4 md:mt-0">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleLogout}
-            className="w-full justify-start text-xs text-red-600 hover:bg-red-50 hover:text-red-700"
+            <div
+              data-testid="farmer-topbar-divider"
+              className="h-5 w-px bg-[var(--color-border-default)]"
+              aria-hidden="true"
+            />
+
+            <div ref={userMenuRef} className="relative">
+              <button
+                type="button"
+                id="farmer-topbar-user-btn"
+                title="Tài khoản nông hộ"
+                aria-label="Tài khoản nông hộ"
+                aria-haspopup="menu"
+                aria-expanded={userMenuOpen}
+                onClick={() => setUserMenuOpen((prev) => !prev)}
+                className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
+              >
+                <User className="w-4 h-4" aria-hidden="true" />
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-[var(--color-text-muted)] transition-transform ${
+                    userMenuOpen ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {userMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Menu tài khoản nông hộ"
+                  className="absolute right-0 mt-2 w-56 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-default)] shadow-md py-1.5 z-40"
+                >
+                  {user && (
+                    <div className="px-3.5 py-2 border-b border-[var(--color-border-subtle)]">
+                      <div className="text-xs font-semibold text-[var(--color-text-primary)] truncate">
+                        {user.full_name}
+                      </div>
+                      <div className="text-[11px] text-[var(--color-text-muted)] font-mono mt-0.5">
+                        {user.phone}
+                      </div>
+                    </div>
+                  )}
+
+                  <Link
+                    to="/farmer/profile"
+                    role="menuitem"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-[var(--color-text-primary)] hover:bg-slate-50 transition-colors"
+                  >
+                    <User className="w-4 h-4 text-[var(--color-text-muted)] shrink-0" aria-hidden="true" />
+                    <span>Hồ sơ nông hộ</span>
+                  </Link>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleLogout}
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors cursor-pointer text-left"
+                  >
+                    <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Đăng xuất</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 min-w-0">
+          <Suspense
+            fallback={
+              <div className="min-h-[50vh] flex flex-col items-center justify-center gap-3 p-8">
+                <div
+                  className="w-8 h-8 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin"
+                  aria-hidden="true"
+                />
+                <span className="text-xs font-medium text-stone-500">Đang tải...</span>
+              </div>
+            }
           >
-            <LogOut className="w-3.5 h-3.5 mr-2" />
-            Đăng xuất
-          </Button>
-        </div>
-      </aside>
-
-      <main className="flex-1">
-        <Outlet />
-      </main>
+            <Outlet />
+          </Suspense>
+        </main>
+      </div>
     </div>
   )
 }

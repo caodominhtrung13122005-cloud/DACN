@@ -5,12 +5,10 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
-  ExternalLink,
   FileCheck2,
   FileText,
   Lock,
   MapPin,
-  Phone,
   Send,
   Shield,
   ShieldAlert,
@@ -31,21 +29,14 @@ import {
   ListingStatusBadge,
   QuantityStatus,
   Textarea,
-  useToast,
 } from '../../components/ui'
-import {
-  MOCK_HARVEST_LISTINGS,
-  type HarvestListing,
-} from '../../features/marketplace/mockData'
-
-type ViewerRole = 'GUEST' | 'BUYER'
+import { useAuth } from '../../features/auth'
+import type { HarvestListing } from '../../types/harvestListing'
 
 export function ListingDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const toast = useToast()
-
-  // Viewer demo role switcher (Guest vs Authenticated Buyer)
-  const [viewerRole, setViewerRole] = useState<ViewerRole>('GUEST')
+  const { isAuthenticated, user } = useAuth()
+  const isBuyerAuthenticated = isAuthenticated && user?.role === 'BUYER'
 
   // Proposal Drawer state
   const [isProposalDrawerOpen, setIsProposalDrawerOpen] = useState(false)
@@ -54,28 +45,68 @@ export function ListingDetailPage() {
   const [proposalPickupDate, setProposalPickupDate] = useState('')
   const [proposalPickupMethod, setProposalPickupMethod] = useState<'AT_FARM' | 'AT_COLLECTION_POINT'>('AT_FARM')
   const [proposalNote, setProposalNote] = useState('')
-  const [isSubmittingProposal, setIsSubmittingProposal] = useState(false)
   const [proposalError, setProposalError] = useState<string | null>(null)
 
-  // Find listing by ID or code, fallback to first item
+  // Real data source only (no mock data and no fallback to first item)
+  const listings: HarvestListing[] = useMemo(() => [], [])
+
   const listing: HarvestListing | undefined = useMemo(() => {
-    return MOCK_HARVEST_LISTINGS.find(
-      (item) => item.id === id || item.code === id
-    ) || MOCK_HARVEST_LISTINGS[0]
-  }, [id])
+    if (!id) return undefined
+    return listings.find((item) => item.id === id || item.code === id)
+  }, [id, listings])
 
   if (!listing) {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <EmptyState
-          title="Không tìm thấy bài đăng nguồn cung"
-          description="Nguồn cung nông sản bạn đang tìm kiếm không tồn tại hoặc đã hết hạn hiển thị."
-          action={
-            <Link to="/marketplace">
-              <Button variant="primary">Quay lại Chợ nguồn cung</Button>
+      <div className="bg-[#F8F9F5] min-h-[calc(100vh-64px)] py-8 sm:py-12 text-stone-900">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+          {/* Breadcrumbs */}
+          <nav aria-label="Breadcrumb" className="text-xs text-[var(--color-text-muted)] flex items-center gap-1.5 flex-wrap">
+            <Link to="/" className="hover:text-[var(--color-brand-primary)]">
+              Trang chủ
             </Link>
-          }
-        />
+            <ChevronRight className="w-3 h-3 text-[var(--color-text-disabled)]" />
+            <Link to="/marketplace" className="hover:text-[var(--color-brand-primary)]">
+              Chợ nguồn cung
+            </Link>
+            <ChevronRight className="w-3 h-3 text-[var(--color-text-disabled)]" />
+            <span className="text-[var(--color-text-primary)] font-semibold truncate">
+              {id ? `Mã nguồn cung #${id}` : 'Chi tiết nguồn cung'}
+            </span>
+          </nav>
+
+          <h1 className="sr-only">Chi tiết bài đăng nguồn cung nông sản</h1>
+
+          <Card className="border-[var(--color-border-default)] bg-white shadow-xs p-6 sm:p-10">
+            <EmptyState
+              title="Không tìm thấy bài đăng nguồn cung"
+              description={
+                id
+                  ? `Nguồn cung có mã "${id}" không tồn tại trên máy chủ hoặc chưa được công bố công khai. Hệ thống không hiển thị bản ghi mẫu thay thế.`
+                  : 'Nguồn cung nông sản bạn đang tìm kiếm không tồn tại hoặc đã hết hạn hiển thị.'
+              }
+              action={
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <Link
+                    to="/marketplace"
+                    className="inline-flex items-center justify-center font-heading font-medium text-sm transition-colors rounded-lg px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs"
+                  >
+                    Quay lại Chợ nguồn cung
+                  </Link>
+                  <Link
+                    to="/map"
+                    className="inline-flex items-center justify-center font-heading font-medium text-sm transition-colors rounded-lg px-4 py-2 border border-stone-300 bg-white hover:bg-stone-50 text-stone-700"
+                  >
+                    Xem Bản đồ nông sản
+                  </Link>
+                </div>
+              }
+            />
+          </Card>
+
+          <Alert variant="info" title="Trạng thái tích hợp dữ liệu nguồn cung & đề nghị thu mua">
+            Hệ thống chỉ hiển thị bài đăng nguồn cung và tiếp nhận đề nghị thu mua khi có dữ liệu thực tế từ Backend API. Các thao tác gửi đề nghị thu mua và mở khóa thông tin liên hệ nhà vườn hiện đang tạm khóa để đảm bảo tính toàn vẹn dữ liệu.
+          </Alert>
+        </div>
       </div>
     )
   }
@@ -88,7 +119,6 @@ export function ListingDetailPage() {
   const availablePercent = Math.max(0, 100 - committedPercent - softReservePercent)
 
   const handleOpenProposalDrawer = () => {
-    // Prefill defaults
     setProposalQuantity('')
     setProposalPrice('')
     setProposalPickupDate(listing.expectedHarvestDate)
@@ -100,37 +130,18 @@ export function ListingDetailPage() {
 
   const handleSubmitProposal = (e: React.FormEvent) => {
     e.preventDefault()
-    setProposalError(null)
-
-    const qtyNum = parseFloat(proposalQuantity)
-    if (isNaN(qtyNum) || qtyNum <= 0) {
-      setProposalError('Vui lòng nhập sản lượng đề xuất hợp lệ (lớn hơn 0 tấn).')
-      return
-    }
-
-    if (qtyNum > maxAvailableTons) {
-      setProposalError(`Sản lượng đề xuất (${qtyNum} tấn) không được vượt quá sản lượng còn khả dụng (${maxAvailableTons} tấn).`)
-      return
-    }
-
-    setIsSubmittingProposal(true)
-    setTimeout(() => {
-      setIsSubmittingProposal(false)
-      setIsProposalDrawerOpen(false)
-      toast.success(
-        `Đã gửi đề nghị thu mua ${qtyNum} tấn ${listing.cropName} đến ${listing.farmerName} thành công! Nhà vườn sẽ xem xét và phản hồi trong thời gian sớm nhất.`,
-        'Gửi đề nghị thành công'
-      )
-    }, 600)
+    // Purchase Proposal API is not yet implemented on Backend; never simulate success with setTimeout
+    setProposalError(
+      'Chức năng gửi đề nghị thu mua hiện chưa khả dụng do API Backend chưa được tích hợp. Đề nghị của bạn chưa được lưu.'
+    )
   }
 
   return (
-    <div className="bg-[var(--color-bg-page,#FAFAF7)] min-h-screen py-6 sm:py-8 pb-28 lg:pb-16 text-[var(--color-text-primary)]">
+    <div className="bg-[#F8F9F5] min-h-screen py-6 sm:py-8 pb-28 lg:pb-16 text-stone-900">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
         
-        {/* TOP DEMO SWITCHER & BREADCRUMBS */}
+        {/* BREADCRUMBS */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] pb-4">
-          {/* Breadcrumbs */}
           <nav aria-label="Breadcrumb" className="text-xs text-[var(--color-text-muted)] flex items-center gap-1.5 flex-wrap">
             <Link to="/" className="hover:text-[var(--color-brand-primary)]">
               Trang chủ
@@ -144,35 +155,6 @@ export function ListingDetailPage() {
               {listing.cropName} ({listing.provinceName})
             </span>
           </nav>
-
-          {/* Visual Role Switcher (Guest vs Buyer demo) */}
-          <div className="inline-flex items-center gap-2 self-start sm:self-auto bg-stone-100 p-1 rounded-[var(--radius-md,8px)] border border-[var(--color-border-subtle)] text-xs">
-            <span className="text-[11px] font-semibold text-[var(--color-text-secondary)] px-1.5">
-              Chế độ xem mẫu:
-            </span>
-            <button
-              type="button"
-              onClick={() => setViewerRole('GUEST')}
-              className={`px-2.5 py-1 rounded-[var(--radius-sm,4px)] font-medium transition-colors ${
-                viewerRole === 'GUEST'
-                  ? 'bg-white text-[var(--color-brand-primary)] shadow-xs font-semibold'
-                  : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
-              }`}
-            >
-              Khách vãng lai
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewerRole('BUYER')}
-              className={`px-2.5 py-1 rounded-[var(--radius-sm,4px)] font-medium transition-colors ${
-                viewerRole === 'BUYER'
-                  ? 'bg-[var(--color-brand-primary)] text-white shadow-xs font-semibold'
-                  : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
-              }`}
-            >
-              Bên mua (Buyer)
-            </button>
-          </div>
         </div>
 
         {/* PRODUCT HEADER */}
@@ -560,121 +542,49 @@ export function ListingDetailPage() {
                 </div>
               </div>
 
-              {/* BUYER ACTION CONTROLS */}
+              {/* BUYER ACTION CONTROLS (Honest state: no fake contact unlock, no simulated purchase proposal) */}
               <div className="p-5 space-y-4">
-                {viewerRole === 'GUEST' ? (
-                  /* GUEST STATE: Contact masked + Login requirement */
-                  <div className="space-y-3.5">
-                    <div className="p-3 bg-stone-50 rounded-[var(--radius-md,8px)] border border-stone-200 text-center space-y-1">
-                      <span className="text-xs text-[var(--color-text-muted)] block">
-                        Số điện thoại / Zalo nhà vườn:
-                      </span>
-                      <span className="font-mono font-bold text-sm text-stone-400 tracking-wider">
-                        {listing.phoneHidden}
-                      </span>
-                    </div>
+                <div className="p-3 bg-stone-50 rounded-[var(--radius-md,8px)] border border-stone-200 text-center space-y-1">
+                  <span className="text-xs text-[var(--color-text-muted)] block">
+                    Số điện thoại / Zalo nhà vườn:
+                  </span>
+                  <span className="font-mono font-bold text-sm text-stone-400 tracking-wider">
+                    {listing.phoneHidden}
+                  </span>
+                  <span className="text-[11px] text-stone-500 block">
+                    (Bảo mật thông tin liên hệ cho đến khi xác thực từ máy chủ)
+                  </span>
+                </div>
 
-                    <Link to={`/login?returnUrl=/marketplace/${listing.id}`} className="block w-full">
-                      <Button
-                        variant="secondary"
-                        size="md"
-                        className="w-full justify-center text-xs font-semibold border-stone-300"
-                        icon={<Lock className="w-3.5 h-3.5 text-stone-500" />}
-                      >
-                        Đăng nhập để xem SĐT / Zalo
-                      </Button>
+                {!isBuyerAuthenticated ? (
+                  <div className="space-y-3">
+                    <Link
+                      to={`/login?returnUrl=/marketplace/${listing.id}`}
+                      className="w-full justify-center text-xs font-semibold border border-stone-300 rounded-lg px-4 py-2.5 bg-white hover:bg-stone-50 text-stone-700 transition-colors inline-flex items-center gap-2 shadow-xs"
+                    >
+                      <Lock className="w-3.5 h-3.5 text-stone-500" />
+                      <span>Đăng nhập tài khoản Bên mua (BUYER)</span>
                     </Link>
-
-                    <Link to={`/login?returnUrl=/marketplace/${listing.id}`} className="block w-full">
-                      <Button
-                        variant="primary"
-                        size="md"
-                        className="w-full justify-center text-xs font-semibold"
-                        icon={<Send className="w-3.5 h-3.5" />}
-                      >
-                        Đăng nhập để gửi đề nghị thu mua
-                      </Button>
-                    </Link>
-
                     <p className="text-[11px] text-[var(--color-text-muted)] text-center leading-relaxed">
-                      Bên mua cần đăng nhập tài khoản để mở khóa thông tin liên lạc trực tiếp và gửi đề xuất thu mua chính thức.
+                      Bên mua cần đăng nhập tài khoản để thực hiện kết nối khi chức năng thu mua được kích hoạt.
                     </p>
                   </div>
                 ) : (
-                  /* AUTHENTICATED BUYER STATE: Direct Call/Zalo + Submit Proposal */
-                  <div className="space-y-3.5">
-                    {/* Action 1: Direct Contact (Off-platform) */}
-                    <div className="space-y-1.5">
-                      <span className="text-xs font-semibold text-[var(--color-text-secondary)] block">
-                        Liên hệ trực tiếp với nhà vườn:
-                      </span>
-                      <div className="grid grid-cols-2 gap-2">
-                        <a
-                          href={`tel:${listing.phoneDisplay.replace(/\s+/g, '')}`}
-                          className="w-full"
-                          title={`Gọi điện thoại ${listing.phoneDisplay}`}
-                        >
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            className="w-full justify-center text-xs font-semibold border-emerald-300 text-emerald-800 hover:bg-emerald-50"
-                            icon={<Phone className="w-3.5 h-3.5" />}
-                          >
-                            Gọi {listing.phoneDisplay}
-                          </Button>
-                        </a>
-                        <a
-                          href={`https://zalo.me/${listing.zaloPhone}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="w-full"
-                          title="Nhắn tin qua ứng dụng Zalo"
-                        >
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            className="w-full justify-center text-xs font-semibold border-sky-300 text-sky-800 hover:bg-sky-50"
-                            icon={<ExternalLink className="w-3.5 h-3.5" />}
-                          >
-                            Nhắn Zalo
-                          </Button>
-                        </a>
-                      </div>
-                      <p className="text-[11px] text-[var(--color-text-muted)] leading-tight pt-0.5">
-                        * Bên mua có thể chủ động liên hệ trực tiếp ngoài sàn bất cứ lúc nào mà không bắt buộc phải gửi đề nghị trước.
-                      </p>
-                    </div>
+                  <div className="space-y-3">
+                    <Alert variant="warning" title="Chưa tích hợp API đề nghị thu mua">
+                      Chức năng gửi đề nghị thu mua và mở khóa liên hệ trực tiếp đang chờ tích hợp API Backend. Hệ thống không thực hiện giao dịch giả lập.
+                    </Alert>
 
-                    <div className="border-t border-[var(--color-border-subtle)] pt-3.5 space-y-2">
-                      <span className="text-xs font-semibold text-[var(--color-text-secondary)] block">
-                        Đề xuất thu mua trên sàn:
-                      </span>
-                      
-                      {listing.status === 'FULLY_COMMITTED' ? (
-                        <Button
-                          variant="secondary"
-                          size="lg"
-                          disabled
-                          className="w-full justify-center text-xs font-semibold opacity-60 cursor-not-allowed"
-                        >
-                          Đã chốt toàn bộ sản lượng
-                        </Button>
-                      ) : (
-                        <Button
-                          variant="primary"
-                          size="lg"
-                          onClick={handleOpenProposalDrawer}
-                          className="w-full justify-center text-sm font-semibold shadow-xs"
-                          icon={<Send className="w-4 h-4" />}
-                        >
-                          Gửi đề nghị thu mua →
-                        </Button>
-                      )}
-
-                      <p className="text-[11px] text-[var(--color-text-muted)] leading-tight">
-                        Gửi đề xuất khối lượng, giá mua và ngày cắt trái để tiến tới Thỏa thuận thu mua chính thức.
-                      </p>
-                    </div>
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      disabled
+                      onClick={handleOpenProposalDrawer}
+                      className="w-full justify-center text-sm font-semibold opacity-60 cursor-not-allowed"
+                      icon={<Send className="w-4 h-4" />}
+                    >
+                      Chưa mở gửi đề nghị thu mua
+                    </Button>
                   </div>
                 )}
               </div>
@@ -703,76 +613,48 @@ export function ListingDetailPage() {
 
       {/* MOBILE STICKY BOTTOM BAR (64px) */}
       <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-[var(--color-border-default)] shadow-lg px-4 py-2.5 flex items-center justify-between gap-3 min-h-[64px]">
-        {viewerRole === 'GUEST' ? (
-          <div className="flex items-center justify-between w-full gap-3">
-            <div className="min-w-0">
-              <span className="text-[11px] text-[var(--color-text-muted)] block truncate">
-                {listing.cropName} • {listing.variety}
-              </span>
-              <span className="text-xs font-semibold text-emerald-800 truncate block">
-                {listing.remainingQuantityText}
-              </span>
-            </div>
-            <Link to={`/login?returnUrl=/marketplace/${listing.id}`} className="shrink-0">
-              <Button variant="primary" size="sm" className="text-xs font-semibold">
-                🔒 Đăng nhập liên hệ
-              </Button>
+        <div className="flex items-center justify-between w-full gap-3">
+          <div className="min-w-0">
+            <span className="text-[11px] text-[var(--color-text-muted)] block truncate">
+              {listing.cropName} • {listing.variety}
+            </span>
+            <span className="text-xs font-semibold text-emerald-800 truncate block">
+              {listing.remainingQuantityText}
+            </span>
+          </div>
+          {!isBuyerAuthenticated ? (
+            <Link
+              to={`/login?returnUrl=/marketplace/${listing.id}`}
+              className="shrink-0 text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white transition-colors inline-flex items-center gap-1 shadow-xs"
+            >
+              🔒 Đăng nhập
             </Link>
-          </div>
-        ) : (
-          <div className="flex items-center justify-between w-full gap-2">
-            <div className="flex items-center gap-1.5 shrink-0">
-              <a
-                href={`tel:${listing.phoneDisplay.replace(/\s+/g, '')}`}
-                className="inline-block"
-              >
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="text-xs px-2.5 border-emerald-300 text-emerald-800"
-                  icon={<Phone className="w-3.5 h-3.5" />}
-                >
-                  Gọi / Zalo
-                </Button>
-              </a>
-            </div>
-
-            <div className="flex-1 min-w-0">
-              {listing.status === 'FULLY_COMMITTED' ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled
-                  className="w-full text-xs font-semibold opacity-60"
-                >
-                  Đã chốt hết
-                </Button>
-              ) : (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={handleOpenProposalDrawer}
-                  className="w-full text-xs font-semibold"
-                  icon={<Send className="w-3 h-3" />}
-                >
-                  Gửi đề nghị thu mua
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
+          ) : (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled
+              className="text-xs font-semibold opacity-60 cursor-not-allowed shrink-0"
+            >
+              Chờ tích hợp API thu mua
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* T-03-DRAWER: SUBMIT PURCHASE PROPOSAL DRAWER */}
       <Drawer
         isOpen={isProposalDrawerOpen}
-        onClose={() => !isSubmittingProposal && setIsProposalDrawerOpen(false)}
+        onClose={() => setIsProposalDrawerOpen(false)}
         title="Gửi đề nghị thu mua nông sản"
         description="Đề xuất khối lượng và mức giá mua trực tiếp đến nhà vườn trên MEKAGREEN"
         size="lg"
       >
         <form onSubmit={handleSubmitProposal} className="space-y-5 text-sm">
-          
+          <Alert variant="warning" title="Chức năng đang chờ tích hợp API Backend">
+            Hiện tại máy chủ chưa cung cấp API lưu đề nghị thu mua. Thao tác gửi được vô hiệu hóa để không tạo trạng thái thành công giả lập.
+          </Alert>
+
           {/* Listing Summary Card */}
           <div className="p-3.5 bg-stone-50 rounded-[var(--radius-md,8px)] border border-[var(--color-border-subtle)] space-y-1.5">
             <div className="flex items-center justify-between text-xs">
@@ -794,7 +676,7 @@ export function ListingDetailPage() {
 
           {/* Error alert if validation fails */}
           {proposalError && (
-            <Alert variant="error" title="Lỗi nhập liệu">
+            <Alert variant="error" title="Không thể gửi đề nghị">
               {proposalError}
             </Alert>
           )}
@@ -810,15 +692,12 @@ export function ListingDetailPage() {
               step="0.1"
               min="0.1"
               max={maxAvailableTons}
-              required
+              disabled
               placeholder={`Tối đa ${maxAvailableTons} tấn`}
               value={proposalQuantity}
               onChange={(e) => setProposalQuantity(e.target.value)}
               className="w-full text-sm"
             />
-            <span className="text-[11px] text-[var(--color-text-muted)] block">
-              Sản lượng đề xuất không được vượt quá <strong>{maxAvailableTons} tấn</strong> còn khả dụng.
-            </span>
           </div>
 
           {/* Field 2: Proposed Price */}
@@ -829,15 +708,12 @@ export function ListingDetailPage() {
             <Input
               id="proposal-price"
               type="text"
-              required
+              disabled
               placeholder="Ví dụ: 75.000 hoặc Thỏa thuận khi xem vườn"
               value={proposalPrice}
               onChange={(e) => setProposalPrice(e.target.value)}
               className="w-full text-sm"
             />
-            <span className="text-[11px] text-[var(--color-text-muted)] block">
-              Gợi ý: {listing.referencePrice}
-            </span>
           </div>
 
           {/* Field 3: Expected Pickup Date */}
@@ -848,14 +724,11 @@ export function ListingDetailPage() {
             <Input
               id="proposal-pickup-date"
               type="date"
-              required
+              disabled
               value={proposalPickupDate}
               onChange={(e) => setProposalPickupDate(e.target.value)}
               className="w-full text-sm"
             />
-            <span className="text-[11px] text-[var(--color-text-muted)] block">
-              Khung thời gian thu hoạch của nhà vườn: từ <strong>{listing.harvestDateText}</strong> ({listing.harvestWindowDays} ngày).
-            </span>
           </div>
 
           {/* Field 4: Pickup Method */}
@@ -863,27 +736,27 @@ export function ListingDetailPage() {
             <label className="text-xs font-semibold text-[var(--color-text-primary)] block">
               Phương thức nhận hàng dự kiến:
             </label>
-            <div className="space-y-2 text-xs">
-              <label className="flex items-center gap-2 p-2.5 rounded border border-[var(--color-border-subtle)] bg-stone-50 cursor-pointer hover:bg-stone-100/70">
+            <div className="space-y-2 text-xs opacity-60">
+              <label className="flex items-center gap-2 p-2.5 rounded border border-[var(--color-border-subtle)] bg-stone-50">
                 <input
                   type="radio"
                   name="pickup-method"
+                  disabled
                   checked={proposalPickupMethod === 'AT_FARM'}
                   onChange={() => setProposalPickupMethod('AT_FARM')}
-                  className="text-emerald-700 focus:ring-emerald-600"
                 />
                 <span className="font-medium text-[var(--color-text-primary)]">
                   Đến tận vườn cắt trái / tự vận chuyển
                 </span>
               </label>
 
-              <label className="flex items-center gap-2 p-2.5 rounded border border-[var(--color-border-subtle)] bg-stone-50 cursor-pointer hover:bg-stone-100/70">
+              <label className="flex items-center gap-2 p-2.5 rounded border border-[var(--color-border-subtle)] bg-stone-50">
                 <input
                   type="radio"
                   name="pickup-method"
+                  disabled
                   checked={proposalPickupMethod === 'AT_COLLECTION_POINT'}
                   onChange={() => setProposalPickupMethod('AT_COLLECTION_POINT')}
-                  className="text-emerald-700 focus:ring-emerald-600"
                 />
                 <span className="font-medium text-[var(--color-text-primary)]">
                   Nhận tại điểm tập kết xã / trung tâm thu gom
@@ -895,11 +768,12 @@ export function ListingDetailPage() {
           {/* Field 5: Notes & Conditions */}
           <div className="space-y-1.5">
             <label htmlFor="proposal-notes" className="text-xs font-semibold text-[var(--color-text-primary)] block">
-              Ghi chú & Điều khoản thương lượng thêm (Tùy chọn)
+              Ghi chú &amp; Điều khoản thương lượng thêm (Tùy chọn)
             </label>
             <Textarea
               id="proposal-notes"
               rows={3}
+              disabled
               placeholder="Yêu cầu về tiêu chuẩn phân loại trái, cọc trước, cung cấp sọt đóng gói, lịch khảo sát vườn..."
               value={proposalNote}
               onChange={(e) => setProposalNote(e.target.value)}
@@ -913,19 +787,18 @@ export function ListingDetailPage() {
               type="button"
               variant="secondary"
               size="md"
-              disabled={isSubmittingProposal}
               onClick={() => setIsProposalDrawerOpen(false)}
             >
-              Hủy / Đóng
+              Đóng
             </Button>
             <Button
               type="submit"
               variant="primary"
               size="md"
-              disabled={isSubmittingProposal}
-              icon={isSubmittingProposal ? undefined : <Send className="w-3.5 h-3.5" />}
+              disabled
+              icon={<Send className="w-3.5 h-3.5" />}
             >
-              {isSubmittingProposal ? 'Đang gửi đề nghị...' : 'Gửi đề nghị thu mua'}
+              Chưa tích hợp API gửi đề nghị
             </Button>
           </div>
         </form>
