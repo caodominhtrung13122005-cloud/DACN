@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AlertCircle, Eye, EyeOff, Lock, LogIn, Mail } from 'lucide-react'
 import { Alert } from '../../components/ui'
 import { useAuth } from '../../features/auth'
+import { AUTH_SUSPENDED_NOTICE_KEY } from '../../services/api/client'
 import axios from 'axios'
 import type { UserRole } from '../../types/auth'
 
@@ -52,7 +53,18 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [rememberMe, setRememberMe] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [errorMessage, setErrorMessage] = useState('')
+  const [errorMessage, setErrorMessage] = useState(() => {
+    try {
+      const suspendedNotice = sessionStorage.getItem(AUTH_SUSPENDED_NOTICE_KEY)
+      if (suspendedNotice) {
+        sessionStorage.removeItem(AUTH_SUSPENDED_NOTICE_KEY)
+        return suspendedNotice
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return ''
+  })
   const [infoNotice, setInfoNotice] = useState('')
 
   const handleLogin = async (e: FormEvent) => {
@@ -83,7 +95,10 @@ export function LoginPage() {
 
       const searchParams = new URLSearchParams(location.search)
       const queryRedirect = searchParams.get('redirect')
-      const stateFrom = (location.state as { from?: { pathname?: string } })?.from?.pathname
+      const stateFromObj = (location.state as { from?: { pathname?: string; search?: string } })?.from
+      const stateFrom = stateFromObj?.pathname
+        ? `${stateFromObj.pathname}${stateFromObj.search || ''}`
+        : undefined
 
       const safeRedirect =
         getSafeRedirectPath(queryRedirect, user.role) ??
@@ -95,7 +110,7 @@ export function LoginPage() {
       if (axios.isAxiosError(err)) {
         if (!err.response) {
           setErrorMessage(
-            'Không thể kết nối đến máy chủ Backend (http://localhost:8000). Vui lòng kiểm tra Laragon MySQL và khởi động lại Frontend/Backend.'
+            'Không thể kết nối đến máy chủ hệ thống. Vui lòng kiểm tra kết nối mạng và thử lại sau ít phút.'
           )
         } else if (err.response.status === 422) {
           setErrorMessage(err.response.data?.message || 'Thông tin đăng nhập không chính xác.')

@@ -113,6 +113,8 @@ export interface ApiProcurementAgreement {
   farmer_confirmed_at: string | null
   buyer_confirmed_at: string | null
   confirmed_at: string | null
+  farmer_completed_at: string | null
+  buyer_completed_at: string | null
   completed_at: string | null
   completed_by_user_id: number | null
   status: AgreementStatus

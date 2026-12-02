@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 import { authService } from '../../services/api/authService'
+import { AUTH_SUSPENDED_EVENT, AUTH_SUSPENDED_NOTICE_KEY } from '../../services/api/client'
 import type { LoginPayload, RegisterPayload, User } from '../../types/auth'
 
 export interface SessionRecoveryError {
@@ -108,6 +109,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // 403 on GET /api/me: Only occurs when account is SUSPENDED (EnsureUserIsActive)
         // Regular resource-level 403 errors from other endpoints never call refreshUser/logout
         if (status === 403 && (responseCode === 'ACCOUNT_SUSPENDED' || !responseCode)) {
+          try {
+            if (typeof window !== 'undefined' && responseMessage) {
+              sessionStorage.setItem(AUTH_SUSPENDED_NOTICE_KEY, responseMessage)
+            }
+          } catch {
+            // Ignore storage errors
+          }
           setUserSynced(null)
           setAuthSessionHint(false)
           setSessionError(null)
@@ -154,6 +162,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       void Promise.resolve().then(() => refreshUser())
     }
   }, [refreshUser])
+
+  // Sync mid-session account suspension immediately across SPA portals
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const handleAccountSuspended = () => {
+      setUserSynced(null)
+      setAuthSessionHint(false)
+      setSessionError(null)
+    }
+    window.addEventListener(AUTH_SUSPENDED_EVENT, handleAccountSuspended)
+    return () => window.removeEventListener(AUTH_SUSPENDED_EVENT, handleAccountSuspended)
+  }, [setUserSynced])
 
   const login = async (payload: LoginPayload): Promise<User> => {
     const res = await authService.login(payload)

@@ -63,6 +63,7 @@ class FarmerHarvestListingResource extends JsonResource
                 : $latestRejectionLog?->reason,
             'moderated_at' => $this->moderated_at?->toIso8601String(),
             'published_at' => $this->published_at?->toIso8601String(),
+            'public_stats_consent' => (bool) $this->is_public_map_consented,
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
             'crop_season' => $season ? [

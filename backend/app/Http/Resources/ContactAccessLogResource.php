@@ -26,7 +26,6 @@ class ContactAccessLogResource extends JsonResource
             'actor_role' => $actor?->role,
             'harvest_listing_id' => $this->harvest_listing_id,
             'contact_type' => $this->contact_type,
-            'ip_address' => $this->ip_address,
             'accessed_at' => $this->accessed_at?->toIso8601String(),
         ];
     }

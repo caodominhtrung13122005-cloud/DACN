@@ -43,6 +43,7 @@ import {
   getPickupMethodLabel,
 } from '../../features/farming/constants/farmerLabels'
 import { connectionCoreService } from '../../services/api/connectionCoreService'
+import type { ApiPaginationMeta } from '../../features/farming/types/apiContract'
 import type {
   AgreementStatus,
   ApiAgreementContactPayload,
@@ -86,11 +87,15 @@ export function FarmerProposalsPage() {
 
   // Lists state
   const [proposals, setProposals] = useState<ApiPurchaseProposal[]>([])
+  const [proposalsPage, setProposalsPage] = useState<number>(1)
+  const [proposalsMeta, setProposalsMeta] = useState<ApiPaginationMeta | null>(null)
   const [pendingProposalCount, setPendingProposalCount] = useState<number>(0)
   const [loadingProposals, setLoadingProposals] = useState<boolean>(true)
   const [proposalsError, setProposalsError] = useState<string | null>(null)
 
   const [agreements, setAgreements] = useState<ApiProcurementAgreement[]>([])
+  const [agreementsPage, setAgreementsPage] = useState<number>(1)
+  const [agreementsMeta, setAgreementsMeta] = useState<ApiPaginationMeta | null>(null)
   const [pendingAgreementCount, setPendingAgreementCount] = useState<number>(0)
   const [loadingAgreements, setLoadingAgreements] = useState<boolean>(true)
   const [agreementsError, setAgreementsError] = useState<string | null>(null)
@@ -125,6 +130,10 @@ export function FarmerProposalsPage() {
   const [confirmTarget, setConfirmTarget] = useState<ApiProcurementAgreement | null>(null)
   const [confirming, setConfirming] = useState<boolean>(false)
 
+  // Dual-Party Complete Agreement Modal
+  const [completeTarget, setCompleteTarget] = useState<ApiProcurementAgreement | null>(null)
+  const [completing, setCompleting] = useState<boolean>(false)
+
   // Cancel Agreement Modal
   const [cancelTarget, setCancelTarget] = useState<ApiProcurementAgreement | null>(null)
   const [cancelReason, setCancelReason] = useState<string>('')
@@ -145,7 +154,7 @@ export function FarmerProposalsPage() {
   const agreementsReqRef = useRef(0)
 
   const fetchProposals = useCallback(
-    async (statusFilter: ProposalStatus | 'ALL') => {
+    async (statusFilter: ProposalStatus | 'ALL', pageNum: number = 1) => {
       const reqId = proposalsReqRef.current + 1
       proposalsReqRef.current = reqId
       setLoadingProposals(true)
@@ -155,7 +164,8 @@ export function FarmerProposalsPage() {
         const [listRes, pendingRes] = await Promise.all([
           connectionCoreService.getFarmerProposals({
             status: statusFilter,
-            per_page: 50,
+            page: pageNum,
+            per_page: 20,
           }),
           connectionCoreService.getFarmerProposals({
             status: 'PENDING',
@@ -165,6 +175,7 @@ export function FarmerProposalsPage() {
 
         if (proposalsReqRef.current !== reqId) return
         setProposals(listRes.data)
+        setProposalsMeta(listRes.meta ?? null)
         setPendingProposalCount(pendingRes.meta?.total ?? pendingRes.data.length)
       } catch (err) {
         if (proposalsReqRef.current !== reqId) return
@@ -183,7 +194,7 @@ export function FarmerProposalsPage() {
   )
 
   const fetchAgreements = useCallback(
-    async (statusFilter: AgreementStatus | 'ALL') => {
+    async (statusFilter: AgreementStatus | 'ALL', pageNum: number = 1) => {
       const reqId = agreementsReqRef.current + 1
       agreementsReqRef.current = reqId
       setLoadingAgreements(true)
@@ -193,7 +204,8 @@ export function FarmerProposalsPage() {
         const [listRes, pendingRes] = await Promise.all([
           connectionCoreService.getFarmerAgreements({
             status: statusFilter,
-            per_page: 50,
+            page: pageNum,
+            per_page: 20,
           }),
           connectionCoreService.getFarmerAgreements({
             status: 'PENDING_CONFIRMATION',
@@ -203,6 +215,7 @@ export function FarmerProposalsPage() {
 
         if (agreementsReqRef.current !== reqId) return
         setAgreements(listRes.data)
+        setAgreementsMeta(listRes.meta ?? null)
         setPendingAgreementCount(pendingRes.meta?.total ?? pendingRes.data.length)
       } catch (err) {
         if (agreementsReqRef.current !== reqId) return
@@ -221,12 +234,12 @@ export function FarmerProposalsPage() {
   )
 
   useEffect(() => {
-    void Promise.resolve().then(() => fetchProposals(proposalStatusFilter))
-  }, [fetchProposals, proposalStatusFilter])
+    void Promise.resolve().then(() => fetchProposals(proposalStatusFilter, proposalsPage))
+  }, [fetchProposals, proposalStatusFilter, proposalsPage])
 
   useEffect(() => {
-    void Promise.resolve().then(() => fetchAgreements(agreementStatusFilter))
-  }, [fetchAgreements, agreementStatusFilter])
+    void Promise.resolve().then(() => fetchAgreements(agreementStatusFilter, agreementsPage))
+  }, [fetchAgreements, agreementStatusFilter, agreementsPage])
 
   const handleSwitchTab = (tab: PageTab) => {
     setActiveTab(tab)
@@ -241,10 +254,10 @@ export function FarmerProposalsPage() {
 
   const refreshAll = useCallback(async () => {
     await Promise.all([
-      fetchProposals(proposalStatusFilter),
-      fetchAgreements(agreementStatusFilter),
+      fetchProposals(proposalStatusFilter, proposalsPage),
+      fetchAgreements(agreementStatusFilter, agreementsPage),
     ])
-  }, [fetchProposals, fetchAgreements, proposalStatusFilter, agreementStatusFilter])
+  }, [fetchProposals, fetchAgreements, proposalStatusFilter, proposalsPage, agreementStatusFilter, agreementsPage])
 
   // ---- Proposal Detail ----
   const handleOpenProposalDetail = async (proposal: ApiPurchaseProposal) => {
@@ -414,6 +427,47 @@ export function FarmerProposalsPage() {
       await refreshAll()
     } finally {
       setConfirming(false)
+    }
+  }
+
+  // ---- Dual-Party Complete Agreement ----
+  const handleSubmitCompleteAgreement = async () => {
+    if (!completeTarget || completing) return
+    setCompleting(true)
+    setBanner(null)
+
+    try {
+      const res = await connectionCoreService.completeAgreement(completeTarget.id)
+      setCompleteTarget(null)
+      if (detailAgreement?.id === res.data.id) {
+        setDetailAgreement(res.data)
+      }
+      setBanner({
+        variant: 'success',
+        title: res.fully_completed
+          ? 'Thỏa thuận đã hoàn tất (hai bên xác nhận)'
+          : 'Đã ghi nhận xác nhận hoàn tất của nhà vườn',
+        text: res.message,
+      })
+      await refreshAll()
+    } catch (err) {
+      const status = getHttpStatus(err)
+      const parsed = parseApiValidationError(
+        err,
+        'Không thể xác nhận hoàn tất thỏa thuận lúc này.',
+      )
+      setCompleteTarget(null)
+      setBanner({
+        variant: status === 409 ? 'warning' : 'error',
+        title:
+          status === 409
+            ? 'Thỏa thuận đã có thay đổi trạng thái'
+            : 'Không thể xác nhận hoàn tất thỏa thuận',
+        text: parsed.message,
+      })
+      await refreshAll()
+    } finally {
+      setCompleting(false)
     }
   }
 
@@ -673,9 +727,10 @@ export function FarmerProposalsPage() {
                 id="proposal-status-filter"
                 aria-label="Lọc theo trạng thái đề nghị"
                 value={proposalStatusFilter}
-                onChange={(e) =>
+                onChange={(e) => {
                   setProposalStatusFilter(e.target.value as ProposalStatus | 'ALL')
-                }
+                  setProposalsPage(1)
+                }}
               >
                 <option value="ALL">Tất cả trạng thái đề nghị</option>
                 <option value="PENDING">Chờ phản hồi</option>
@@ -926,6 +981,35 @@ export function FarmerProposalsPage() {
               })}
             </div>
           )}
+
+          {!loadingProposals && !proposalsError && proposalsMeta && proposalsMeta.last_page > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg,12px)] border border-[var(--color-border-default)] bg-white px-4 py-3 text-xs text-[var(--color-text-muted)] shadow-[var(--shadow-subtle)]">
+              <span>
+                Trang <strong>{proposalsMeta.current_page}</strong> / {proposalsMeta.last_page} (Tổng{' '}
+                {proposalsMeta.total} đề nghị)
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={proposalsMeta.current_page <= 1}
+                  onClick={() => setProposalsPage((p) => Math.max(1, p - 1))}
+                >
+                  Trang trước
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={proposalsMeta.current_page >= proposalsMeta.last_page}
+                  onClick={() => setProposalsPage((p) => p + 1)}
+                >
+                  Trang sau
+                </Button>
+              </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -941,9 +1025,10 @@ export function FarmerProposalsPage() {
                 id="agreement-status-filter"
                 aria-label="Lọc theo trạng thái thỏa thuận"
                 value={agreementStatusFilter}
-                onChange={(e) =>
+                onChange={(e) => {
                   setAgreementStatusFilter(e.target.value as AgreementStatus | 'ALL')
-                }
+                  setAgreementsPage(1)
+                }}
               >
                 <option value="ALL">Tất cả trạng thái thỏa thuận</option>
                 <option value="PENDING_CONFIRMATION">Chờ hai bên xác nhận</option>
@@ -1035,6 +1120,9 @@ export function FarmerProposalsPage() {
                 const canFarmerConfirm =
                   agreement.status === 'PENDING_CONFIRMATION' &&
                   agreement.farmer_confirmed_at === null
+                const canFarmerComplete =
+                  agreement.status === 'CONFIRMED' &&
+                  agreement.farmer_completed_at === null
                 const canCancel = agreement.status === 'PENDING_CONFIRMATION'
                 const listing = agreement.listing_summary
 
@@ -1128,6 +1216,20 @@ export function FarmerProposalsPage() {
                               Xem liên hệ thương nhân
                             </Button>
                           )}
+
+                          {canFarmerComplete && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setCompleteTarget(agreement)}
+                              icon={<FileCheck2 className="w-3.5 h-3.5 text-emerald-700" />}
+                              className="text-emerald-800 border-emerald-300 hover:bg-emerald-50"
+                              data-testid={`farmer-complete-agreement-btn-${agreement.id}`}
+                            >
+                              Xác nhận hoàn tất
+                            </Button>
+                          )}
                         </div>
                       </div>
 
@@ -1187,6 +1289,65 @@ export function FarmerProposalsPage() {
                           </div>
                         </div>
                       </div>
+
+                      {/* Dual-Party Completion Progress (shown once CONFIRMED or COMPLETED) */}
+                      {(agreement.status === 'CONFIRMED' || agreement.status === 'COMPLETED') && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-[var(--radius-md,8px)] bg-emerald-50/40 border border-emerald-200/70 text-xs">
+                          <div className="flex items-center gap-2">
+                            <FileCheck2
+                              className={`w-4 h-4 shrink-0 ${
+                                agreement.farmer_completed_at
+                                  ? 'text-emerald-600'
+                                  : 'text-slate-300'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <div>
+                              <span className="font-semibold text-[var(--color-text-primary)]">
+                                Nhà vườn xác nhận hoàn tất:{' '}
+                              </span>
+                              <span
+                                className={
+                                  agreement.farmer_completed_at
+                                    ? 'text-emerald-800 font-medium'
+                                    : 'text-[var(--color-text-muted)]'
+                                }
+                              >
+                                {agreement.farmer_completed_at
+                                  ? formatViDateTime(agreement.farmer_completed_at)
+                                  : 'Chưa xác nhận'}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <FileCheck2
+                              className={`w-4 h-4 shrink-0 ${
+                                agreement.buyer_completed_at
+                                  ? 'text-emerald-600'
+                                  : 'text-slate-300'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <div>
+                              <span className="font-semibold text-[var(--color-text-primary)]">
+                                Thương nhân xác nhận hoàn tất:{' '}
+                              </span>
+                              <span
+                                className={
+                                  agreement.buyer_completed_at
+                                    ? 'text-emerald-800 font-medium'
+                                    : 'text-[var(--color-text-muted)]'
+                                }
+                              >
+                                {agreement.buyer_completed_at
+                                  ? formatViDateTime(agreement.buyer_completed_at)
+                                  : 'Chưa xác nhận'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
 
                       {/* Agreement Terms & Server Accounting */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
@@ -1326,6 +1487,35 @@ export function FarmerProposalsPage() {
                   </Card>
                 )
               })}
+            </div>
+          )}
+
+          {!loadingAgreements && !agreementsError && agreementsMeta && agreementsMeta.last_page > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg,12px)] border border-[var(--color-border-default)] bg-white px-4 py-3 text-xs text-[var(--color-text-muted)] shadow-[var(--shadow-subtle)]">
+              <span>
+                Trang <strong>{agreementsMeta.current_page}</strong> / {agreementsMeta.last_page} (Tổng{' '}
+                {agreementsMeta.total} thỏa thuận)
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={agreementsMeta.current_page <= 1}
+                  onClick={() => setAgreementsPage((p) => Math.max(1, p - 1))}
+                >
+                  Trang trước
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={agreementsMeta.current_page >= agreementsMeta.last_page}
+                  onClick={() => setAgreementsPage((p) => p + 1)}
+                >
+                  Trang sau
+                </Button>
+              </div>
             </div>
           )}
         </section>
@@ -1736,9 +1926,32 @@ export function FarmerProposalsPage() {
                   <strong>{formatViDateTime(detailAgreement.confirmed_at)}</strong>
                 </div>
               )}
+              {(detailAgreement.status === 'CONFIRMED' || detailAgreement.status === 'COMPLETED') && (
+                <>
+                  <div className="pt-1.5 mt-1.5 border-t border-[var(--color-border-subtle)] font-semibold text-[var(--color-text-primary)]">
+                    Xác nhận hoàn tất hai chiều
+                  </div>
+                  <div>
+                    Nhà vườn báo hoàn tất:{' '}
+                    <strong>
+                      {detailAgreement.farmer_completed_at
+                        ? formatViDateTime(detailAgreement.farmer_completed_at)
+                        : 'Chưa xác nhận'}
+                    </strong>
+                  </div>
+                  <div>
+                    Thương nhân báo hoàn tất:{' '}
+                    <strong>
+                      {detailAgreement.buyer_completed_at
+                        ? formatViDateTime(detailAgreement.buyer_completed_at)
+                        : 'Chưa xác nhận'}
+                    </strong>
+                  </div>
+                </>
+              )}
               {detailAgreement.completed_at && (
                 <div className="text-sky-900">
-                  Ghi nhận hoàn tất lúc:{' '}
+                  Ghi nhận hoàn tất hai chiều lúc:{' '}
                   <strong>{formatViDateTime(detailAgreement.completed_at)}</strong>
                 </div>
               )}
@@ -1774,6 +1987,22 @@ export function FarmerProposalsPage() {
                   Xem liên hệ thương nhân
                 </Button>
               )}
+              {detailAgreement.status === 'CONFIRMED' &&
+                detailAgreement.farmer_completed_at === null && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    icon={<FileCheck2 className="w-3.5 h-3.5" />}
+                    onClick={() => {
+                      const target = detailAgreement
+                      setDetailAgreement(null)
+                      setCompleteTarget(target)
+                    }}
+                  >
+                    Xác nhận hoàn tất
+                  </Button>
+                )}
               {detailAgreement.status === 'PENDING_CONFIRMATION' &&
                 detailAgreement.farmer_confirmed_at === null && (
                   <Button
@@ -1841,6 +2070,56 @@ export function FarmerProposalsPage() {
                 data-testid="confirm-agreement-modal-btn"
               >
                 {confirming ? 'Đang xác nhận...' : 'Xác nhận thỏa thuận'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* =================================================================== */}
+      {/* MODAL 5B: DUAL-PARTY COMPLETE AGREEMENT                              */}
+      {/* =================================================================== */}
+      <Modal
+        isOpen={completeTarget !== null}
+        onClose={() => !completing && setCompleteTarget(null)}
+        title="Xác nhận hoàn tất giao nhận"
+        size="md"
+      >
+        {completeTarget && (
+          <div className="space-y-4 text-sm">
+            <p className="text-[var(--color-text-secondary)] leading-relaxed">
+              Xác nhận đã hoàn tất giao nhận cho thỏa thuận <strong>{completeTarget.code}</strong> (
+              <strong>{formatKgValue(completeTarget.agreed_quantity_kg)}</strong>{' '}
+              {completeTarget.agreed_crop_name} — {completeTarget.agreed_variety}) với{' '}
+              <strong>{completeTarget.buyer_summary.company_name}</strong>.
+            </p>
+
+            <Alert variant="info">
+              {completeTarget.buyer_completed_at
+                ? 'Thương nhân đã xác nhận hoàn tất trước đó. Khi bạn bấm xác nhận, thỏa thuận sẽ chính thức chuyển sang trạng thái Hoàn tất (quyền xem liên hệ SĐT/Email thương nhân vẫn được giữ nguyên).'
+                : 'Sau khi bạn xác nhận, hệ thống sẽ chờ thương nhân xác nhận hoàn tất nốt. Thỏa thuận chỉ chuyển sang Hoàn tất khi cả hai bên cùng xác nhận.'}
+            </Alert>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={completing}
+                onClick={() => setCompleteTarget(null)}
+              >
+                Quay lại
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={completing}
+                loading={completing}
+                onClick={() => void handleSubmitCompleteAgreement()}
+                data-testid="farmer-complete-agreement-modal-btn"
+              >
+                {completing ? 'Đang xác nhận...' : 'Xác nhận hoàn tất'}
               </Button>
             </div>
           </div>

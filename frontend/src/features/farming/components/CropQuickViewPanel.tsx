@@ -203,10 +203,11 @@ export function CropQuickViewPanel({
 
           {isPublished && (
             <Link
+              id="view-crop-knowledge-btn"
               to={`/farming-solutions/crops/${crop.slug}`}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold text-[#087F5B] bg-white hover:bg-[#E9F7EE] border border-[#087F5B]/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B]"
+              className="inline-flex items-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold text-[#087F5B] bg-white hover:bg-[#E9F7EE] border border-[#087F5B]/50 shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B]"
             >
-              <span>Xem hồ sơ kỹ thuật đã công bố</span>
+              <span>Xem kiến thức</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
           )}

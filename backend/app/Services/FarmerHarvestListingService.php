@@ -85,9 +85,12 @@ class FarmerHarvestListingService
     public function createForFarmer(User $farmer, array $validated): array
     {
         $seasonId = (int) $validated['crop_season_id'];
+        $publicStatsConsent = array_key_exists('public_stats_consent', $validated)
+            ? (bool) $validated['public_stats_consent']
+            : null;
         $payload = $this->normalizePayload($validated, isCreate: true);
 
-        return DB::transaction(function () use ($farmer, $seasonId, $payload) {
+        return DB::transaction(function () use ($farmer, $seasonId, $payload, $publicStatsConsent) {
             /** @var CropSeason $season */
             $season = CropSeason::with('productionArea')
                 ->where('id', $seasonId)
@@ -125,6 +128,8 @@ class FarmerHarvestListingService
             $listing->moderated_at = null;
             $listing->moderation_note = null;
             $listing->published_at = null;
+            // Independent listing-level public map consent (never mutates production_areas/crop_seasons.is_stats_public)
+            $listing->is_public_map_consented = $publicStatsConsent === true;
             $listing->save();
 
             // Refresh so MySQL STORED GENERATED column available_quantity_kg is hydrated
@@ -154,9 +159,12 @@ class FarmerHarvestListingService
      */
     public function updateForFarmer(HarvestListing $listing, User $farmer, array $validated): array
     {
+        $publicStatsConsent = array_key_exists('public_stats_consent', $validated)
+            ? (bool) $validated['public_stats_consent']
+            : null;
         $payload = $this->normalizePayload($validated, isCreate: false);
 
-        return DB::transaction(function () use ($listing, $farmer, $payload) {
+        return DB::transaction(function () use ($listing, $farmer, $payload, $publicStatsConsent) {
             /** @var HarvestListing $locked */
             $locked = HarvestListing::where('id', $listing->id)
                 ->lockForUpdate()
@@ -219,6 +227,11 @@ class FarmerHarvestListingService
             }
 
             $this->assertEligibleSeasonForFarmer($targetSeason, $farmer);
+
+            // Independent listing-level consent update (never alters production_areas or crop_seasons.is_stats_public)
+            if ($publicStatsConsent !== null) {
+                $locked->is_public_map_consented = $publicStatsConsent;
+            }
 
             $substantiveEdited = false;
             foreach (self::SUBSTANTIVE_FIELDS as $field) {

@@ -571,13 +571,29 @@ class ConnectionCoreTest extends TestCase
         $this->postJson("/api/agreements/{$a2}/cancel", ['cancellation_reason' => 'Đổi ý sau xác nhận'])
             ->assertStatus(409);
 
-        // Complete the CONFIRMED agreement -> status COMPLETED, committed_quantity_kg stays 3000.00!
+        // Dual-party completion: Farmer alone keeps CONFIRMED; once Buyer also confirms -> COMPLETED (committed_quantity_kg stays 3000.00!)
         Sanctum::actingAs($this->farmerA);
+        $partialCompleteRes = $this->postJson("/api/agreements/{$a2}/complete")
+            ->assertStatus(200)
+            ->assertJsonPath('fully_completed', false)
+            ->assertJsonPath('data.status', 'CONFIRMED')
+            ->assertJsonPath('data.can_access_contact', true);
+        $this->assertNotNull($partialCompleteRes->json('data.farmer_completed_at'));
+        $this->assertNull($partialCompleteRes->json('data.buyer_completed_at'));
+
+        // Same party cannot confirm completion twice
+        $this->postJson("/api/agreements/{$a2}/complete")->assertStatus(409);
+
+        // Second party (Buyer) confirms completion -> transitions to COMPLETED
+        Sanctum::actingAs($this->buyer2);
         $completeRes = $this->postJson("/api/agreements/{$a2}/complete")
             ->assertStatus(200)
+            ->assertJsonPath('fully_completed', true)
             ->assertJsonPath('data.status', 'COMPLETED')
-            ->assertJsonPath('data.completed_by_user_id', $this->farmerA->id)
+            ->assertJsonPath('data.completed_by_user_id', $this->buyer2->id)
             ->assertJsonPath('data.can_access_contact', true);
+        $this->assertNotNull($completeRes->json('data.farmer_completed_at'));
+        $this->assertNotNull($completeRes->json('data.buyer_completed_at'));
         $this->assertNotNull($completeRes->json('data.completed_at'));
 
         $listing->refresh();
@@ -915,5 +931,91 @@ class ConnectionCoreTest extends TestCase
         $this->assertEquals('0.00', $listing->reserved_quantity_kg);
         $this->assertEquals('2500.00', $listing->committed_quantity_kg);
         $this->assertEquals('1500.00', $listing->available_quantity_kg);
+    }
+
+    public function test_stage3a_guards_duplicate_proposals_admin_reject_contact_log_privacy_and_distinct_farmers(): void
+    {
+        // Create 2 approved listings for the SAME Farmer A in Dong Thap (code 82)
+        $listing1 = $this->createApprovedListing('3000.00');
+        $listing2 = $this->createApprovedListing('2000.00');
+
+        // 1. Buyer supply-map-summary must report distinct contributing_farmers_count = 1 (NOT approved_listings_count = 2)
+        Sanctum::actingAs($this->buyer1);
+        $mapRes = $this->getJson('/api/buyer/supply-map-summary')
+            ->assertStatus(200)
+            ->assertJsonPath('data.summary.total_contributing_farmers_count', 1)
+            ->assertJsonPath('data.summary.total_approved_listings_count', 2);
+
+        $dongThap = collect($mapRes->json('data.provinces'))->firstWhere('province_code', '82');
+        $this->assertNotNull($dongThap);
+        $this->assertSame(1, $dongThap['contributing_farmers_count']);
+        $this->assertSame(2, $dongThap['approved_listings_count']);
+
+        // 2. Duplicate PENDING proposal by same Buyer on same listing is blocked with 409
+        $p1Id = (int) $this->postJson('/api/buyer/proposals', [
+            'listing_id' => $listing1->id,
+            'proposed_quantity_kg' => 1000,
+            'proposed_price' => '45.000 đ/kg',
+            'pickup_date' => '2027-03-11',
+            'pickup_method' => 'AT_FARM',
+        ])->assertStatus(201)->json('data.id');
+
+        $this->postJson('/api/buyer/proposals', [
+            'listing_id' => $listing1->id,
+            'proposed_quantity_kg' => 500,
+            'proposed_price' => '44.000 đ/kg',
+            'pickup_date' => '2027-03-12',
+            'pickup_method' => 'AT_FARM',
+        ])->assertStatus(409);
+
+        // After withdrawing P1, Buyer 1 can submit again (201)
+        $this->postJson("/api/buyer/proposals/{$p1Id}/withdraw", [
+            'reason' => 'Điều chỉnh lại sản lượng dự kiến.',
+        ])->assertStatus(200);
+
+        $p2Id = (int) $this->postJson('/api/buyer/proposals', [
+            'listing_id' => $listing1->id,
+            'proposed_quantity_kg' => 1200,
+            'proposed_price' => '46.000 đ/kg',
+            'pickup_date' => '2027-03-11',
+            'pickup_method' => 'AT_FARM',
+        ])->assertStatus(201)->json('data.id');
+
+        // 3. Farmer accepts P2 -> PENDING_CONFIRMATION agreement created
+        Sanctum::actingAs($this->farmerA);
+        $agreementId = (int) $this->postJson("/api/farmer/proposals/{$p2Id}/accept")
+            ->assertStatus(200)
+            ->json('agreement.id');
+
+        // Contact-access-logs MUST be blocked (403) before dual confirmation
+        $this->getJson("/api/agreements/{$agreementId}/contact-access-logs")->assertStatus(403);
+
+        // 4. Admin CANNOT reject listing1 while it has an active agreement / reserved quantity (409), MUST use hide (200)
+        Sanctum::actingAs($this->admin);
+        $this->postJson("/api/admin/harvest-listings/{$listing1->id}/reject", [
+            'reason' => 'Thử từ chối khi đang có thỏa thuận chờ xác nhận.',
+        ])->assertStatus(409);
+
+        // Hide still works cleanly (200) without wiping agreement or reserved quantities
+        $this->postJson("/api/admin/harvest-listings/{$listing1->id}/hide", [
+            'reason' => 'Tạm ẩn để kiểm tra thông tin bổ sung.',
+        ])->assertStatus(200);
+        $this->postJson("/api/admin/harvest-listings/{$listing1->id}/restore", [
+            'note' => 'Khôi phục sau kiểm tra.',
+        ])->assertStatus(200);
+
+        // 5. Dual confirm -> unlock contact -> contact-access-logs returns 200 WITHOUT ip_address exposed
+        Sanctum::actingAs($this->farmerA);
+        $this->postJson("/api/agreements/{$agreementId}/confirm")->assertStatus(200);
+        Sanctum::actingAs($this->buyer1);
+        $this->postJson("/api/agreements/{$agreementId}/confirm")->assertStatus(200);
+        $this->postJson("/api/agreements/{$agreementId}/contact-access", ['contact_type' => 'PHONE'])->assertStatus(200);
+
+        $logsRes = $this->getJson("/api/agreements/{$agreementId}/contact-access-logs")
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data');
+        $this->assertArrayNotHasKey('ip_address', $logsRes->json('data.0'));
+        // Confirm IP is still persisted internally in MySQL for audit
+        $this->assertNotNull(ContactAccessLog::where('harvest_listing_id', $listing1->id)->first()?->ip_address);
     }
 }

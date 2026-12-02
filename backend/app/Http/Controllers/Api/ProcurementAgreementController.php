@@ -179,7 +179,8 @@ class ProcurementAgreementController extends Controller
     }
 
     /**
-     * Mark a dual-confirmed (CONFIRMED) agreement as COMPLETED without refunding committed quantity.
+     * Independent dual-party completion confirmation on a CONFIRMED agreement.
+     * Moves to COMPLETED strictly once BOTH Farmer and Buyer confirm, without refunding committed quantity.
      * Endpoint: POST /api/agreements/{id}/complete
      */
     public function complete(Request $request, int|string $id): JsonResponse
@@ -195,18 +196,24 @@ class ProcurementAgreementController extends Controller
         $actor = $request->user();
 
         try {
-            $updated = $this->agreementService->completeForParty($agreement, $actor);
+            $result = $this->agreementService->completeForParty($agreement, $actor);
 
-            Log::info('Party completed procurement agreement', [
+            Log::info('Party confirmed completion of procurement agreement', [
                 'actor_id' => $actor->id,
                 'actor_role' => $actor->role,
-                'agreement_id' => $updated->id,
-                'listing_id' => $updated->listing_id,
+                'agreement_id' => $result['agreement']->id,
+                'listing_id' => $result['agreement']->listing_id,
+                'fully_completed' => $result['fully_completed'],
             ]);
 
+            $message = $result['fully_completed']
+                ? 'Cả hai bên đã xác nhận hoàn tất giao nhận. Thỏa thuận đã chuyển sang trạng thái Hoàn tất.'
+                : 'Đã ghi nhận xác nhận hoàn tất của bạn. Thỏa thuận đang chờ phía còn lại xác nhận hoàn tất.';
+
             return response()->json([
-                'message' => 'Đã đánh dấu hoàn tất thỏa thuận thu mua.',
-                'data' => new ProcurementAgreementResource($updated),
+                'message' => $message,
+                'fully_completed' => $result['fully_completed'],
+                'data' => new ProcurementAgreementResource($result['agreement']),
             ], 200);
         } catch (StateConflictException $e) {
             return response()->json(['message' => $e->getMessage()], 409);
@@ -268,6 +275,12 @@ class ProcurementAgreementController extends Controller
         }
 
         $this->authorize('accessContact', $agreement);
+
+        if (! $agreement->isDualConfirmed()) {
+            return response()->json([
+                'message' => 'Nhật ký truy cập liên hệ chỉ khả dụng sau khi cả hai bên đã xác nhận thỏa thuận.',
+            ], 403);
+        }
 
         $validated = $request->validate([
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],

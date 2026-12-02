@@ -9,6 +9,7 @@ use App\Http\Requests\WithdrawPurchaseProposalRequest;
 use App\Http\Resources\PurchaseProposalResource;
 use App\Models\PurchaseProposal;
 use App\Services\PurchaseProposalService;
+use DomainException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -83,6 +84,8 @@ class BuyerPurchaseProposalController extends Controller
             ], 201);
         } catch (ModelNotFoundException $e) {
             return response()->json(['message' => $e->getMessage()], 404);
+        } catch (DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

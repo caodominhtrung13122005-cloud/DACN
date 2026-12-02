@@ -133,7 +133,7 @@ export function FarmingJourneySection() {
           <span>Định hướng hệ sinh thái MEKAGREEN</span>
         </div>
         <p>
-          Phân hệ <strong>Giải pháp canh tác</strong> là nguồn tra cứu kỹ thuật cây trồng trên nền tảng MEKAGREEN, kết nối cùng <strong>Meka AI</strong> (đang phát triển), <strong>Bản đồ nông nghiệp</strong> và <strong>Hỗ trợ đầu ra</strong> phục vụ nhà nông và đối tác nông nghiệp Nam Bộ.
+          Phân hệ <strong>Giải pháp canh tác</strong> là nguồn tra cứu kỹ thuật cây trồng trên nền tảng MEKAGREEN, kết nối cùng <strong>Meka AI</strong> (trợ lý tham khảo), <strong>Bản đồ nông nghiệp</strong> và <strong>Hỗ trợ đầu ra</strong> phục vụ nhà nông và đối tác nông nghiệp Nam Bộ.
         </p>
       </div>
     </section>

@@ -34,6 +34,8 @@ export interface FarmerHarvestListing {
   packaging_spec: string
   reference_price: string | null
   status: HarvestListingBusinessStatus
+  public_stats_consent?: boolean
+  is_public_map_consented?: boolean
   moderation_status: HarvestListingModerationStatus
   moderation_note: string | null
   last_rejection_reason: string | null
@@ -81,6 +83,8 @@ export interface AdminHarvestListing {
   packaging_spec: string
   reference_price: string | null
   status: HarvestListingBusinessStatus
+  public_stats_consent?: boolean
+  is_public_map_consented?: boolean
   moderation_status: HarvestListingModerationStatus
   moderated_by: number | null
   moderator_name: string | null
@@ -134,6 +138,7 @@ export interface CreateHarvestListingPayload {
   harvest_window_days?: number
   packaging_spec: string
   reference_price?: string | null
+  public_stats_consent?: boolean
 }
 
 export interface UpdateHarvestListingPayload {
@@ -143,6 +148,7 @@ export interface UpdateHarvestListingPayload {
   harvest_window_days?: number
   packaging_spec?: string
   reference_price?: string | null
+  public_stats_consent?: boolean
 }
 
 export interface FarmerHarvestListingMutationResponse {

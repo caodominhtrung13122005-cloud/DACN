@@ -29,6 +29,9 @@ function getCookie(name: string): string | null {
   return null
 }
 
+export const AUTH_SUSPENDED_EVENT = 'mekagreen:account-suspended'
+export const AUTH_SUSPENDED_NOTICE_KEY = 'mekagreen_suspended_notice'
+
 // Ensure X-XSRF-TOKEN is explicitly set for cross-port requests (localhost:5173 -> localhost:8000)
 apiClient.interceptors.request.use((config) => {
   const token = getCookie('XSRF-TOKEN')
@@ -37,6 +40,32 @@ apiClient.interceptors.request.use((config) => {
   }
   return config
 })
+
+// Handle mid-session account suspension cleanly (ONLY when backend explicitly returns 403 ACCOUNT_SUSPENDED).
+// Never forces logout on normal resource/role 403 or guest 401 responses.
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (
+      axios.isAxiosError(error) &&
+      error.response?.status === 403 &&
+      (error.response.data as { code?: string } | undefined)?.code === 'ACCOUNT_SUSPENDED'
+    ) {
+      const msg =
+        (error.response.data as { message?: string } | undefined)?.message ||
+        'Tài khoản của bạn đã bị tạm khóa. Vui lòng liên hệ quản trị viên.'
+      try {
+        if (typeof window !== 'undefined') {
+          sessionStorage.setItem(AUTH_SUSPENDED_NOTICE_KEY, msg)
+          window.dispatchEvent(new CustomEvent(AUTH_SUSPENDED_EVENT, { detail: { message: msg } }))
+        }
+      } catch {
+        // Ignore storage errors in restricted browser contexts
+      }
+    }
+    return Promise.reject(error)
+  },
+)
 
 let inFlightCsrfPromise: Promise<void> | null = null
 

@@ -712,22 +712,22 @@ export function AboutPage() {
                   </div>
                 </div>
                 <div className="bg-white rounded-2xl p-6 xl:p-7 shadow-md hover:shadow-xl border border-emerald-950/10 hover:-translate-y-1.5 transition-[transform,box-shadow] duration-300 w-full flex-1 flex flex-col justify-between text-left relative overflow-hidden group">
-                  <div className="absolute top-0 left-0 right-0 h-1.5 bg-amber-500" />
+                  <div className="absolute top-0 left-0 right-0 h-1.5 bg-[#087F5B]" />
                   <div className="absolute -top-1 -right-2 text-5xl font-black text-emerald-950/5 select-none pointer-events-none tracking-tighter">
                     02
                   </div>
                   <div className="space-y-3 relative z-10">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[13px] sm:text-sm font-black text-emerald-950 uppercase tracking-wider">Giai đoạn 02</span>
-                      <span className="inline-block px-3.5 py-1 rounded-full text-[13px] sm:text-sm font-black bg-amber-100 text-amber-900 border border-amber-300">
-                        Đang phát triển
+                      <span className="inline-block px-3.5 py-1 rounded-full text-[13px] sm:text-sm font-black bg-emerald-100 text-[#06452F] border border-emerald-300">
+                        Đang hoạt động
                       </span>
                     </div>
                     <h3 className="font-heading font-black text-xl sm:text-[22px] text-[#063D2C] leading-snug">
                       Quản lý mùa vụ và thông tin thu hoạch
                     </h3>
                     <p className="text-[15.5px] sm:text-base text-stone-800 leading-relaxed font-normal">
-                      Hoàn thiện công cụ lập kế hoạch mùa vụ, ghi chép nhật ký chăm sóc và chuẩn bị thông tin sản lượng, thời gian thu hoạch dự kiến.
+                      Lập kế hoạch mùa vụ gắn với từng khu vườn, ghi nhận nhật ký chăm sóc và theo dõi sản lượng, thời gian thu hoạch dự kiến.
                     </p>
                   </div>
                 </div>
@@ -741,22 +741,22 @@ export function AboutPage() {
                   </div>
                 </div>
                 <div className="bg-white rounded-2xl p-6 xl:p-7 shadow-md hover:shadow-xl border border-emerald-950/10 hover:-translate-y-1.5 transition-[transform,box-shadow] duration-300 w-full flex-1 flex flex-col justify-between text-left relative overflow-hidden group">
-                  <div className="absolute top-0 left-0 right-0 h-1.5 bg-sky-500" />
+                  <div className="absolute top-0 left-0 right-0 h-1.5 bg-[#087F5B]" />
                   <div className="absolute -top-1 -right-2 text-5xl font-black text-emerald-950/5 select-none pointer-events-none tracking-tighter">
                     03
                   </div>
                   <div className="space-y-3 relative z-10">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[13px] sm:text-sm font-black text-emerald-950 uppercase tracking-wider">Giai đoạn 03</span>
-                      <span className="inline-block px-3.5 py-1 rounded-full text-[13px] sm:text-sm font-black bg-sky-100 text-sky-900 border border-sky-300">
-                        Đang phát triển
+                      <span className="inline-block px-3.5 py-1 rounded-full text-[13px] sm:text-sm font-black bg-emerald-100 text-[#06452F] border border-emerald-300">
+                        Đang hoạt động
                       </span>
                     </div>
                     <h3 className="font-heading font-black text-xl sm:text-[22px] text-[#063D2C] leading-snug">
                       Kết nối nguồn cung nông sản
                     </h3>
                     <p className="text-[15.5px] sm:text-base text-stone-800 leading-relaxed font-normal">
-                      Hỗ trợ nhà vườn đăng nhu cầu tiêu thụ và giúp đối tác thu mua tìm kiếm nguồn thu hoạch, gửi đề nghị hợp tác dựa trên dữ liệu minh bạch.
+                      Nhà vườn đăng nguồn cung qua kiểm duyệt; đơn vị thu mua tra cứu, gửi đề nghị, xác nhận thỏa thuận hai chiều và mở liên hệ có kiểm soát.
                     </p>
                   </div>
                 </div>
@@ -778,14 +778,14 @@ export function AboutPage() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[13px] sm:text-sm font-black text-emerald-950 uppercase tracking-wider">Giai đoạn 04</span>
                       <span className="inline-block px-3.5 py-1 rounded-full text-[13px] sm:text-sm font-black bg-purple-100 text-purple-900 border border-purple-300">
-                        Định hướng
+                        Đang mở rộng
                       </span>
                     </div>
                     <h3 className="font-heading font-black text-xl sm:text-[22px] text-[#063D2C] leading-snug">
-                      Hỗ trợ kỹ thuật và công nghệ nâng cao
+                      Hỗ trợ kỹ thuật và công nghệ bổ trợ
                     </h3>
                     <p className="text-[15.5px] sm:text-base text-stone-800 leading-relaxed font-normal">
-                      Hoàn thiện cẩm nang tra cứu cây trồng và công cụ Meka AI theo định hướng hỗ trợ nhà vườn tham khảo thông tin kỹ thuật, triệu chứng cây trồng khi hệ thống sẵn sàng.
+                      Thư viện cây trồng có nguồn thẩm định và trợ lý tham khảo Meka AI đã hoạt động với các cây trọng điểm, tiếp tục mở rộng thêm hồ sơ kỹ thuật cây trồng Nam Bộ.
                     </p>
                   </div>
                 </div>
@@ -823,11 +823,11 @@ export function AboutPage() {
               <div className="bg-white rounded-2xl p-5 shadow-sm border border-emerald-950/10 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[13px] sm:text-sm font-black text-emerald-950 uppercase">Giai đoạn 02</span>
-                  <span className="px-3 py-0.5 rounded-full text-[13px] sm:text-sm font-black bg-amber-100 text-amber-900">Đang phát triển</span>
+                  <span className="px-3 py-0.5 rounded-full text-[13px] sm:text-sm font-black bg-emerald-100 text-[#06452F]">Đang hoạt động</span>
                 </div>
                 <h3 className="font-heading font-black text-lg sm:text-xl text-[#063D2C]">Quản lý mùa vụ và thông tin thu hoạch</h3>
                 <p className="text-base text-stone-800 leading-relaxed font-normal">
-                  Hoàn thiện công cụ lập kế hoạch mùa vụ, ghi chép nhật ký chăm sóc và chuẩn bị thông tin sản lượng, thời gian thu hoạch dự kiến.
+                  Lập kế hoạch mùa vụ gắn với từng khu vườn, ghi nhận nhật ký chăm sóc và theo dõi sản lượng, thời gian thu hoạch dự kiến.
                 </p>
               </div>
             </div>
@@ -840,11 +840,11 @@ export function AboutPage() {
               <div className="bg-white rounded-2xl p-5 shadow-sm border border-emerald-950/10 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[13px] sm:text-sm font-black text-emerald-950 uppercase">Giai đoạn 03</span>
-                  <span className="px-3 py-0.5 rounded-full text-[13px] sm:text-sm font-black bg-sky-100 text-sky-900">Đang phát triển</span>
+                  <span className="px-3 py-0.5 rounded-full text-[13px] sm:text-sm font-black bg-emerald-100 text-[#06452F]">Đang hoạt động</span>
                 </div>
                 <h3 className="font-heading font-black text-lg sm:text-xl text-[#063D2C]">Kết nối nguồn cung nông sản</h3>
                 <p className="text-base text-stone-800 leading-relaxed font-normal">
-                  Hỗ trợ nhà vườn đăng nhu cầu tiêu thụ và giúp đối tác thu mua tìm kiếm nguồn thu hoạch, gửi đề nghị hợp tác dựa trên dữ liệu minh bạch.
+                  Nhà vườn đăng nguồn cung qua kiểm duyệt; đơn vị thu mua tra cứu, gửi đề nghị, xác nhận thỏa thuận hai chiều và mở liên hệ có kiểm soát.
                 </p>
               </div>
             </div>
@@ -857,11 +857,11 @@ export function AboutPage() {
               <div className="bg-white rounded-2xl p-5 shadow-sm border border-emerald-950/10 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[13px] sm:text-sm font-black text-emerald-950 uppercase">Giai đoạn 04</span>
-                  <span className="px-3 py-0.5 rounded-full text-[13px] sm:text-sm font-black bg-purple-100 text-purple-900">Định hướng</span>
+                  <span className="px-3 py-0.5 rounded-full text-[13px] sm:text-sm font-black bg-purple-100 text-purple-900">Đang mở rộng</span>
                 </div>
-                <h3 className="font-heading font-black text-lg sm:text-xl text-[#063D2C]">Hỗ trợ kỹ thuật và công nghệ nâng cao</h3>
+                <h3 className="font-heading font-black text-lg sm:text-xl text-[#063D2C]">Hỗ trợ kỹ thuật và công nghệ bổ trợ</h3>
                 <p className="text-base text-stone-800 leading-relaxed font-normal">
-                  Hoàn thiện cẩm nang tra cứu cây trồng và công cụ Meka AI theo định hướng hỗ trợ nhà vườn tham khảo thông tin kỹ thuật, triệu chứng cây trồng khi hệ thống sẵn sàng.
+                  Thư viện cây trồng có nguồn thẩm định và trợ lý tham khảo Meka AI đã hoạt động với các cây trọng điểm, tiếp tục mở rộng thêm hồ sơ kỹ thuật cây trồng Nam Bộ.
                 </p>
               </div>
             </div>

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
@@ -147,6 +148,56 @@ class AuthController extends Controller
             'user' => $user,
             'is_profile_completed' => $user->isProfileComplete(),
             'profile' => $user->isFarmer() ? $user->farmerProfile : ($user->isBuyer() ? $user->buyerProfile : null),
+        ], 200);
+    }
+
+    /**
+     * Change password for the currently authenticated active user (FARMER, BUYER, or ADMIN).
+     * Endpoint: POST /api/change-password
+     */
+    public function changePassword(Request $request): JsonResponse
+    {
+        /** @var \App\Models\User $user */
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'max:128', 'confirmed', 'different:current_password'],
+        ], [
+            'current_password.required' => 'Vui lòng nhập mật khẩu hiện tại.',
+            'password.required' => 'Vui lòng nhập mật khẩu mới.',
+            'password.min' => 'Mật khẩu mới cần tối thiểu 8 ký tự.',
+            'password.confirmed' => 'Mật khẩu xác nhận không khớp.',
+            'password.different' => 'Mật khẩu mới phải khác mật khẩu hiện tại.',
+        ]);
+
+        if (! Hash::check($validated['current_password'], $user->password)) {
+            return response()->json([
+                'message' => 'Mật khẩu hiện tại không chính xác.',
+                'errors' => [
+                    'current_password' => ['Mật khẩu hiện tại không chính xác.'],
+                ],
+            ], 422);
+        }
+
+        $user->password = Hash::make($validated['password']);
+        $user->save();
+
+        // Revoke any other API bearer tokens while keeping the current session/token intact.
+        // Note: Sanctum SPA cookie sessions attach a TransientToken (which has no ->id property).
+        $currentToken = $user->currentAccessToken();
+        if ($currentToken instanceof PersonalAccessToken) {
+            $user->tokens()->where('id', '!=', $currentToken->id)->delete();
+        } else {
+            $user->tokens()->delete();
+        }
+
+        if ($request->hasSession()) {
+            $request->session()->regenerate();
+        }
+
+        return response()->json([
+            'message' => 'Đổi mật khẩu thành công.',
         ], 200);
     }
 }

@@ -55,6 +55,8 @@ class ProcurementAgreement extends Model
         'farmer_confirmed_at' => 'datetime',
         'buyer_confirmed_at' => 'datetime',
         'confirmed_at' => 'datetime',
+        'farmer_completed_at' => 'datetime',
+        'buyer_completed_at' => 'datetime',
         'completed_at' => 'datetime',
         'completed_by_user_id' => 'integer',
         'cancelled_by_user_id' => 'integer',
@@ -122,5 +124,13 @@ class ProcurementAgreement extends Model
             && $this->farmer_confirmed_at !== null
             && $this->buyer_confirmed_at !== null
             && $this->confirmed_at !== null;
+    }
+
+    public function isDualCompleted(): bool
+    {
+        return $this->status === self::STATUS_COMPLETED
+            && $this->farmer_completed_at !== null
+            && $this->buyer_completed_at !== null
+            && $this->completed_at !== null;
     }
 }

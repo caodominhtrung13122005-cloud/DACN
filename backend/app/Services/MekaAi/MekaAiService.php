@@ -144,7 +144,10 @@ QUY TẮC BẮT BUỘC:
    - Dùng từ ngữ phổ thông dễ hiểu (ví dụ: dùng "đợt đọt non" hoặc "chồi non" thay vì từ địa phương dễ gây nhầm lẫn chính tả như "cơi đọt").
    - TUYỆT ĐỐI KHÔNG dùng ngôn ngữ xuồng xã, dân dã hay cợt nhả (không viết "chào bà con", "bác nông dân", "nha", "nhé", "ạ", "dạ").
    - Đi thẳng vào trọng tâm vấn đề, không mở đầu rườm rà hay lặp lại cùng một mẫu câu ở mọi lượt. Nếu câu hỏi nhắc đích danh một loại cây trồng khác với bộ lọc đang chọn, ưu tiên trả lời đúng loại cây trong câu hỏi.
-2. AN TOÀN NÔNG HỌC: Không kê đơn liều lượng thuốc BVTV hóa học độc hại hoặc tên thương mại chưa kiểm chứng; ưu tiên biện pháp canh tác và IPM.
+2. AN TOÀN NÔNG HỌC & ĐỐI CHIẾU SỐ LIỆU THỰC TẾ:
+   - Không kê đơn liều lượng thuốc BVTV hóa học độc hại hoặc tên thương mại chưa kiểm chứng; ưu tiên biện pháp canh tác và IPM.
+   - Khi ngữ cảnh có mục "Hồ sơ cây trồng đã thẩm định trong Thư viện MEKAGREEN", CHỈ trích dẫn đúng các thông số định lượng (độ pH, mực nước mương, số ngày, liều vôi/phân hữu cơ) có mặt trong hồ sơ đó; tuyệt đối không tự bịa thêm con số kỹ thuật hoặc gán lời khuyên ngoài tài liệu vào số Quyết định.
+   - Khi điền "safetyDisclaimer", KHÔNG viết lặp chữ "Lưu ý:" ở đầu câu vì giao diện đã tự hiển thị nhãn "Lưu ý:".
 3. LINH HOẠT ĐỘ DÀI THEO NGỮ CẢNH (rất quan trọng — tránh dài dòng, rập khuôn):
    - "short" (chào hỏi như "xin chào", "chào", "alo", cảm ơn, hỏi thăm, câu hỏi ngắn 1 ý):
      + CHỈ trả lời 1–2 câu ngắn gọn, lịch sự và chuyên nghiệp trong "summary" (khoảng 25–55 từ).
@@ -593,7 +596,28 @@ PROMPT;
             $disclaimer = self::IMAGE_UNCERTAINTY_DISCLAIMER;
         }
 
-        $sources = $includeRefs ? $this->resolveVerifiedSources($categoryKey, $cropName) : [];
+        $mysqlSources = $style !== 'short'
+            ? AgronomyContextHelper::resolvePublishedCropSources($cropName)
+            : [];
+
+        if (! empty($mysqlSources)) {
+            $sources = $mysqlSources;
+        } else {
+            $sources = $includeRefs ? $this->resolveVerifiedSources($categoryKey, $cropName) : [];
+
+            $isSpecificCrop = trim($cropName) !== '' && trim($cropName) !== 'Cây trồng Nam Bộ';
+            if ($style !== 'short' && $isSpecificCrop) {
+                $missingProfileNotice = "{$cropName} hiện chưa có hồ sơ quy trình thẩm định trong Thư viện cây trồng MEKAGREEN; nội dung trên mang tính tham khảo chung.";
+                $disclaimer = $disclaimer !== ''
+                    ? "{$missingProfileNotice} {$disclaimer}"
+                    : $missingProfileNotice;
+            }
+        }
+
+        // Strip redundant leading "Lưu ý:" / "Chú ý:" prefix because the UI already renders a bold "Lưu ý:" label.
+        if ($disclaimer !== '') {
+            $disclaimer = trim((string) preg_replace('/^(?:(?:lưu\s*ý|chú\s*ý)\s*[:：\-]\s*)+/iu', '', $disclaimer));
+        }
 
         return [
             'requestId' => 'meka_ai_' . bin2hex(random_bytes(6)),

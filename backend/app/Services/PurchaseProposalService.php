@@ -8,6 +8,7 @@ use App\Models\HarvestListing;
 use App\Models\ProcurementAgreement;
 use App\Models\PurchaseProposal;
 use App\Models\User;
+use DomainException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -111,6 +112,21 @@ class PurchaseProposalService
             }
 
             $this->assertListingEligibleForNewProposal($listing, $buyer);
+
+            // Concurrency serialization: locking the existing parent `harvest_listings` row above
+            // (`lockForUpdate()`) serializes all concurrent proposal submissions for the same listing,
+            // preventing TOCTOU race conditions when checking for an existing PENDING proposal below.
+            $hasOpenPendingProposal = PurchaseProposal::query()
+                ->where('listing_id', $listing->id)
+                ->where('buyer_id', $buyer->id)
+                ->where('status', PurchaseProposal::STATUS_PENDING)
+                ->exists();
+
+            if ($hasOpenPendingProposal) {
+                throw new DomainException(
+                    'Bạn đã có đề nghị thu mua đang chờ phản hồi cho nguồn cung này. Vui lòng chờ nhà vườn phản hồi hoặc rút đề nghị cũ trước khi gửi đề nghị mới.'
+                );
+            }
 
             $availableCenti = $this->computeAvailableCenti($listing);
             if ($availableCenti <= 0) {

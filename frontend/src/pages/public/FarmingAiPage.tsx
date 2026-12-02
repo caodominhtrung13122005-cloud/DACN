@@ -43,6 +43,7 @@ import {
 } from '../../data/farming/cropCatalog'
 import { CropCatalogIcon } from '../../features/farming/components/CropCatalogIcon'
 import { useAuth } from '../../features/auth'
+import { cropLibraryService } from '../../services/api/cropLibraryService'
 import {
   aiAssistantService,
   AiServiceUnavailableError,
@@ -328,13 +329,51 @@ export function FarmingAiPage() {
 
   const [searchParams, setSearchParams] = useSearchParams()
 
-  // Validate incoming URL query params from Task 007A against Crop Catalog and valid Topics
+  // Live published crops from MySQL synced with 52-crop Southern reference catalog
+  const [publishedCropEntries, setPublishedCropEntries] = useState<CropCatalogEntry[]>([])
+
+  useEffect(() => {
+    let active = true
+    void cropLibraryService
+      .getPublicCrops({ per_page: 50 })
+      .then((apiCrops) => {
+        if (!active) return
+        const mapped: CropCatalogEntry[] = apiCrops.map((crop) => ({
+          slug: crop.slug,
+          name: crop.common_name,
+          categoryKey: (CROP_CATEGORIES.some((cat) => cat.key === crop.category?.key)
+            ? crop.category?.key
+            : 'fruit') as CropCatalogEntry['categoryKey'],
+          aliases: crop.scientific_name ? [crop.scientific_name] : [],
+        }))
+        setPublishedCropEntries(mapped)
+      })
+      .catch(() => {
+        // Non-blocking fallback to reference catalog
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const publishedCropSlugs = useMemo(
+    () => new Set(publishedCropEntries.map((c) => c.slug)),
+    [publishedCropEntries]
+  )
+
+  const combinedCropCatalog = useMemo<CropCatalogEntry[]>(() => {
+    const existingSlugs = new Set(SOUTHERN_CROP_CATALOG.map((c) => c.slug))
+    const extras = publishedCropEntries.filter((c) => !existingSlugs.has(c.slug))
+    return [...extras, ...SOUTHERN_CROP_CATALOG]
+  }, [publishedCropEntries])
+
+  // Validate incoming URL query params from Task 007A against combined MySQL + Reference Catalog
   const validatedInitialCrop = useMemo(() => {
     const rawSlug = searchParams.get('cropSlug')?.trim() || ''
     if (!rawSlug) return ''
-    const found = SOUTHERN_CROP_CATALOG.find((c) => c.slug === rawSlug)
+    const found = combinedCropCatalog.find((c) => c.slug === rawSlug)
     return found ? found.slug : ''
-  }, [searchParams])
+  }, [searchParams, combinedCropCatalog])
 
   const validatedInitialTopic = useMemo<FarmingAiTopicKey | null>(() => {
     const rawTopic = searchParams.get('selectedTopic')?.trim() || ''
@@ -503,8 +542,8 @@ export function FarmingAiPage() {
 
   const selectedCrop = useMemo(
     () =>
-      SOUTHERN_CROP_CATALOG.find((c) => c.slug === selectedCropSlug) || null,
-    [selectedCropSlug]
+      combinedCropCatalog.find((c) => c.slug === selectedCropSlug) || null,
+    [selectedCropSlug, combinedCropCatalog]
   )
 
   const activeTopicObj = useMemo(
@@ -516,13 +555,19 @@ export function FarmingAiPage() {
   )
 
   const cropsByCategory = useMemo(() => {
-    return CROP_CATEGORIES.map((category) => ({
-      category,
-      crops: SOUTHERN_CROP_CATALOG.filter(
+    return CROP_CATEGORIES.map((category) => {
+      const list = combinedCropCatalog.filter(
         (c) => c.categoryKey === category.key
-      ),
-    }))
-  }, [])
+      )
+      // Prioritize published MySQL crops at the top of each category
+      list.sort((a, b) => {
+        const aPub = publishedCropSlugs.has(a.slug) ? 0 : 1
+        const bPub = publishedCropSlugs.has(b.slug) ? 0 : 1
+        return aPub - bPub
+      })
+      return { category, crops: list }
+    })
+  }, [combinedCropCatalog, publishedCropSlugs])
 
   const isAnyTurnLoading = useMemo(
     () => turns.some((t) => t.status === 'loading'),
@@ -535,7 +580,7 @@ export function FarmingAiPage() {
   ) => {
     const nextParams = new URLSearchParams()
     if (nextCropSlug) {
-      const cropObj = SOUTHERN_CROP_CATALOG.find((c) => c.slug === nextCropSlug)
+      const cropObj = combinedCropCatalog.find((c) => c.slug === nextCropSlug)
       if (cropObj) {
         nextParams.set('cropSlug', cropObj.slug)
         nextParams.set('cropName', cropObj.name)
@@ -548,7 +593,7 @@ export function FarmingAiPage() {
   }
 
   const handleCropChange = (newSlug: string) => {
-    const validCrop = SOUTHERN_CROP_CATALOG.find((c) => c.slug === newSlug)
+    const validCrop = combinedCropCatalog.find((c) => c.slug === newSlug)
     const cleanSlug = validCrop ? validCrop.slug : ''
     setSelectedCropSlug(cleanSlug)
     setValidationError(null)
@@ -1259,12 +1304,14 @@ export function FarmingAiPage() {
                     onChange={(e) => handleCropChange(e.target.value)}
                     className="w-full pl-11 pr-8 py-2.5 text-xs sm:text-sm font-bold text-stone-900 bg-[#F9FAF8] border border-stone-200/90 rounded-full focus:outline-none focus:ring-2 focus:ring-[#087F5B] focus:bg-white transition-colors cursor-pointer appearance-none"
                   >
-                    <option value="">Chọn cây trồng (52 cây)</option>
+                    <option value="">Chọn cây trồng ({combinedCropCatalog.length} cây)</option>
                     {cropsByCategory.map(({ category, crops }) => (
                       <optgroup key={category.key} label={category.name}>
                         {crops.map((crop) => (
                           <option key={crop.slug} value={crop.slug}>
-                            {crop.name}
+                            {publishedCropSlugs.has(crop.slug)
+                              ? `${crop.name} (Đã có hồ sơ)`
+                              : crop.name}
                           </option>
                         ))}
                       </optgroup>
@@ -1276,6 +1323,20 @@ export function FarmingAiPage() {
                     aria-hidden="true"
                   />
                 </div>
+
+                {selectedCrop && publishedCropSlugs.has(selectedCrop.slug) && (
+                  <Link
+                    to={`/farming-solutions/crops/${selectedCrop.slug}`}
+                    data-testid="ai-selected-crop-library-link"
+                    className="inline-flex items-center justify-between gap-1.5 w-full px-3 py-1.5 rounded-xl bg-[#E9F7EE] hover:bg-[#DAF2E2] border border-[#CBEAD5] text-[11px] font-semibold text-[#063D2C] transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-1.5 truncate">
+                      <BookOpen className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
+                      <span className="truncate">Xem hồ sơ kiến thức {selectedCrop.name}</span>
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
+                  </Link>
+                )}
               </div>
 
               {/* 4. "Hội thoại gần đây" (Real session conversations only — Requirement #1) */}
@@ -1755,20 +1816,37 @@ export function FarmingAiPage() {
                             turn.response.sources.length > 0 && (
                               <div className="space-y-1 border-t border-stone-200 pt-2">
                                 <p className="font-bold text-xs text-[#063D2C]">
-                                  Nguồn tham khảo:
+                                  Tài liệu tham chiếu của hồ sơ cây (để đối chiếu):
+                                </p>
+                                <p className="text-[11px] text-stone-500">
+                                  Câu trả lời do Meka AI tổng hợp tham khảo từ hồ sơ cây trồng; vui lòng đối chiếu trực tiếp tài liệu gốc khi áp dụng thực tế.
                                 </p>
                                 <ul className="space-y-1 text-xs text-stone-700">
-                                  {turn.response.sources.map((src) => (
-                                    <li key={src.id}>
-                                      <span className="font-semibold">
-                                        {src.title}
-                                      </span>{' '}
-                                      — {src.organization}
-                                      {src.legalDecisionNo
-                                        ? ` (${src.legalDecisionNo})`
-                                        : ''}
-                                    </li>
-                                  ))}
+                                  {turn.response.sources.map((src) => {
+                                    const sourceUrl = (src as { url?: string }).url
+                                    return (
+                                      <li key={src.id}>
+                                        {sourceUrl ? (
+                                          <a
+                                            href={sourceUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="font-semibold text-[#087F5B] hover:underline"
+                                          >
+                                            {src.title}
+                                          </a>
+                                        ) : (
+                                          <span className="font-semibold">
+                                            {src.title}
+                                          </span>
+                                        )}{' '}
+                                        — {src.organization}
+                                        {src.legalDecisionNo
+                                          ? ` (${src.legalDecisionNo})`
+                                          : ''}
+                                      </li>
+                                    )
+                                  })}
                                 </ul>
                               </div>
                             )}
@@ -1780,8 +1858,12 @@ export function FarmingAiPage() {
                               className="rounded-xl bg-[#E9F7EE] border border-[#CBEAD5] px-3.5 py-2.5 text-xs text-[#063D2C]"
                             >
                               <strong>Lưu ý:</strong>{' '}
-                              {turn.response.safetyDisclaimer ||
-                                IMAGE_UNCERTAINTY_FALLBACK_NOTE}
+                              {(
+                                turn.response.safetyDisclaimer ||
+                                IMAGE_UNCERTAINTY_FALLBACK_NOTE
+                              )
+                                .replace(/^(?:(?:lưu\s*ý|chú\s*ý)\s*[:：-]\s*)+/i, '')
+                                .trim()}
                             </div>
                           )}
                         </div>

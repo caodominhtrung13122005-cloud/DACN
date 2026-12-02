@@ -116,6 +116,11 @@ class BuyerDemandService
             $query->whereHas('cropSeason', fn (Builder $q) => $q->where('category', $cat));
         }
 
+        if (! empty($filters['crop_id'])) {
+            $cropId = (int) $filters['crop_id'];
+            $query->whereHas('cropSeason', fn (Builder $q) => $q->where('crop_id', $cropId));
+        }
+
         if (! empty($filters['province_code']) && $filters['province_code'] !== 'ALL') {
             $prov = (string) $filters['province_code'];
             $query->whereHas('cropSeason.productionArea.commune', fn (Builder $q) => $q->where('parent_code', $prov));
@@ -139,6 +144,12 @@ class BuyerDemandService
                     $q->where('farming_standard', 'like', $like);
                 }
             });
+        }
+
+        if (! empty($filters['harvest_month']) && empty($filters['harvest_from']) && empty($filters['harvest_to'])) {
+            $monthStart = \Carbon\CarbonImmutable::createFromFormat('Y-m', (string) $filters['harvest_month'])->startOfMonth();
+            $query->whereDate('expected_harvest_date', '>=', $monthStart->format('Y-m-d'))
+                ->whereDate('expected_harvest_date', '<=', $monthStart->endOfMonth()->format('Y-m-d'));
         }
 
         if (! empty($filters['harvest_from'])) {
@@ -193,6 +204,158 @@ class BuyerDemandService
     }
 
     /**
+     * Province-level summary of Admin-approved harvest supplies matching the exact visibility scope
+     * of GET /api/buyer/approved-supplies. Strictly province-level; zero farmer contact or private GPS.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    public function getApprovedSupplyMapSummaryForBuyers(array $filters = []): array
+    {
+        $query = HarvestListing::query()
+            ->publicVisible()
+            ->with([
+                'cropSeason.productionArea.commune.parent',
+            ]);
+
+        if (! empty($filters['province_code']) && $filters['province_code'] !== 'ALL') {
+            $prov = (string) $filters['province_code'];
+            $query->whereHas('cropSeason.productionArea.commune', fn (Builder $q) => $q->where('parent_code', $prov));
+        }
+
+        if (! empty($filters['category']) && $filters['category'] !== 'ALL') {
+            $cat = (string) $filters['category'];
+            $query->whereHas('cropSeason', fn (Builder $q) => $q->where('category', $cat));
+        }
+
+        if (! empty($filters['crop_id'])) {
+            $cropId = (int) $filters['crop_id'];
+            $query->whereHas('cropSeason', fn (Builder $q) => $q->where('crop_id', $cropId));
+        }
+
+        if (! empty($filters['harvest_month'])) {
+            $monthStart = \Carbon\CarbonImmutable::createFromFormat('Y-m', (string) $filters['harvest_month'])->startOfMonth();
+            $query->whereDate('expected_harvest_date', '>=', $monthStart->format('Y-m-d'))
+                ->whereDate('expected_harvest_date', '<=', $monthStart->endOfMonth()->format('Y-m-d'));
+        }
+
+        if (! empty($filters['q'])) {
+            $keyword = '%' . addcslashes(trim((string) $filters['q']), '\\%_') . '%';
+            $query->whereHas('cropSeason', function (Builder $q) use ($keyword) {
+                $q->where('crop_name', 'like', $keyword)
+                    ->orWhere('variety', 'like', $keyword);
+            });
+        }
+
+        $listings = $query->get();
+
+        $byProvince = [];
+        $allFarmerIds = [];
+        $totalListings = 0;
+        $totalExpected = 0.0;
+        $totalAvailable = 0.0;
+
+        foreach ($listings as $listing) {
+            $season = $listing->cropSeason;
+            $province = $season?->productionArea?->commune?->parent;
+            if (! $province) {
+                continue;
+            }
+
+            $code = (string) $province->code;
+            if (! isset($byProvince[$code])) {
+                $byProvince[$code] = [
+                    'province_code' => $code,
+                    'province_name' => (string) $province->name,
+                    'farmer_ids' => [],
+                    'approved_listings_count' => 0,
+                    'available_listings_count' => 0,
+                    'published_expected_quantity_kg' => 0.0,
+                    'published_available_quantity_kg' => 0.0,
+                    'crops_map' => [],
+                ];
+            }
+
+            $expected = (float) $listing->expected_quantity_kg;
+            $available = (float) $listing->available_quantity_kg;
+            $isOpenForProposal = in_array($listing->status, [
+                HarvestListing::STATUS_AVAILABLE,
+                HarvestListing::STATUS_PARTIALLY_COMMITTED,
+            ], true) && $available > 0.0;
+
+            $farmerId = (int) $listing->farmer_id;
+            $byProvince[$code]['farmer_ids'][$farmerId] = true;
+            $allFarmerIds[$farmerId] = true;
+
+            $byProvince[$code]['approved_listings_count']++;
+            if ($isOpenForProposal) {
+                $byProvince[$code]['available_listings_count']++;
+            }
+            $byProvince[$code]['published_expected_quantity_kg'] += $expected;
+            $byProvince[$code]['published_available_quantity_kg'] += $available;
+
+            $cropName = trim((string) ($season?->crop_name ?? 'Nông sản'));
+            $cropKey = mb_strtolower($cropName);
+            if (! isset($byProvince[$code]['crops_map'][$cropKey])) {
+                $byProvince[$code]['crops_map'][$cropKey] = [
+                    'crop_name' => $cropName,
+                    'category' => (string) ($season?->category ?? ''),
+                    'listings_count' => 0,
+                    'available_quantity_kg' => 0.0,
+                ];
+            }
+            $byProvince[$code]['crops_map'][$cropKey]['listings_count']++;
+            $byProvince[$code]['crops_map'][$cropKey]['available_quantity_kg'] += $available;
+
+            $totalListings++;
+            $totalExpected += $expected;
+            $totalAvailable += $available;
+        }
+
+        ksort($byProvince);
+
+        $provinces = array_values(array_map(function (array $item) {
+            $crops = array_values($item['crops_map']);
+            usort($crops, fn (array $a, array $b) => $b['available_quantity_kg'] <=> $a['available_quantity_kg']);
+            $crops = array_map(fn (array $c) => [
+                'crop_name' => $c['crop_name'],
+                'category' => $c['category'],
+                'listings_count' => $c['listings_count'],
+                'available_quantity_kg' => number_format((float) $c['available_quantity_kg'], 2, '.', ''),
+            ], $crops);
+
+            return [
+                'province_code' => $item['province_code'],
+                'province_name' => $item['province_name'],
+                'contributing_farmers_count' => count($item['farmer_ids']),
+                'approved_listings_count' => $item['approved_listings_count'],
+                'available_listings_count' => $item['available_listings_count'],
+                'published_expected_quantity_kg' => number_format((float) $item['published_expected_quantity_kg'], 2, '.', ''),
+                'published_available_quantity_kg' => number_format((float) $item['published_available_quantity_kg'], 2, '.', ''),
+                'crops' => $crops,
+            ];
+        }, $byProvince));
+
+        return [
+            'data' => [
+                'provinces' => $provinces,
+                'summary' => [
+                    'provinces_with_supply_count' => count($provinces),
+                    'total_contributing_farmers_count' => count($allFarmerIds),
+                    'total_approved_listings_count' => $totalListings,
+                    'total_published_expected_quantity_kg' => number_format($totalExpected, 2, '.', ''),
+                    'total_published_available_quantity_kg' => number_format($totalAvailable, 2, '.', ''),
+                ],
+            ],
+            'meta' => [
+                'scope' => 'SOUTHERN_VIETNAM_ONLY',
+                'aggregation_level' => 'PROVINCE',
+                'visibility' => 'BUYER_APPROVED_SUPPLIES_ONLY',
+            ],
+        ];
+    }
+
+    /**
      * Real-data dashboard overview strictly scoped to the authenticated Buyer.
      *
      * @return array<string, mixed>
@@ -203,14 +366,16 @@ class BuyerDemandService
         $proposalsBase = PurchaseProposal::query()->forBuyer($buyer->id);
         $agreementsBase = ProcurementAgreement::query()->forBuyer($buyer->id);
 
+        $today = now()->toDateString();
+
         $demandCounts = (clone $demandsBase)
             ->selectRaw("
                 COUNT(*) as total,
                 SUM(CASE WHEN status = 'OPEN' THEN 1 ELSE 0 END) as open_count,
                 SUM(CASE WHEN moderation_status = 'PENDING' THEN 1 ELSE 0 END) as pending_moderation,
-                SUM(CASE WHEN moderation_status = 'APPROVED' AND status = 'OPEN' THEN 1 ELSE 0 END) as approved_open,
+                SUM(CASE WHEN moderation_status = 'APPROVED' AND status = 'OPEN' AND (needed_to_date IS NULL OR needed_to_date >= ?) THEN 1 ELSE 0 END) as approved_open,
                 SUM(CASE WHEN moderation_status = 'REJECTED' THEN 1 ELSE 0 END) as rejected_count
-            ")
+            ", [$today])
             ->first();
 
         $proposalCounts = (clone $proposalsBase)

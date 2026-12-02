@@ -25,6 +25,7 @@ class UpdateHarvestListingRequest extends FormRequest
             'harvest_window_days' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:60'],
             'packaging_spec' => ['sometimes', 'required', 'string', 'min:2', 'max:255'],
             'reference_price' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'public_stats_consent' => ['sometimes', 'nullable', 'boolean'],
 
             // Explicitly block client-side privilege/accounting manipulation
             'farmer_id' => ['prohibited'],

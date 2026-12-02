@@ -148,9 +148,12 @@ export const ACCOUNT_TYPE_LABELS: Record<string, string> = {
 export const BUYER_TYPE_LABELS: Record<string, string> = {
   TRADER: 'Thương lái / Vựa thu mua',
   PURCHASING_COMPANY: 'Doanh nghiệp thu mua',
+  WHOLESALER: 'Đơn vị bán sỉ / Chợ đầu mối',
+  PROCESSOR: 'Cơ sở / Nhà máy chế biến',
+  EXPORTER: 'Đơn vị xuất khẩu',
+  COOPERATIVE_BUYER: 'Hợp tác xã thu mua',
   COOPERATIVE: 'Hợp tác xã thu mua',
   ENTERPRISE: 'Doanh nghiệp chế biến / phân phối',
-  EXPORTER: 'Đơn vị xuất khẩu',
   OTHER: 'Đơn vị thu mua khác',
 }
 

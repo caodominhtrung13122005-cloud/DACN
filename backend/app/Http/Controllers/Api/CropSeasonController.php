@@ -108,7 +108,11 @@ class CropSeasonController extends Controller
         /** @var \App\Models\User $farmer */
         $farmer = $request->user();
 
-        $season = $this->cropSeasonService->createForFarmer($farmer, $request->validated());
+        try {
+            $season = $this->cropSeasonService->createForFarmer($farmer, $request->validated());
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         Log::info('Farmer created crop season', [
             'actor_id' => $farmer->id,
@@ -141,7 +145,11 @@ class CropSeasonController extends Controller
         /** @var \App\Models\User $farmer */
         $farmer = $request->user();
 
-        $updated = $this->cropSeasonService->updateForFarmer($season, $farmer, $request->validated());
+        try {
+            $updated = $this->cropSeasonService->updateForFarmer($season, $farmer, $request->validated());
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         Log::info('Farmer updated crop season', [
             'actor_id' => $farmer->id,

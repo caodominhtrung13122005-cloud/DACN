@@ -24,7 +24,10 @@ class CropSeasonService
     {
         $query = $this->buildFilteredQuery($farmer, $filters)
             ->with(['productionArea.commune.parent', 'crop.category'])
-            ->withCount(['activeHarvestListings as active_harvest_listings_count'])
+            ->withCount([
+                'activeHarvestListings as active_harvest_listings_count',
+                'harvestListings as total_harvest_listings_count',
+            ])
             ->withSum(['activeHarvestListings as listed_harvest_quantity_kg'], 'expected_quantity_kg')
             ->withSum(['activeHarvestListings as committed_harvest_quantity_kg'], 'committed_quantity_kg')
             ->withSum(['activeHarvestListings as reserved_harvest_quantity_kg'], 'reserved_quantity_kg')
@@ -40,7 +43,10 @@ class CropSeasonService
     public function loadSeasonDetails(CropSeason $season): CropSeason
     {
         return $season->load(['productionArea.commune.parent', 'crop.category'])
-            ->loadCount(['activeHarvestListings as active_harvest_listings_count'])
+            ->loadCount([
+                'activeHarvestListings as active_harvest_listings_count',
+                'harvestListings as total_harvest_listings_count',
+            ])
             ->loadSum(['activeHarvestListings as listed_harvest_quantity_kg'], 'expected_quantity_kg')
             ->loadSum(['activeHarvestListings as committed_harvest_quantity_kg'], 'committed_quantity_kg')
             ->loadSum(['activeHarvestListings as reserved_harvest_quantity_kg'], 'reserved_quantity_kg');
@@ -56,6 +62,9 @@ class CropSeasonService
         $area = ProductionArea::findOrFail((int) $validated['production_area_id']);
         if ($area->farmer_id !== $farmer->id) {
             throw new AuthorizationException('Bạn chỉ có quyền tạo mùa vụ trên vùng trồng thuộc sở hữu của mình.');
+        }
+        if ($area->status !== ProductionArea::STATUS_ACTIVE) {
+            throw new InvalidArgumentException('Không thể tạo mùa vụ trên vùng trồng đang tạm ngưng hoạt động. Vui lòng kích hoạt lại vùng trồng trước.');
         }
 
         $payload = $this->resolveCropMetadata($validated);
@@ -80,6 +89,9 @@ class CropSeasonService
             $newArea = ProductionArea::findOrFail((int) $validated['production_area_id']);
             if ($newArea->farmer_id !== $farmer->id) {
                 throw new AuthorizationException('Bạn chỉ có quyền chuyển mùa vụ sang vùng trồng thuộc sở hữu của mình.');
+            }
+            if ($newArea->status !== ProductionArea::STATUS_ACTIVE) {
+                throw new InvalidArgumentException('Không thể chuyển mùa vụ sang vùng trồng đang tạm ngưng hoạt động.');
             }
         }
 

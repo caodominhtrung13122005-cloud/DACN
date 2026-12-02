@@ -8,7 +8,6 @@ import {
   Handshake,
   Lock,
   Mail,
-  MapPin,
   Phone,
   User,
   UserPlus,
@@ -25,13 +24,11 @@ export function RegisterPage() {
   // Role and Type selection
   const [selectedRole, setSelectedRole] = useState<UserRole>('FARMER')
   const [farmerType, setFarmerType] = useState<FarmerAccountType>('INDIVIDUAL')
-  const [buyerProfileType, setBuyerProfileType] = useState('TRADER')
 
   // Form Fields
   const [fullName, setFullName] = useState('')
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
-  const [province, setProvince] = useState('DT')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -327,19 +324,12 @@ export function RegisterPage() {
                   </div>
                 </div>
 
-                {/* Subtype for Buyer */}
+                {/* Subtype hint for Buyer (selected in onboarding profile) */}
                 {selectedRole === 'BUYER' && (
-                  <div className="mt-3 pt-2.5 border-t border-emerald-200/60" onClick={(e) => e.stopPropagation()}>
-                    <select
-                      value={buyerProfileType}
-                      onChange={(e) => setBuyerProfileType(e.target.value)}
-                      className="w-full text-[10px] rounded-lg border border-emerald-200 bg-white p-1.5 text-slate-700 focus:outline-none cursor-pointer"
-                    >
-                      <option value="TRADER">Thương lái thu mua tự do</option>
-                      <option value="ENTERPRISE">Doanh nghiệp xuất khẩu</option>
-                      <option value="PROCESSOR">Nhà máy chế biến</option>
-                      <option value="COOP_BUYER">Đơn vị thu mua / Nhà vựa</option>
-                    </select>
+                  <div className="mt-3 pt-2.5 border-t border-emerald-200/60">
+                    <p className="text-[11px] text-emerald-800 font-medium">
+                      Khai báo loại hình đơn vị &amp; địa bàn thu mua ở bước hoàn thiện hồ sơ ngay sau đăng ký.
+                    </p>
                   </div>
                 )}
               </div>
@@ -391,7 +381,7 @@ export function RegisterPage() {
             </div>
 
             {/* Email */}
-            <div className="space-y-1">
+            <div className="space-y-1 sm:col-span-2">
               <label htmlFor="email-input" className="block text-xs font-medium text-slate-700">
                 Email <span className="text-slate-400 font-normal">(tùy chọn)</span>
               </label>
@@ -408,45 +398,9 @@ export function RegisterPage() {
                   className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-slate-50/70 border border-slate-200 text-slate-800 text-sm placeholder:text-slate-400 transition-all focus:bg-white focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
                 />
               </div>
-            </div>
-
-            {/* Tỉnh/Thành phố */}
-            <div className="space-y-1">
-              <label htmlFor="province-select" className="block text-xs font-medium text-slate-700">
-                Tỉnh/Thành phố <span className="text-red-600 font-semibold">*</span>
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                  <MapPin className="w-4 h-4" />
-                </div>
-                <select
-                  id="province-select"
-                  value={province}
-                  onChange={(e) => setProvince(e.target.value)}
-                  className="w-full pl-9 pr-8 py-2.5 rounded-xl bg-slate-50/70 border border-slate-200 text-slate-800 text-sm transition-all focus:bg-white focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100 appearance-none cursor-pointer"
-                >
-                  <option value="DT">Đồng Tháp</option>
-                  <option value="TG">Tiền Giang</option>
-                  <option value="CT">Thành phố Cần Thơ</option>
-                  <option value="AG">An Giang</option>
-                  <option value="BT">Bến Tre</option>
-                  <option value="VL">Vĩnh Long</option>
-                  <option value="LA">Long An</option>
-                  <option value="HG">Hậu Giang</option>
-                  <option value="ST">Sóc Trăng</option>
-                  <option value="TV">Trà Vinh</option>
-                  <option value="KG">Kiên Giang</option>
-                  <option value="BL">Bạc Liêu</option>
-                  <option value="CM">Cà Mau</option>
-                  <option value="TN">Tây Ninh</option>
-                  <option value="BD">Bình Dương</option>
-                  <option value="DN">Đồng Nai</option>
-                  <option value="HCM">TP. Hồ Chí Minh</option>
-                </select>
-                <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400 text-xs">
-                  ▼
-                </div>
-              </div>
+              <p className="text-[11px] text-slate-500">
+                Địa bàn tỉnh/xã theo danh mục 8 tỉnh/thành Nam Bộ sẽ được cập nhật trong Hồ sơ sau khi tạo tài khoản.
+              </p>
             </div>
 
             {/* Mật khẩu */}
@@ -520,13 +474,23 @@ export function RegisterPage() {
               />
               <span className="text-xs text-slate-600 leading-relaxed">
                 Tôi đồng ý với{' '}
-                <span className="text-emerald-700 font-semibold hover:underline cursor-pointer">
+                <Link
+                  to="/guide#dieu-khoan"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-emerald-700 font-semibold hover:underline"
+                >
                   Điều khoản sử dụng
-                </span>{' '}
+                </Link>{' '}
                 và{' '}
-                <span className="text-emerald-700 font-semibold hover:underline cursor-pointer">
+                <Link
+                  to="/guide#bao-mat"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-emerald-700 font-semibold hover:underline"
+                >
                   Chính sách bảo mật
-                </span>{' '}
+                </Link>{' '}
                 của MEKAGREEN.
               </span>
             </label>

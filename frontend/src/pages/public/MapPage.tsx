@@ -33,10 +33,12 @@ import {
 import {
   normalizeSouthernProvinceDisplayName,
   PROVINCE_CAMERA_BOUNDS,
+  PROVINCE_REFERENCE_GEO,
   SOUTHERN_PROVINCE_CODES,
   SOUTHERN_VN_OVERVIEW_BOUNDS,
 } from '../../features/farming/utils/southernVietnamGeo'
 import { normalizeSouthernProvinceCode } from '../../features/marketplace/filterUtils'
+import { buyerDemandService } from '../../services/api/buyerDemandService'
 import {
   isAbortError,
   parsePublicMapError,
@@ -118,7 +120,9 @@ export function MapPage() {
   }, [searchParams, setSearchParams])
 
   // Canonical Backend Filters driven from URL query parameters
-  const selectedProvinceFilter = normalizeSouthernProvinceCode(searchParams.get('province'))
+  const selectedProvinceFilter = normalizeSouthernProvinceCode(
+    searchParams.get('province_code') || searchParams.get('province')
+  )
   const selectedCategory = (searchParams.get('category') || '').trim()
   const selectedCropId = parsePositiveIntString(searchParams.get('crop_id'))
   const selectedHarvestMonth = sanitizeMonthParam(searchParams.get('harvest_month'))
@@ -188,12 +192,31 @@ export function MapPage() {
 
   // Public Map Statistics State (AbortController + monotonic sequence guard against stale responses)
   const [statsData, setStatsData] = useState<PublicMapStatsResponse | null>(null)
+  const [buyerSupplyProvinces, setBuyerSupplyProvinces] = useState<
+    Array<{
+      province_code: string
+      province_name: string
+      centroid_latitude?: number | null
+      contributing_farmers_count: number
+      approved_listings_count: number
+      available_listings_count?: number
+      published_expected_quantity_kg: string
+      published_available_quantity_kg: string
+      crops?: Array<{
+        crop_name: string
+        category: string
+        listings_count: number
+        available_quantity_kg: string
+      }>
+    }>
+  >([])
   const [loadingStats, setLoadingStats] = useState<boolean>(true)
   const [statsError, setStatsError] = useState<PublicMapErrorInfo | null>(null)
   const [statsReloadTick, setStatsReloadTick] = useState(0)
   const statsRequestSeqRef = useRef(0)
   const lastStatsReloadTickRef = useRef(0)
 
+  const isBuyerUser = user?.role === 'BUYER'
   const parsedCropIdNum = selectedCropId ? Number(selectedCropId) : undefined
 
   useEffect(() => {
@@ -207,20 +230,28 @@ export function MapPage() {
       setLoadingStats(true)
       setStatsError(null)
       try {
-        const res = await publicMapService.getMapStats(
-          {
-            province_code: selectedProvinceFilter || undefined,
-            category: selectedCategory || undefined,
-            crop_id: parsedCropIdNum,
-            harvest_month: selectedHarvestMonth || undefined,
-          },
-          {
+        const filterPayload = {
+          province_code: selectedProvinceFilter || undefined,
+          category: selectedCategory || undefined,
+          crop_id: parsedCropIdNum,
+          harvest_month: selectedHarvestMonth || undefined,
+        }
+
+        const [publicRes, buyerRes] = await Promise.all([
+          publicMapService.getMapStats(filterPayload, {
             signal: controller.signal,
             forceRefresh,
-          }
-        )
+          }),
+          isBuyerUser
+            ? buyerDemandService
+                .getSupplyMapSummary(filterPayload, { signal: controller.signal })
+                .catch(() => null)
+            : Promise.resolve(null),
+        ])
+
         if (active && requestSeq === statsRequestSeqRef.current) {
-          setStatsData(res)
+          setStatsData(publicRes)
+          setBuyerSupplyProvinces(buyerRes?.data?.provinces ?? [])
         }
       } catch (err: unknown) {
         if (active && requestSeq === statsRequestSeqRef.current && !isAbortError(err)) {
@@ -239,6 +270,7 @@ export function MapPage() {
       controller.abort()
     }
   }, [
+    isBuyerUser,
     selectedProvinceFilter,
     selectedCategory,
     parsedCropIdNum,
@@ -253,13 +285,86 @@ export function MapPage() {
   const categoryOptions = useMemo(() => optionsData?.categories ?? [], [optionsData])
   const cropOptions = useMemo(() => optionsData?.crops ?? [], [optionsData])
 
-  const disclosedProvinces = useMemo(() => statsData?.data.provinces ?? [], [statsData])
+  const buyerCropNamesByCode = useMemo(() => {
+    const map = new Map<string, string[]>()
+    if (!isBuyerUser) return map
+    buyerSupplyProvinces.forEach((p) => {
+      const names = (p.crops ?? [])
+        .map((c) => c.crop_name?.trim())
+        .filter((n): n is string => Boolean(n))
+      if (names.length > 0) {
+        map.set(p.province_code, names)
+      }
+    })
+    return map
+  }, [isBuyerUser, buyerSupplyProvinces])
 
   const statsByCode = useMemo(() => {
     const map = new Map<string, PublicMapProvinceEntry>()
-    disclosedProvinces.forEach((entry) => map.set(entry.province_code, entry))
+    for (const entry of statsData?.data.provinces ?? []) {
+      map.set(entry.province_code, entry)
+    }
+
+    // For logged-in BUYER: synchronize supply layer strictly with Admin-approved Buyer supply summary
+    if (isBuyerUser) {
+      for (const bp of buyerSupplyProvinces) {
+        const existing = map.get(bp.province_code)
+        if (existing) {
+          map.set(bp.province_code, {
+            ...existing,
+            published_supply_stats: {
+              disclosed: bp.approved_listings_count > 0,
+              contributing_farmers_count: bp.contributing_farmers_count,
+              approved_listings_count: bp.approved_listings_count,
+              published_expected_quantity_kg: bp.published_expected_quantity_kg,
+              published_available_quantity_kg: bp.published_available_quantity_kg,
+            },
+          })
+        } else {
+          map.set(bp.province_code, {
+            province_code: bp.province_code,
+            province_name: bp.province_name,
+            historical_names: '',
+            centroid_latitude: null,
+            centroid_longitude: null,
+            boundary_geojson: null,
+            coordinates_verified: false,
+            area_stats: {
+              disclosed: false,
+              contributing_farmers_count: 0,
+              production_areas_count: null,
+              total_planted_area_ha: null,
+            },
+            season_stats: {
+              disclosed: false,
+              contributing_farmers_count: 0,
+              active_seasons_count: null,
+              seasons_with_expected_yield_count: null,
+              expected_yield_kg: null,
+            },
+            published_supply_stats: {
+              disclosed: bp.approved_listings_count > 0,
+              contributing_farmers_count: bp.contributing_farmers_count,
+              approved_listings_count: bp.approved_listings_count,
+              published_expected_quantity_kg: bp.published_expected_quantity_kg,
+              published_available_quantity_kg: bp.published_available_quantity_kg,
+            },
+            breakdown_disclosure: {
+              crop_breakdown_disclosed: false,
+              harvest_breakdown_disclosed: false,
+              suppression_reason: null,
+            },
+            crop_breakdown: [],
+            harvest_month_breakdown: [],
+          })
+        }
+      }
+    }
+
     return map
-  }, [disclosedProvinces])
+  }, [statsData, isBuyerUser, buyerSupplyProvinces])
+
+  const disclosedProvinces = useMemo(() => Array.from(statsByCode.values()), [statsByCode])
 
   const supplyPresenceByCode = useMemo(() => {
     const map = new Map<string, PublicMapSupplyPresenceItem>()
@@ -303,18 +408,32 @@ export function MapPage() {
     return count
   }, [selectedProvinceFilter, selectedCategory, selectedCropId, selectedHarvestMonth])
 
-  // Verified GIS markers ONLY (never fabricate coordinates)
-  const verifiedDisclosedProvinces = useMemo(
-    () =>
-      disclosedProvinces.filter(
-        (p): p is PublicMapProvinceEntry & { centroid_latitude: number; centroid_longitude: number } =>
-          p.coordinates_verified &&
-          p.centroid_latitude !== null &&
-          p.centroid_longitude !== null &&
-          isProvinceDisclosedForMode(p, viewMode)
-      ),
-    [disclosedProvinces, viewMode]
-  )
+  // Provincial markers: Backend verified centroid if present, else representative administrative center (never private garden GPS)
+  const verifiedDisclosedProvinces = useMemo(() => {
+    const result: Array<
+      PublicMapProvinceEntry & { centroid_latitude: number; centroid_longitude: number }
+    > = []
+    for (const p of disclosedProvinces) {
+      if (!isProvinceDisclosedForMode(p, viewMode)) continue
+      if (p.coordinates_verified && p.centroid_latitude !== null && p.centroid_longitude !== null) {
+        result.push({
+          ...p,
+          centroid_latitude: p.centroid_latitude,
+          centroid_longitude: p.centroid_longitude,
+        })
+      } else {
+        const ref = PROVINCE_REFERENCE_GEO[p.province_code]
+        if (ref) {
+          result.push({
+            ...p,
+            centroid_latitude: ref.cameraLat,
+            centroid_longitude: ref.cameraLng,
+          })
+        }
+      }
+    }
+    return result
+  }, [disclosedProvinces, viewMode])
 
   // Panels, Popovers & Drawers State
   // Desktop 8-province panel opens by default while GIS markers are unavailable; user can collapse anytime.
@@ -827,7 +946,7 @@ export function MapPage() {
         return `${disclosedCountForMode}/8 địa phương có nguồn cung công bố`
       }
       if (supplyPresenceCount > 0) {
-        return `${supplyPresenceCount}/8 địa phương có nguồn cung (Mức 1)`
+        return `${supplyPresenceCount}/8 địa phương có nguồn cung`
       }
     } else if (disclosedCountForMode > 0) {
       return `${disclosedCountForMode}/8 địa phương có thống kê canh tác`
@@ -999,6 +1118,12 @@ export function MapPage() {
                     province={selectedProvinceItem}
                     statsEntry={selectedProvinceStats}
                     supplyPresence={supplyPresenceByCode.get(selectedProvinceItem.code)}
+                    buyerCropNames={buyerCropNamesByCode.get(selectedProvinceItem.code)}
+                    activeFilterQuery={{
+                      category: selectedCategory || undefined,
+                      cropId: selectedCropId || undefined,
+                      harvestMonth: selectedHarvestMonth || undefined,
+                    }}
                     viewMode={viewMode}
                     hasSeasonFilters={hasSeasonFilters}
                     isFilteredProvince={selectedProvinceFilter === selectedProvinceItem.code}
@@ -1215,7 +1340,7 @@ export function MapPage() {
                           ? 'Không thể tải dữ liệu'
                           : getProvinceMetricSummaryForMode(selectedProvinceStats, viewMode) ??
                             (viewMode === 'supply' && supplyPresenceByCode.has(selectedProvinceItem.code)
-                              ? 'Có nguồn cung (Mức 1)'
+                              ? 'Có nguồn cung'
                               : viewMode === 'supply'
                                 ? 'Nguồn cung: —'
                                 : 'Canh tác: —')}
@@ -1266,7 +1391,7 @@ export function MapPage() {
             }`}
           >
             <div className="px-2.5 py-1 rounded-md bg-white/90 border border-slate-200/80 text-[11px] text-slate-500 shadow-xs">
-              Thống kê công khai cấp tỉnh cho 8 địa phương Nam Bộ • Nền bản đồ OpenStreetMap
+              Điểm đánh dấu đại diện trung tâm hành chính 8 tỉnh/thành Nam Bộ • Không hiển thị GPS nhà vườn • OpenStreetMap
             </div>
           </div>
         </section>
@@ -1351,6 +1476,12 @@ export function MapPage() {
                   province={selectedProvinceItem}
                   statsEntry={selectedProvinceStats}
                   supplyPresence={supplyPresenceByCode.get(selectedProvinceItem.code)}
+                  buyerCropNames={buyerCropNamesByCode.get(selectedProvinceItem.code)}
+                  activeFilterQuery={{
+                    category: selectedCategory || undefined,
+                    cropId: selectedCropId || undefined,
+                    harvestMonth: selectedHarvestMonth || undefined,
+                  }}
                   viewMode={viewMode}
                   hasSeasonFilters={hasSeasonFilters}
                   isFilteredProvince={selectedProvinceFilter === selectedProvinceItem.code}

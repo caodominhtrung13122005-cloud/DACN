@@ -10,7 +10,7 @@ interface SolutionSlideItem {
   description: string
   imageSrc: string
   imageAlt: string
-  badge: 'Đang hoạt động' | 'Đang phát triển' | 'Lộ trình'
+  badge: 'Đang hoạt động' | 'Trợ lý tham khảo' | 'Đang phát triển' | 'Lộ trình'
   link?: string
   linkText?: string
   icon: typeof Sprout
@@ -23,7 +23,7 @@ const SOLUTION_SLIDES: SolutionSlideItem[] = [
     category: 'QUẢN LÝ VÙNG SẢN XUẤT',
     title: 'Quản lý vùng trồng và mùa vụ',
     description:
-      'Khai báo diện tích vùng trồng, vị trí hành chính, tiêu chuẩn canh tác hiện có và chuẩn bị cấu trúc theo dõi mùa vụ theo từng thửa vườn.',
+      'Khai báo diện tích vùng trồng, vị trí hành chính, tiêu chuẩn canh tác, theo dõi mùa vụ và ghi nhận nhật ký chăm sóc theo từng khu vườn.',
     imageSrc: '/images/solutions/solution-01-orchard-management.webp',
     imageAlt:
       'Kỹ thuật viên nông nghiệp sử dụng máy tính bảng quản lý dữ liệu vùng trồng bưởi da xanh',
@@ -38,11 +38,11 @@ const SOLUTION_SLIDES: SolutionSlideItem[] = [
     category: 'KẾT NỐI ĐẦU RA',
     title: 'Kết nối nguồn cung nông sản',
     description:
-      'Định hướng chia sẻ thông tin nguồn nông sản dự kiến thu hoạch từ vùng trồng và tiếp nhận đề nghị hợp tác từ đơn vị thu mua.',
+      'Nhà vườn đăng nguồn nông sản dự kiến thu hoạch qua kiểm duyệt; đơn vị thu mua tra cứu, gửi đề nghị và xác nhận thỏa thuận hai chiều có kiểm soát.',
     imageSrc: '/images/solutions/solution-05-output-support.webp',
     imageAlt:
       'Hoạt động kiểm tra chất lượng xoài và đóng thùng tại trung tâm thu mua nông sản Bến Tre',
-    badge: 'Đang phát triển',
+    badge: 'Đang hoạt động',
     link: '/output-support',
     linkText: 'Tìm hiểu kết nối đầu ra',
     icon: TrendingUp,
@@ -53,7 +53,7 @@ const SOLUTION_SLIDES: SolutionSlideItem[] = [
     category: 'KHÁM PHÁ ĐỊA BÀN',
     title: 'Bản đồ nông nghiệp Nam Bộ',
     description:
-      'Tra cứu không gian địa lý các tỉnh, thành và xã, phường khu vực Nam Bộ, định hướng hiển thị vùng sản xuất tổng hợp có bảo mật tọa độ riêng tư.',
+      'Tra cứu tổng hợp nguồn cung đã công bố theo 8 tỉnh/thành Nam Bộ, bảo vệ mặc định tọa độ GPS riêng tư của từng nhà vườn.',
     imageSrc: '/images/solutions/solution-04-agricultural-map.webp',
     imageAlt:
       'Toàn cảnh trên cao những cánh đồng xanh ngắt và dòng kênh thủy lợi tại khu vực Nam Bộ',
@@ -68,11 +68,11 @@ const SOLUTION_SLIDES: SolutionSlideItem[] = [
     category: 'CÔNG NGHỆ BỔ TRỢ',
     title: 'Meka AI',
     description:
-      'Giao diện trợ lý canh tác đang phát triển, định hướng hỗ trợ nhà vườn tra cứu thông tin chăm sóc cây trồng và tham khảo dấu hiệu bất thường trên nền tảng MEKAGREEN.',
+      'Trợ lý hỏi đáp kỹ thuật cây trồng dạng tham khảo dựa trên thư viện tài liệu đã thẩm định trên MEKAGREEN; không thay thế khuyến cáo trực tiếp của kỹ sư nông nghiệp.',
     imageSrc: '/images/solutions/solution-02-ai-care.webp',
     imageAlt:
       'Kỹ thuật viên nông nghiệp quan sát và kiểm tra sức khỏe lá cây bưởi trong vườn dưới ánh nắng',
-    badge: 'Đang phát triển',
+    badge: 'Trợ lý tham khảo',
     link: '/farming-solutions/ai',
     linkText: 'Tìm hiểu Meka AI',
     icon: Sparkles,
@@ -428,9 +428,11 @@ export function SolutionsCarouselSection() {
                         className={`text-[11px] uppercase font-bold px-3 py-1 rounded-full backdrop-blur-xs border shadow-2xs ${
                           item.badge === 'Đang hoạt động'
                             ? 'bg-emerald-600/95 text-white border-emerald-300/40'
-                            : item.badge === 'Lộ trình'
-                              ? 'bg-[#E8F5EE]/95 text-[#063D2C] border-[#087F5B]/30'
-                              : 'bg-amber-500/90 text-white border-amber-300/40'
+                            : item.badge === 'Trợ lý tham khảo'
+                              ? 'bg-sky-600/95 text-white border-sky-300/40'
+                              : item.badge === 'Lộ trình'
+                                ? 'bg-[#E8F5EE]/95 text-[#063D2C] border-[#087F5B]/30'
+                                : 'bg-amber-500/90 text-white border-amber-300/40'
                         }`}
                       >
                         {item.badge}

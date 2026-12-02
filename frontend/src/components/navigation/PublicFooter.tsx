@@ -148,11 +148,11 @@ export function PublicFooter() {
             <ul className="space-y-2 text-xs">
               <li>
                 <Link
-                  to="/map"
+                  to="/guide#bao-mat"
                   className="text-stone-200/90 hover:text-white transition-colors flex items-center gap-1.5 group"
                 >
                   <span className="text-[#B4E878] text-[10px] group-hover:translate-x-0.5 transition-transform">›</span>
-                  <span>Bảo mật vị trí cấp xã</span>
+                  <span>Bảo mật tọa độ &amp; dữ liệu</span>
                 </Link>
               </li>
               <li>
@@ -200,7 +200,7 @@ export function PublicFooter() {
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 font-medium text-stone-200">
-            <Link to="/map" className="hover:text-emerald-300 hover:underline transition-colors">
+            <Link to="/guide#bao-mat" className="hover:text-emerald-300 hover:underline transition-colors">
               Bảo vệ quyền riêng tư
             </Link>
             <span className="text-emerald-600" aria-hidden="true">|</span>

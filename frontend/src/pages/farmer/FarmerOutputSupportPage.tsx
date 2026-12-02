@@ -7,11 +7,14 @@ import {
   ChevronDown,
   ChevronUp,
   Edit3,
+  Eye,
   History,
+  Lock,
   MapPin,
   Package,
   Plus,
   RotateCw,
+  ShieldCheck,
   Sparkles,
   Trees,
   XCircle,
@@ -34,6 +37,7 @@ import type {
   ApiBuyerDemand,
   ApiCropSeason,
   ApiOutputMatchItem,
+  ApiPaginationMeta,
 } from '../../features/farming/types/apiContract'
 import type {
   FarmerHarvestListing,
@@ -56,6 +60,7 @@ interface ListingFormState {
   harvest_window_days: string
   packaging_spec: string
   reference_price: string
+  public_stats_consent: boolean
 }
 
 const EMPTY_FORM: ListingFormState = {
@@ -65,6 +70,7 @@ const EMPTY_FORM: ListingFormState = {
   harvest_window_days: '5',
   packaging_spec: '',
   reference_price: '',
+  public_stats_consent: false,
 }
 
 const MODERATION_BADGE: Record<
@@ -116,7 +122,7 @@ export function FarmerOutputSupportPage() {
   const urlSeasonId = searchParams.get('season_id')
 
   const [activeTab, setActiveTab] = useState<OutputSupportTab>(
-    urlTab === 'matches' ? 'matches' : 'listings',
+    urlTab === 'matches' || urlTab === 'demands' ? 'matches' : 'listings',
   )
 
   // Farmer's seasons (eligible for creating listings & filtering matches)
@@ -125,6 +131,8 @@ export function FarmerOutputSupportPage() {
 
   // Tab 1: Farmer Harvest Listings
   const [listings, setListings] = useState<FarmerHarvestListing[]>([])
+  const [listingsPage, setListingsPage] = useState<number>(1)
+  const [listingsMeta, setListingsMeta] = useState<ApiPaginationMeta | null>(null)
   const [loadingListings, setLoadingListings] = useState<boolean>(true)
   const [listingsError, setListingsError] = useState<string | null>(null)
   const [moderationFilter, setModerationFilter] = useState<HarvestListingModerationStatus | 'ALL'>('ALL')
@@ -150,13 +158,20 @@ export function FarmerOutputSupportPage() {
   } | null>(null)
   const [updatingStatus, setUpdatingStatus] = useState<boolean>(false)
 
-  // Tab 2: Matches & Approved Buyer Demands (preserved)
-  const [selectedMatchSeasonId, setSelectedMatchSeasonId] = useState<string>('')
+  // Tab 2: Matches & Approved Buyer Demands (preserved + interactive detail modal)
+  const [selectedMatchSeasonId, setSelectedMatchSeasonId] = useState<string>(() =>
+    (urlTab === 'matches' || urlTab === 'demands') && urlSeasonId ? urlSeasonId : '',
+  )
   const [matches, setMatches] = useState<ApiOutputMatchItem[]>([])
   const [matchDisclaimer, setMatchDisclaimer] = useState<string>('')
   const [approvedDemands, setApprovedDemands] = useState<ApiBuyerDemand[]>([])
   const [loadingMatches, setLoadingMatches] = useState<boolean>(false)
   const [matchesError, setMatchesError] = useState<string | null>(null)
+  const [detailDemandModal, setDetailDemandModal] = useState<{
+    demand: ApiBuyerDemand
+    matchedSeasonId?: string
+    matchedSeasonName?: string
+  } | null>(null)
 
   const eligibleSeasons = useMemo(
     () =>
@@ -188,15 +203,17 @@ export function FarmerOutputSupportPage() {
       const res = await farmerHarvestListingService.getMyListings({
         moderation_status: moderationFilter,
         status: statusFilter,
-        per_page: 50,
+        page: listingsPage,
+        per_page: 20,
       })
       setListings(res.data || [])
+      setListingsMeta(res.meta ?? null)
     } catch (err) {
       setListingsError(parseApiValidationError(err, 'Không thể tải danh sách tin nguồn cung.').message)
     } finally {
       setLoadingListings(false)
     }
-  }, [moderationFilter, statusFilter])
+  }, [moderationFilter, statusFilter, listingsPage])
 
   const loadMatchingAndDemands = useCallback(async () => {
     try {
@@ -242,6 +259,7 @@ export function FarmerOutputSupportPage() {
         harvest_window_days: '5',
         packaging_spec: '',
         reference_price: '',
+        public_stats_consent: false,
       })
       setFormErrors({})
       setFormSubmitError(null)
@@ -250,8 +268,17 @@ export function FarmerOutputSupportPage() {
     [eligibleSeasons],
   )
 
-  // Handle shortcut link from /farmer/seasons (?tab=create&season_id=...)
+  // Handle shortcut link from /farmer/seasons (?tab=create&season_id=...) and /output-support (?tab=matches&season_id=...)
   useEffect(() => {
+    if (urlTab === 'matches' || urlTab === 'demands') {
+      void Promise.resolve().then(() => {
+        setActiveTab('matches')
+        if (urlSeasonId) {
+          setSelectedMatchSeasonId(urlSeasonId)
+        }
+      })
+      return
+    }
     if (urlTab !== 'create' || loadingSeasons) return
     void Promise.resolve().then(() => {
       openCreateModal(urlSeasonId || undefined)
@@ -271,6 +298,7 @@ export function FarmerOutputSupportPage() {
       harvest_window_days: String(listing.harvest_window_days || 5),
       packaging_spec: listing.packaging_spec,
       reference_price: listing.reference_price || '',
+      public_stats_consent: Boolean(listing.public_stats_consent),
     })
     setFormErrors({})
     setFormSubmitError(null)
@@ -371,6 +399,7 @@ export function FarmerOutputSupportPage() {
       harvest_window_days: Number(formState.harvest_window_days.trim() || '5'),
       packaging_spec: formState.packaging_spec.trim(),
       reference_price: formState.reference_price.trim() || null,
+      public_stats_consent: formState.public_stats_consent,
     }
 
     try {
@@ -532,9 +561,10 @@ export function FarmerOutputSupportPage() {
                 <Select
                   label="Trạng thái kiểm duyệt"
                   value={moderationFilter}
-                  onChange={(e) =>
+                  onChange={(e) => {
                     setModerationFilter(e.target.value as HarvestListingModerationStatus | 'ALL')
-                  }
+                    setListingsPage(1)
+                  }}
                 >
                   <option value="ALL">Tất cả trạng thái duyệt</option>
                   <option value="PENDING">Chờ duyệt</option>
@@ -547,9 +577,10 @@ export function FarmerOutputSupportPage() {
                 <Select
                   label="Trạng thái tin"
                   value={statusFilter}
-                  onChange={(e) =>
+                  onChange={(e) => {
                     setStatusFilter(e.target.value as HarvestListingBusinessStatus | 'ALL')
-                  }
+                    setListingsPage(1)
+                  }}
                 >
                   <option value="ALL">Tất cả trạng thái tin</option>
                   <option value="AVAILABLE">Đang mở kết nối</option>
@@ -568,6 +599,7 @@ export function FarmerOutputSupportPage() {
                     onClick={() => {
                       setModerationFilter('ALL')
                       setStatusFilter('ALL')
+                      setListingsPage(1)
                     }}
                   >
                     Xóa bộ lọc
@@ -677,6 +709,12 @@ export function FarmerOutputSupportPage() {
                           <Badge variant={statusMeta.variant} size="sm">
                             {statusMeta.label}
                           </Badge>
+                          {item.public_stats_consent && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                              <ShieldCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              <span>Đồng ý thống kê bản đồ</span>
+                            </span>
+                          )}
                         </div>
 
                         <h2 className="text-base font-bold text-slate-900">
@@ -833,6 +871,35 @@ export function FarmerOutputSupportPage() {
               })}
             </div>
           )}
+
+          {!loadingListings && !listingsError && listingsMeta && listingsMeta.last_page > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg,12px)] border border-[var(--color-border-default)] bg-white px-4 py-3 text-xs text-[var(--color-text-muted)] shadow-[var(--shadow-subtle)]">
+              <span>
+                Trang <strong>{listingsMeta.current_page}</strong> / {listingsMeta.last_page} (Tổng{' '}
+                {listingsMeta.total} tin nguồn cung)
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={listingsMeta.current_page <= 1}
+                  onClick={() => setListingsPage((p) => Math.max(1, p - 1))}
+                >
+                  Trang trước
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={listingsMeta.current_page >= listingsMeta.last_page}
+                  onClick={() => setListingsPage((p) => p + 1)}
+                >
+                  Trang sau
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -960,6 +1027,34 @@ export function FarmerOutputSupportPage() {
                               ))}
                             </ul>
                           )}
+                          <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              icon={<Eye className="w-3.5 h-3.5" />}
+                              onClick={() =>
+                                setDetailDemandModal({
+                                  demand: item.buyer_demand,
+                                  matchedSeasonId: String(item.crop_season.id),
+                                  matchedSeasonName: item.crop_season.season_name,
+                                })
+                              }
+                            >
+                              Xem chi tiết nhu cầu
+                            </Button>
+                            {eligibleSeasons.length > 0 && (
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                icon={<Plus className="w-3.5 h-3.5" />}
+                                onClick={() => openCreateModal(String(item.crop_season.id))}
+                              >
+                                Đăng nguồn cung cho vụ này
+                              </Button>
+                            )}
+                          </div>
                         </CardContent>
                       </Card>
                     ))}
@@ -978,7 +1073,7 @@ export function FarmerOutputSupportPage() {
                 ) : (
                   <div className="rounded-[var(--radius-lg,12px)] border border-slate-200 bg-white divide-y divide-slate-100">
                     {approvedDemands.map((d) => (
-                      <div key={d.id} className="p-4 space-y-1.5 text-xs">
+                      <div key={d.id} className="p-4 space-y-2 text-xs">
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <span className="font-mono text-[11px] text-slate-500">{d.code}</span>
@@ -1005,6 +1100,28 @@ export function FarmerOutputSupportPage() {
                           <span>
                             <strong>Thời gian:</strong> {d.needed_from_date} → {d.needed_to_date}
                           </span>
+                        </div>
+                        <div className="pt-1 flex flex-wrap items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            icon={<Eye className="w-3.5 h-3.5" />}
+                            onClick={() => setDetailDemandModal({ demand: d })}
+                          >
+                            Xem chi tiết
+                          </Button>
+                          {eligibleSeasons.length > 0 && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              icon={<Plus className="w-3.5 h-3.5" />}
+                              onClick={() => openCreateModal()}
+                            >
+                              Đăng nguồn cung
+                            </Button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1205,6 +1322,41 @@ export function FarmerOutputSupportPage() {
                 error={formErrors.packaging_spec}
               />
 
+              {/* Explicit Persisted Disclosure Scope & Consent Box */}
+              <div className="rounded-[var(--radius-md,8px)] border border-emerald-200/90 bg-emerald-50/50 p-3.5 space-y-2.5 text-xs">
+                <div className="flex items-start gap-2 text-emerald-950 font-semibold">
+                  <ShieldCheck className="w-4 h-4 text-[#087F5B] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>Phạm vi công bố &amp; bảo vệ thông tin nhà vườn</span>
+                </div>
+                <ul className="list-disc pl-5 space-y-1 text-slate-700 leading-relaxed">
+                  <li>
+                    Sau khi Quản trị viên duyệt, tin nguồn cung sẽ hiển thị cho <strong>Thương nhân đã đăng nhập</strong> (loại cây, sản lượng dự kiến, ngày thu hoạch, quy cách và khu vực cấp xã/tỉnh).
+                  </li>
+                  <li>
+                    <strong>Số điện thoại, Zalo, Facebook và tọa độ GPS chính xác của vườn tuyệt đối được giữ kín</strong>; thông tin liên hệ chỉ mở khi cả hai bên cùng xác nhận thỏa thuận thu mua.
+                  </li>
+                </ul>
+                <label
+                  htmlFor="listing-public-stats-consent"
+                  className="flex items-start gap-2.5 pt-2 border-t border-emerald-200/70 cursor-pointer select-none"
+                >
+                  <input
+                    id="listing-public-stats-consent"
+                    data-testid="listing-public-stats-consent"
+                    type="checkbox"
+                    checked={formState.public_stats_consent}
+                    onChange={(e) =>
+                      setFormState((p) => ({ ...p, public_stats_consent: e.target.checked }))
+                    }
+                    disabled={submittingForm}
+                    className="mt-0.5 w-4 h-4 rounded border-emerald-400 text-[#087F5B] focus:ring-[#087F5B]"
+                  />
+                  <span className="text-slate-800 leading-relaxed">
+                    Tôi đồng ý đưa số liệu tổng hợp của riêng tin nguồn cung này lên <strong>Bản đồ nông nghiệp công khai cấp tỉnh</strong> sau khi Quản trị viên duyệt (không làm thay đổi quyền riêng tư của vùng trồng/mùa vụ nội bộ, không hiển thị SĐT, Zalo hay GPS vườn).
+                  </span>
+                </label>
+              </div>
+
               <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
                 <Button
                   type="button"
@@ -1228,6 +1380,119 @@ export function FarmerOutputSupportPage() {
             </>
           )}
         </form>
+      </Modal>
+
+      {/* Buyer Demand Detail Modal (Tab 2) */}
+      <Modal
+        isOpen={Boolean(detailDemandModal)}
+        onClose={() => setDetailDemandModal(null)}
+        title={
+          detailDemandModal
+            ? `Chi tiết nhu cầu thu mua (${detailDemandModal.demand.code})`
+            : 'Chi tiết nhu cầu thu mua'
+        }
+        size="lg"
+      >
+        {detailDemandModal && (
+          <div className="space-y-4 text-xs sm:text-sm">
+            <div className="space-y-1 pb-3 border-b border-slate-100">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                  {detailDemandModal.demand.code}
+                </span>
+                <Badge variant="success" size="sm">
+                  Đang mở
+                </Badge>
+              </div>
+              <h3 className="font-heading font-bold text-base text-slate-900">
+                {detailDemandModal.demand.title}
+              </h3>
+              <p className="text-xs text-slate-600">
+                Đơn vị thu mua:{' '}
+                <strong className="text-slate-900">
+                  {detailDemandModal.demand.buyer_organization.display_name}
+                </strong>
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50 border border-slate-200/80 space-y-1">
+                <div className="text-slate-500">Nông sản cần thu mua</div>
+                <div className="font-semibold text-slate-900">
+                  {detailDemandModal.demand.crop_name}
+                  {detailDemandModal.demand.variety ? ` (${detailDemandModal.demand.variety})` : ''}
+                </div>
+              </div>
+              <div className="p-3 rounded-[var(--radius-md,8px)] bg-emerald-50/70 border border-emerald-200 space-y-1">
+                <div className="text-emerald-900">Sản lượng dự kiến cần mua</div>
+                <div className="font-bold text-emerald-800">
+                  {formatKgValue(detailDemandModal.demand.required_quantity_kg)}
+                </div>
+              </div>
+              <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-slate-200/80 space-y-1">
+                <div className="text-slate-500">Thời gian cần hàng</div>
+                <div className="font-medium text-slate-900">
+                  {detailDemandModal.demand.needed_from_date} → {detailDemandModal.demand.needed_to_date}
+                </div>
+              </div>
+              <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-slate-200/80 space-y-1">
+                <div className="text-slate-500">Khu vực ưu tiên</div>
+                <div className="font-medium text-slate-900">
+                  {detailDemandModal.demand.commune?.name
+                    ? `${detailDemandModal.demand.commune.name}, ${detailDemandModal.demand.province?.name || ''}`
+                    : detailDemandModal.demand.province?.name || 'Toàn khu vực Nam Bộ'}
+                </div>
+              </div>
+              {detailDemandModal.demand.quality_requirements && (
+                <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-slate-200/80 space-y-1 sm:col-span-2">
+                  <div className="text-slate-500">Yêu cầu chất lượng / phân loại</div>
+                  <div className="text-slate-800">{detailDemandModal.demand.quality_requirements}</div>
+                </div>
+              )}
+              {detailDemandModal.demand.notes && (
+                <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-slate-200/80 space-y-1 sm:col-span-2">
+                  <div className="text-slate-500">Ghi chú thêm</div>
+                  <div className="text-slate-800">{detailDemandModal.demand.notes}</div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-start gap-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-[var(--radius-md,8px)] px-3 py-2.5">
+              <Lock className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                Thông tin liên hệ trực tiếp của thương nhân chỉ được mở sau khi thương nhân gửi đề nghị thu mua cho nguồn cung của bạn và hai bên cùng xác nhận thỏa thuận.
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setDetailDemandModal(null)}
+              >
+                Đóng
+              </Button>
+              {eligibleSeasons.length > 0 && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  icon={<Plus className="w-3.5 h-3.5" />}
+                  onClick={() => {
+                    const seasonId = detailDemandModal.matchedSeasonId
+                    setDetailDemandModal(null)
+                    openCreateModal(seasonId)
+                  }}
+                >
+                  {detailDemandModal.matchedSeasonName
+                    ? `Đăng nguồn cung (${detailDemandModal.matchedSeasonName})`
+                    : 'Đăng nguồn cung phù hợp'}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Close / Cancel Status Confirmation Modal */}

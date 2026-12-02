@@ -5,13 +5,16 @@ import {
   ClipboardCheck,
   Globe,
   Handshake,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
   ShieldCheck,
+  Sprout,
   User,
   Users,
 } from 'lucide-react'
+import { ChangePasswordModal } from '../components/auth/ChangePasswordModal'
 import { Drawer } from '../components/ui'
 import { useAuth } from '../features/auth'
 
@@ -21,6 +24,7 @@ export function AdminLayout() {
 
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false)
   const userMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -89,6 +93,13 @@ export function AdminLayout() {
             aria-hidden="true"
           />
           <span>Kiểm duyệt nội dung</span>
+        </NavLink>
+        <NavLink to="/admin/crops" onClick={onNavigate} className={navLinkClass}>
+          <Sprout
+            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
+            aria-hidden="true"
+          />
+          <span>Thư viện cây trồng</span>
         </NavLink>
         <NavLink to="/admin/connections" onClick={onNavigate} className={navLinkClass}>
           <Handshake
@@ -228,6 +239,20 @@ export function AdminLayout() {
                   <button
                     type="button"
                     role="menuitem"
+                    id="admin-change-password-menu-btn"
+                    onClick={() => {
+                      setUserMenuOpen(false)
+                      setChangePasswordOpen(true)
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-[var(--color-text-primary)] hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                  >
+                    <KeyRound className="w-4 h-4 text-[var(--color-text-muted)] shrink-0" aria-hidden="true" />
+                    <span>Đổi mật khẩu</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
                     onClick={handleLogout}
                     className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors cursor-pointer text-left"
                   >
@@ -256,6 +281,11 @@ export function AdminLayout() {
           </Suspense>
         </main>
       </div>
+
+      <ChangePasswordModal
+        isOpen={changePasswordOpen}
+        onClose={() => setChangePasswordOpen(false)}
+      />
     </div>
   )
 }

@@ -591,13 +591,21 @@ class FarmerHarvestListingTest extends TestCase
             ->assertStatus(200)
             ->assertJsonCount(0, 'data.provinces');
 
-        // Once all 3 farmers opt in (production_areas.is_stats_public & crop_seasons.is_stats_public = true),
-        // Public Map discloses k = 3 supply stats with zero exact GPS leakage.
+        // Enabling area/season is_stats_public discloses area_stats & season_stats ONLY — listings remain hidden until listing-level consent is enabled
         foreach ([$this->seasonA, $this->seasonB, $this->seasonC] as $season) {
             ProductionArea::where('id', $season->production_area_id)->update(['is_stats_public' => true]);
             $season->is_stats_public = true;
             $season->save();
         }
+
+        $this->getJson('/api/public/map/stats')
+            ->assertStatus(200)
+            ->assertJsonPath('data.provinces.0.area_stats.disclosed', true)
+            ->assertJsonPath('data.provinces.0.season_stats.disclosed', true)
+            ->assertJsonPath('data.provinces.0.published_supply_stats.disclosed', false);
+
+        // Once all 3 listings explicitly enable is_public_map_consented = true, Public Map discloses supply stats with zero exact GPS leakage
+        HarvestListing::whereIn('id', [$idA, $idB, $idC])->update(['is_public_map_consented' => true]);
 
         $mapRes = $this->getJson('/api/public/map/stats')
             ->assertStatus(200)

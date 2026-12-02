@@ -63,6 +63,8 @@ export function AdminConnectionsPage() {
   const [proposals, setProposals] = useState<ApiPurchaseProposal[]>([])
   const [loadingProposals, setLoadingProposals] = useState(true)
   const [proposalsError, setProposalsError] = useState<string | null>(null)
+  const [proposalPage, setProposalPage] = useState(1)
+  const [proposalMeta, setProposalMeta] = useState({ current_page: 1, last_page: 1, total: 0 })
   const proposalSeqRef = useRef(0)
 
   // Agreements state
@@ -70,6 +72,8 @@ export function AdminConnectionsPage() {
   const [agreements, setAgreements] = useState<ApiProcurementAgreement[]>([])
   const [loadingAgreements, setLoadingAgreements] = useState(false)
   const [agreementsError, setAgreementsError] = useState<string | null>(null)
+  const [agreementPage, setAgreementPage] = useState(1)
+  const [agreementMeta, setAgreementMeta] = useState({ current_page: 1, last_page: 1, total: 0 })
   const agreementSeqRef = useRef(0)
 
   const handleTabChange = (tab: ConnectionTab) => {
@@ -87,10 +91,16 @@ export function AdminConnectionsPage() {
       const res = await adminPortalService.getProposals({
         status: proposalStatus,
         q: appliedQuery,
+        page: proposalPage,
         per_page: 25,
       })
       if (seq !== proposalSeqRef.current) return
       setProposals(res.data || [])
+      setProposalMeta({
+        current_page: res.meta?.current_page ?? proposalPage,
+        last_page: res.meta?.last_page ?? 1,
+        total: res.meta?.total ?? (res.data?.length || 0),
+      })
     } catch (err) {
       if (seq !== proposalSeqRef.current) return
       setProposalsError(parseApiValidationError(err, 'Không thể tải danh sách đề nghị thu mua.').message)
@@ -99,7 +109,7 @@ export function AdminConnectionsPage() {
         setLoadingProposals(false)
       }
     }
-  }, [proposalStatus, appliedQuery])
+  }, [proposalStatus, appliedQuery, proposalPage])
 
   const fetchAgreements = useCallback(async () => {
     const seq = ++agreementSeqRef.current
@@ -109,10 +119,16 @@ export function AdminConnectionsPage() {
       const res = await adminPortalService.getAgreements({
         status: agreementStatus,
         q: appliedQuery,
+        page: agreementPage,
         per_page: 25,
       })
       if (seq !== agreementSeqRef.current) return
       setAgreements(res.data || [])
+      setAgreementMeta({
+        current_page: res.meta?.current_page ?? agreementPage,
+        last_page: res.meta?.last_page ?? 1,
+        total: res.meta?.total ?? (res.data?.length || 0),
+      })
     } catch (err) {
       if (seq !== agreementSeqRef.current) return
       setAgreementsError(parseApiValidationError(err, 'Không thể tải danh sách thỏa thuận cam kết.').message)
@@ -121,7 +137,7 @@ export function AdminConnectionsPage() {
         setLoadingAgreements(false)
       }
     }
-  }, [agreementStatus, appliedQuery])
+  }, [agreementStatus, appliedQuery, agreementPage])
 
   useEffect(() => {
     if (activeTab === 'proposals') {
@@ -137,6 +153,8 @@ export function AdminConnectionsPage() {
 
   const handleSearchSubmit = (e: FormEvent) => {
     e.preventDefault()
+    setProposalPage(1)
+    setAgreementPage(1)
     setAppliedQuery(searchInput.trim())
   }
 
@@ -238,7 +256,10 @@ export function AdminConnectionsPage() {
                 <Select
                   label="Trạng thái đề nghị"
                   value={proposalStatus}
-                  onChange={(e) => setProposalStatus(e.target.value as ProposalStatus | 'ALL')}
+                  onChange={(e) => {
+                    setProposalStatus(e.target.value as ProposalStatus | 'ALL')
+                    setProposalPage(1)
+                  }}
                 >
                   <option value="ALL">Tất cả trạng thái</option>
                   <option value="PENDING">Chờ nông dân phản hồi</option>
@@ -251,7 +272,10 @@ export function AdminConnectionsPage() {
                 <Select
                   label="Trạng thái thỏa thuận"
                   value={agreementStatus}
-                  onChange={(e) => setAgreementStatus(e.target.value as AgreementStatus | 'ALL')}
+                  onChange={(e) => {
+                    setAgreementStatus(e.target.value as AgreementStatus | 'ALL')
+                    setAgreementPage(1)
+                  }}
                 >
                   <option value="ALL">Tất cả trạng thái</option>
                   <option value="PENDING_CONFIRMATION">Chờ xác nhận hai bên</option>
@@ -364,6 +388,32 @@ export function AdminConnectionsPage() {
               })}
             </div>
           )}
+
+          {proposalMeta.last_page > 1 && (
+            <div className="flex items-center justify-between px-4 py-3 rounded-[var(--radius-lg,12px)] border border-slate-200 bg-white text-xs text-slate-600">
+              <span>
+                Trang {proposalMeta.current_page} / {proposalMeta.last_page} (Tổng {proposalMeta.total} đề nghị)
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={proposalPage <= 1 || loadingProposals}
+                  onClick={() => setProposalPage((p) => Math.max(1, p - 1))}
+                >
+                  Trang trước
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={proposalPage >= proposalMeta.last_page || loadingProposals}
+                  onClick={() => setProposalPage((p) => Math.min(proposalMeta.last_page, p + 1))}
+                >
+                  Trang sau
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -452,11 +502,38 @@ export function AdminConnectionsPage() {
                       </span>
                       {a.confirmed_at && (
                         <span>
-                          <strong>Hoàn tất xác nhận hai bên:</strong>{' '}
+                          <strong>Xác nhận hai bên:</strong>{' '}
                           {formatAdminDateTime(a.confirmed_at)}
                         </span>
                       )}
                     </div>
+
+                    {(a.status === 'CONFIRMED' ||
+                      a.status === 'COMPLETED' ||
+                      a.farmer_completed_at ||
+                      a.buyer_completed_at ||
+                      a.completed_at) && (
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-emerald-800 bg-emerald-50/60 rounded-[var(--radius-md,8px)] border border-emerald-100 px-3 py-2">
+                        <span>
+                          <strong>Nông dân báo hoàn tất:</strong>{' '}
+                          {a.farmer_completed_at
+                            ? formatAdminDateTime(a.farmer_completed_at)
+                            : 'Chưa'}
+                        </span>
+                        <span>
+                          <strong>Thương nhân báo hoàn tất:</strong>{' '}
+                          {a.buyer_completed_at
+                            ? formatAdminDateTime(a.buyer_completed_at)
+                            : 'Chưa'}
+                        </span>
+                        {a.completed_at && (
+                          <span>
+                            <strong>Hoàn tất hai chiều:</strong>{' '}
+                            {formatAdminDateTime(a.completed_at)}
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     {a.cancellation_reason && (
                       <div className="text-xs text-red-700">
@@ -467,6 +544,32 @@ export function AdminConnectionsPage() {
                   </div>
                 )
               })}
+            </div>
+          )}
+
+          {agreementMeta.last_page > 1 && (
+            <div className="flex items-center justify-between px-4 py-3 rounded-[var(--radius-lg,12px)] border border-slate-200 bg-white text-xs text-slate-600">
+              <span>
+                Trang {agreementMeta.current_page} / {agreementMeta.last_page} (Tổng {agreementMeta.total} thỏa thuận)
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={agreementPage <= 1 || loadingAgreements}
+                  onClick={() => setAgreementPage((p) => Math.max(1, p - 1))}
+                >
+                  Trang trước
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={agreementPage >= agreementMeta.last_page || loadingAgreements}
+                  onClick={() => setAgreementPage((p) => Math.min(agreementMeta.last_page, p + 1))}
+                >
+                  Trang sau
+                </Button>
+              </div>
             </div>
           )}
         </div>

@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   BookOpen,
   Calendar,
   Clock,
@@ -9,6 +11,7 @@ import {
   Droplets,
   Layers,
   MapPin,
+  MessageSquareText,
   ShieldCheck,
   Sprout,
 } from 'lucide-react'
@@ -57,6 +60,54 @@ export function CropDetailWorkspace({
     }
   }
 
+  // Grounded pest & disease items aggregated strictly from verified growthStages[].sensitiveIssues (zero invented content)
+  const stageDerivedIssues = useMemo(() => {
+    const map = new Map<
+      string,
+      { name: string; stages: string[]; preventiveTasks: string[] }
+    >()
+    for (const stage of crop.growthStages || []) {
+      for (const rawName of stage.sensitiveIssues || []) {
+        const cleanName = rawName.trim()
+        if (!cleanName) continue
+        const key = cleanName.toLowerCase()
+        const existing = map.get(key)
+        const stageTasks = (stage.keyCareTasks || []).slice(0, 2)
+        if (existing) {
+          if (!existing.stages.includes(stage.name)) {
+            existing.stages.push(stage.name)
+          }
+          for (const task of stageTasks) {
+            if (!existing.preventiveTasks.includes(task) && existing.preventiveTasks.length < 3) {
+              existing.preventiveTasks.push(task)
+            }
+          }
+        } else {
+          map.set(key, {
+            name: cleanName,
+            stages: [stage.name],
+            preventiveTasks: [...stageTasks],
+          })
+        }
+      }
+    }
+    return Array.from(map.values())
+  }, [crop.growthStages])
+
+  const totalIssuesCount =
+    (crop.commonIssues?.length ?? 0) > 0
+      ? crop.commonIssues!.length
+      : stageDerivedIssues.length
+
+  const buildMekaAiUrl = (topic: 'planting_care' | 'pests_diseases') => {
+    const params = new URLSearchParams({
+      cropSlug: crop.slug,
+      cropName: crop.commonName,
+      selectedTopic: topic,
+    })
+    return `/farming-solutions/ai?${params.toString()}`
+  }
+
   return (
     <div className={`space-y-8 ${className}`}>
       {/* Top Header Banner */}
@@ -85,16 +136,26 @@ export function CropDetailWorkspace({
           )
         }
         secondaryActions={
-          onBack && (
-            <WorkspaceButton
-              variant="secondary"
-              size="sm"
-              icon={<ArrowLeft className="w-4 h-4" />}
-              onClick={onBack}
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to={buildMekaAiUrl('planting_care')}
+              data-testid="crop-detail-ask-ai-btn"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#087F5B] hover:bg-[#063D2C] text-white text-xs sm:text-sm font-semibold transition-colors"
             >
-              Quay lại danh mục
-            </WorkspaceButton>
-          )
+              <MessageSquareText className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Hỏi Meka AI</span>
+            </Link>
+            {onBack && (
+              <WorkspaceButton
+                variant="secondary"
+                size="sm"
+                icon={<ArrowLeft className="w-4 h-4" />}
+                onClick={onBack}
+              >
+                Quay lại danh mục
+              </WorkspaceButton>
+            )}
+          </div>
         }
       />
 
@@ -108,7 +169,7 @@ export function CropDetailWorkspace({
           tabs={[
             { id: 'overview', label: '1. Tổng quan & Thổ nhưỡng', icon: <Compass className="w-4 h-4" /> },
             { id: 'stages', label: '2. Các giai đoạn sinh trưởng', icon: <Calendar className="w-4 h-4" />, badge: crop.growthStages?.length },
-            { id: 'issues', label: '3. Sâu bệnh hại Nam Bộ', icon: <AlertTriangle className="w-4 h-4" />, badge: crop.commonIssues?.length },
+            { id: 'issues', label: '3. Sâu bệnh hại Nam Bộ', icon: <AlertTriangle className="w-4 h-4" />, badge: totalIssuesCount },
             { id: 'sources', label: '4. Nguồn thẩm định', icon: <BookOpen className="w-4 h-4" />, badge: crop.sources?.length },
           ]}
         />
@@ -269,7 +330,7 @@ export function CropDetailWorkspace({
           <WorkspaceSectionHeader
             icon={<Calendar className="w-5 h-5 text-emerald-700" />}
             title="Chu kỳ sinh trưởng & kỹ thuật chăm sóc từng giai đoạn"
-            description="Nhấp chọn từng giai đoạn để xem hướng dẫn chi tiết theo khuyến cáo SOFRI"
+            description="Nhấp chọn từng giai đoạn để xem hướng dẫn chăm sóc từ tài liệu đã thẩm định"
             count={`${crop.growthStages?.length || 0} giai đoạn`}
           />
 
@@ -288,11 +349,88 @@ export function CropDetailWorkspace({
           <WorkspaceSectionHeader
             icon={<AlertTriangle className="w-5 h-5 text-emerald-700" />}
             title="Sâu bệnh hại thường gặp & biện pháp phòng ngừa"
-            description="Nhận diện sớm triệu chứng trên lá, bông, trái và áp dụng an toàn sinh học"
-            count={`${crop.commonIssues?.length || 0} đối tượng`}
+            description="Tổng hợp các đối tượng nhạy cảm theo giai đoạn sinh trưởng từ tài liệu đã thẩm định (không kê đơn thuốc BVTV thương mại)"
+            count={`${totalIssuesCount} đối tượng`}
           />
 
-          <CropIssuesViewer issues={crop.commonIssues || []} cropName={crop.commonName} />
+          {(crop.commonIssues?.length ?? 0) > 0 ? (
+            <CropIssuesViewer issues={crop.commonIssues || []} cropName={crop.commonName} />
+          ) : stageDerivedIssues.length > 0 ? (
+            <div className="space-y-4" data-testid="stage-derived-issues-grid">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {stageDerivedIssues.map((issue) => (
+                  <div
+                    key={issue.name}
+                    className="p-5 rounded-2xl border border-stone-200/90 bg-white shadow-xs flex flex-col justify-between gap-4 hover:border-emerald-300 transition-colors"
+                  >
+                    <div className="space-y-3">
+                      <div className="space-y-1.5">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                          <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                          <span>Đối tượng cần theo dõi</span>
+                        </span>
+                        <h4 className="font-heading font-bold text-slate-900 text-base leading-snug">
+                          {issue.name}
+                        </h4>
+                      </div>
+
+                      <div className="space-y-1">
+                        <span className="text-xs font-semibold text-slate-700 block">
+                          Giai đoạn dễ xuất hiện:
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {issue.stages.map((st) => (
+                            <span
+                              key={st}
+                              className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-medium"
+                            >
+                              {st}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      {issue.preventiveTasks.length > 0 && (
+                        <div className="p-3 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5 text-xs text-slate-700">
+                          <span className="font-semibold text-slate-900 flex items-center gap-1.5">
+                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
+                            <span>Biện pháp chăm sóc &amp; phòng ngừa liên quan (từ quy trình):</span>
+                          </span>
+                          <ul className="space-y-1 pl-1">
+                            {issue.preventiveTasks.map((task, idx) => (
+                              <li key={idx} className="flex items-start gap-1.5 leading-relaxed">
+                                <span className="text-emerald-700 font-bold">•</span>
+                                <span>{task}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-2 border-t border-stone-100 flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-500">
+                        Tham khảo thêm chẩn đoán &amp; IPM
+                      </span>
+                      <Link
+                        to={buildMekaAiUrl('pests_diseases')}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#087F5B] hover:text-[#063D2C]"
+                      >
+                        <span>Hỏi Meka AI</span>
+                        <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <p className="text-xs text-slate-500 leading-relaxed bg-white border border-stone-200/80 rounded-xl px-4 py-3">
+                Lưu ý an toàn nông học: Danh sách trên tổng hợp từ các giai đoạn nhạy cảm trong tài liệu quy trình đã thẩm định (mục <strong>4. Nguồn thẩm định</strong>). MEKAGREEN không kê đơn thuốc BVTV thương mại; khi dịch hại vượt ngưỡng, nhà vườn cần tham khảo cán bộ bảo vệ thực vật địa phương.
+              </p>
+            </div>
+          ) : (
+            <CropIssuesViewer issues={[]} cropName={crop.commonName} />
+          )}
         </div>
       )}
 

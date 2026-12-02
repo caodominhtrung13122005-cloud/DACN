@@ -193,7 +193,7 @@ export function EcosystemSection() {
                   <span>Hành trình Nông hộ / HTX</span>
                 </span>
                 <span className="text-[11px] font-semibold text-[#087F5B] bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200/70">
-                  Vùng trồng: Đang hoạt động
+                  Canh tác &amp; đầu ra: Đang hoạt động
                 </span>
               </div>
               <h3 className="font-heading font-extrabold text-lg sm:text-xl text-[#063D2C]">
@@ -206,15 +206,15 @@ export function EcosystemSection() {
                 </li>
                 <li className="flex items-start gap-2.5">
                   <span className="w-5 h-5 rounded-full bg-[#087F5B] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">2</span>
-                  <span>Theo dõi mùa vụ và lịch sử chăm sóc theo từng giai đoạn sinh trưởng.</span>
+                  <span>Theo dõi mùa vụ và ghi nhận nhật ký chăm sóc theo từng giai đoạn sinh trưởng.</span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <span className="w-5 h-5 rounded-full bg-[#087F5B] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">3</span>
-                  <span>Chuẩn bị và chia sẻ thông tin nguồn nông sản dự kiến thu hoạch.</span>
+                  <span>Đăng tin nguồn nông sản dự kiến thu hoạch qua kiểm duyệt để kết nối đầu ra.</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-amber-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">4</span>
-                  <span>Tiếp nhận đề nghị hợp tác và chủ động mở liên hệ khi tính năng được triển khai.</span>
+                  <span className="w-5 h-5 rounded-full bg-[#087F5B] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">4</span>
+                  <span>Tiếp nhận đề nghị thu mua, xác nhận thỏa thuận hai chiều và chủ động mở liên hệ có kiểm soát.</span>
                 </li>
               </ul>
             </div>
@@ -243,8 +243,8 @@ export function EcosystemSection() {
                   <Handshake className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
                   <span>Hành trình Đơn vị thu mua</span>
                 </span>
-                <span className="text-[11px] font-semibold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200/80">
-                  Kết nối nguồn cung: Đang phát triển
+                <span className="text-[11px] font-semibold text-[#087F5B] bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200/70">
+                  Kết nối nguồn cung: Đang hoạt động
                 </span>
               </div>
               <h3 className="font-heading font-extrabold text-lg sm:text-xl text-[#063D2C]">
@@ -253,15 +253,15 @@ export function EcosystemSection() {
               <ul className="space-y-2 text-xs sm:text-sm text-stone-700 leading-relaxed">
                 <li className="flex items-start gap-2.5">
                   <span className="w-5 h-5 rounded-full bg-[#087F5B] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">1</span>
-                  <span>Tìm hiểu nguồn nông sản theo nhóm cây trồng, tỉnh/xã Nam Bộ và tiêu chuẩn canh tác.</span>
+                  <span>Tra cứu nguồn nông sản đã duyệt theo nhóm cây trồng, tỉnh/thành Nam Bộ và tiêu chuẩn canh tác.</span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <span className="w-5 h-5 rounded-full bg-[#087F5B] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">2</span>
-                  <span>Khám phá thông tin sản lượng dự kiến và khung thời gian thu hoạch được công khai.</span>
+                  <span>Theo dõi sản lượng khả dụng, khung thời gian thu hoạch dự kiến và đăng nhu cầu thu mua.</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-amber-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">3</span>
-                  <span>Gửi đề nghị kết nối và thu mua trực tiếp tới nhà vườn khi hệ thống hỗ trợ.</span>
+                  <span className="w-5 h-5 rounded-full bg-[#087F5B] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">3</span>
+                  <span>Gửi đề nghị thu mua, xác nhận thỏa thuận hai chiều và xem thông tin liên hệ trực tiếp của nhà vườn.</span>
                 </li>
               </ul>
             </div>

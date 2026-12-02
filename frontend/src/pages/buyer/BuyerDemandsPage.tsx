@@ -28,6 +28,7 @@ import { PUBLIC_CATEGORIES } from '../../data/farming/publicDataset'
 import { formatViDate } from '../../features/farming/constants/farmerLabels'
 import type {
   ApiBuyerDemand,
+  ApiPaginationMeta,
   ApiPublicCrop,
   BuyerDemandModerationStatus,
   BuyerDemandPickupMethod,
@@ -167,6 +168,8 @@ export function BuyerDemandsPage() {
   const [libraryCrops, setLibraryCrops] = useState<ApiPublicCrop[]>([])
 
   const [demands, setDemands] = useState<ApiBuyerDemand[]>([])
+  const [demandsPage, setDemandsPage] = useState<number>(1)
+  const [demandsMeta, setDemandsMeta] = useState<ApiPaginationMeta | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [banner, setBanner] = useState<{ variant: 'success' | 'error'; text: string } | null>(null)
@@ -208,15 +211,17 @@ export function BuyerDemandsPage() {
       const res = await buyerDemandService.getMyDemands({
         status: statusFilter,
         moderation_status: moderationFilter,
-        per_page: 50,
+        page: demandsPage,
+        per_page: 20,
       })
       setDemands(res.data || [])
+      setDemandsMeta(res.meta ?? null)
     } catch {
       setLoadError('Không thể tải danh sách nhu cầu thu mua từ máy chủ. Vui lòng thử lại.')
     } finally {
       setLoading(false)
     }
-  }, [statusFilter, moderationFilter])
+  }, [statusFilter, moderationFilter, demandsPage])
 
   useEffect(() => {
     void Promise.resolve().then(() => loadReferenceData())
@@ -239,10 +244,7 @@ export function BuyerDemandsPage() {
     setFormErrors({})
     setFormSubmitError(null)
     setDraft({
-      cropSourceMode:
-        demand.crop_id !== null && libraryCrops.some((c) => c.id === demand.crop_id)
-          ? 'LIBRARY'
-          : 'CUSTOM',
+      cropSourceMode: demand.crop_id !== null ? 'LIBRARY' : 'CUSTOM',
       cropId: demand.crop_id !== null ? String(demand.crop_id) : '',
       title: demand.title,
       category: demand.category,
@@ -422,7 +424,10 @@ export function BuyerDemandsPage() {
             id="demand-status-filter"
             aria-label="Lọc theo trạng thái thu mua"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as BuyerDemandStatus | 'ALL')}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as BuyerDemandStatus | 'ALL')
+              setDemandsPage(1)
+            }}
           >
             <option value="ALL">Tất cả trạng thái thu mua</option>
             <option value="OPEN">Đang mở thu mua</option>
@@ -435,9 +440,10 @@ export function BuyerDemandsPage() {
             id="demand-moderation-filter"
             aria-label="Lọc theo trạng thái kiểm duyệt"
             value={moderationFilter}
-            onChange={(e) =>
+            onChange={(e) => {
               setModerationFilter(e.target.value as BuyerDemandModerationStatus | 'ALL')
-            }
+              setDemandsPage(1)
+            }}
           >
             <option value="ALL">Tất cả trạng thái duyệt</option>
             <option value="PENDING">Chờ kiểm duyệt</option>
@@ -654,6 +660,35 @@ export function BuyerDemandsPage() {
         </div>
       )}
 
+      {!loading && !loadError && demandsMeta && demandsMeta.last_page > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg,12px)] border border-[var(--color-border-default)] bg-white px-4 py-3 text-xs text-[var(--color-text-muted)] shadow-[var(--shadow-subtle)]">
+          <span>
+            Trang <strong>{demandsMeta.current_page}</strong> / {demandsMeta.last_page} (Tổng{' '}
+            {demandsMeta.total} nhu cầu)
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={demandsMeta.current_page <= 1}
+              onClick={() => setDemandsPage((p) => Math.max(1, p - 1))}
+            >
+              Trang trước
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={demandsMeta.current_page >= demandsMeta.last_page}
+              onClick={() => setDemandsPage((p) => p + 1)}
+            >
+              Trang sau
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Create / Edit Demand Modal */}
       <Modal
         isOpen={formOpen}
@@ -769,7 +804,7 @@ export function BuyerDemandsPage() {
                 clearFieldErr('category')
               }}
               error={formErrors.category}
-              disabled={saving}
+              disabled={saving || (draft.cropSourceMode === 'LIBRARY' && draft.cropId !== '')}
             >
               {categories.map((cat) => (
                 <option key={cat.key} value={cat.key}>
@@ -788,7 +823,7 @@ export function BuyerDemandsPage() {
                 clearFieldErr('crop_name')
               }}
               error={formErrors.crop_name}
-              disabled={saving}
+              disabled={saving || (draft.cropSourceMode === 'LIBRARY' && draft.cropId !== '')}
             />
 
             <Input

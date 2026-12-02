@@ -1,4 +1,4 @@
-import { apiClient } from './client'
+import { apiClient, ensureCsrfCookie } from './client'
 import type {
   AdministrativeUnit,
   BuyerProfile,
@@ -36,6 +36,7 @@ export const profileService = {
     is_profile_completed: boolean
     profile_status: 'COMPLETED'
   }> {
+    await ensureCsrfCookie()
     const res = await apiClient.post('/farmer/profile', data)
     return res.data
   },
@@ -61,6 +62,7 @@ export const profileService = {
     is_profile_completed: boolean
     profile_status: 'COMPLETED'
   }> {
+    await ensureCsrfCookie()
     const res = await apiClient.post('/buyer/profile', data)
     return res.data
   },

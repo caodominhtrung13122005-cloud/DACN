@@ -61,6 +61,8 @@ export const buyerDemandService = {
 
   async getApprovedSupplies(params?: {
     category?: string
+    crop_id?: string | number
+    harvest_month?: string
     province_code?: string
     commune_code?: string
     farming_standard?: string
@@ -78,6 +80,17 @@ export const buyerDemandService = {
       per_page: params?.per_page ?? 20,
     }
     if (params?.category && params.category !== 'ALL') query.category = params.category
+    if (
+      params?.crop_id !== undefined &&
+      params?.crop_id !== null &&
+      String(params.crop_id).trim() !== '' &&
+      String(params.crop_id) !== 'ALL'
+    ) {
+      query.crop_id = Number(params.crop_id)
+    }
+    if (params?.harvest_month && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.harvest_month.trim())) {
+      query.harvest_month = params.harvest_month.trim()
+    }
     if (params?.province_code && params.province_code !== 'ALL') {
       query.province_code = params.province_code
     }
@@ -110,6 +123,71 @@ export const buyerDemandService = {
       '/buyer/approved-supplies',
       { params: query },
     )
+    return res.data
+  },
+
+  async getSupplyMapSummary(
+    params?: {
+      province_code?: string
+      category?: string
+      crop_id?: string | number
+      harvest_month?: string
+    },
+    options?: { signal?: AbortSignal },
+  ): Promise<{
+    data: {
+      provinces: Array<{
+        province_code: string
+        province_name: string
+        contributing_farmers_count: number
+        approved_listings_count: number
+        available_listings_count: number
+        published_expected_quantity_kg: string
+        published_available_quantity_kg: string
+        crops?: Array<{
+          crop_name: string
+          category: string
+          listings_count: number
+          available_quantity_kg: string
+        }>
+      }>
+      summary: {
+        provinces_with_supply_count: number
+        total_contributing_farmers_count: number
+        total_approved_listings_count: number
+        total_published_expected_quantity_kg: string
+        total_published_available_quantity_kg: string
+      }
+    }
+    meta: {
+      scope: string
+      aggregation_level: string
+      visibility: string
+    }
+  }> {
+    const query: Record<string, string | number> = {}
+    if (params?.province_code && params.province_code !== 'ALL') {
+      query.province_code = params.province_code
+    }
+    if (params?.category && params.category !== 'ALL') {
+      query.category = params.category
+    }
+    if (
+      params?.crop_id !== undefined &&
+      params?.crop_id !== null &&
+      String(params.crop_id).trim() !== '' &&
+      String(params.crop_id) !== 'ALL'
+    ) {
+      query.crop_id = Number(params.crop_id)
+    }
+    if (params?.harvest_month && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.harvest_month.trim())) {
+      query.harvest_month = params.harvest_month.trim()
+    }
+
+    const res = await apiClient.get('/buyer/supply-map-summary', {
+      params: query,
+      signal: options?.signal,
+    })
     return res.data
   },
 
@@ -151,9 +229,10 @@ export const buyerDemandService = {
   // ---- Admin Moderation Queue (Role: ADMIN) ----
   async adminGetBuyerDemands(
     moderationStatus: BuyerDemandModerationStatus | 'ALL' = 'PENDING',
+    page = 1,
   ): Promise<ApiPaginatedResponse<ApiBuyerDemand>> {
     const res = await apiClient.get<ApiPaginatedResponse<ApiBuyerDemand>>('/admin/buyer-demands', {
-      params: { moderation_status: moderationStatus },
+      params: { moderation_status: moderationStatus, page },
     })
     return res.data
   },

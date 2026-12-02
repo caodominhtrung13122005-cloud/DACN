@@ -82,11 +82,30 @@ export function KnowledgeSearchSection({
     [publicCrops]
   )
 
-  // Publication Gate check: ONLY slugs present in publicCrops are treated as published
+  // Publication Gate check: ONLY slugs present in MySQL publicCrops are treated as published
   const publishedCropSlugs = useMemo(
     () => new Set(safePublicCrops.map((c) => c.slug)),
     [safePublicCrops]
   )
+
+  // Merge 52-crop Southern reference catalog with any newly published DB crops not yet in static catalog
+  const combinedCatalog = useMemo<CropCatalogEntry[]>(() => {
+    const existingSlugs = new Set(SOUTHERN_CROP_CATALOG.map((c) => c.slug))
+    const extraPublishedEntries: CropCatalogEntry[] = []
+
+    for (const pub of safePublicCrops) {
+      if (!existingSlugs.has(pub.slug)) {
+        extraPublishedEntries.push({
+          slug: pub.slug,
+          name: pub.commonName,
+          categoryKey: pub.categoryKey,
+          aliases: pub.scientificName ? [pub.scientificName] : [],
+        })
+      }
+    }
+
+    return [...extraPublishedEntries, ...SOUTHERN_CROP_CATALOG]
+  }, [safePublicCrops])
 
   const categoryNameMap = useMemo(() => {
     const map = new Map<CropCategoryKey, string>()
@@ -119,7 +138,7 @@ export function KnowledgeSearchSection({
     const nextNormalized = normalizeVietnameseSearch(nextQuery)
     const nextHasQuery = nextNormalized.length > 0
     const nextMatching = nextHasQuery
-      ? SOUTHERN_CROP_CATALOG.filter((crop) => {
+      ? combinedCatalog.filter((crop) => {
           const tokens = nextNormalized.split(' ').filter(Boolean)
           const searchableText = [
             normalizeVietnameseSearch(crop.name),
@@ -128,9 +147,9 @@ export function KnowledgeSearchSection({
           ].join(' ')
           return tokens.every((token) => searchableText.includes(token))
         })
-      : SOUTHERN_CROP_CATALOG.filter(
-          (crop) => crop.categoryKey === selectedCategory
-        ).slice(0, visibleCount)
+      : combinedCatalog
+          .filter((crop) => crop.categoryKey === selectedCategory)
+          .slice(0, visibleCount)
 
     if (!nextMatching.some((c) => c.slug === selectedCrop.slug)) {
       setSelectedCrop(null)
@@ -169,22 +188,25 @@ export function KnowledgeSearchSection({
   }
 
   const matchingCrops = useMemo(() => {
-    if (hasSearchQuery) {
-      const tokens = normalizedQuery.split(' ').filter(Boolean)
-      return SOUTHERN_CROP_CATALOG.filter((crop) => {
-        const searchableText = [
-          normalizeVietnameseSearch(crop.name),
-          ...crop.aliases.map((a) => normalizeVietnameseSearch(a)),
-          normalizeVietnameseSearch(categoryNameMap.get(crop.categoryKey) || ''),
-        ].join(' ')
-        return tokens.every((token) => searchableText.includes(token))
-      })
-    }
+    const filtered = hasSearchQuery
+      ? combinedCatalog.filter((crop) => {
+          const tokens = normalizedQuery.split(' ').filter(Boolean)
+          const searchableText = [
+            normalizeVietnameseSearch(crop.name),
+            ...crop.aliases.map((a) => normalizeVietnameseSearch(a)),
+            normalizeVietnameseSearch(categoryNameMap.get(crop.categoryKey) || ''),
+          ].join(' ')
+          return tokens.every((token) => searchableText.includes(token))
+        })
+      : combinedCatalog.filter((crop) => crop.categoryKey === selectedCategory)
 
-    return SOUTHERN_CROP_CATALOG.filter(
-      (crop) => crop.categoryKey === selectedCategory
-    )
-  }, [hasSearchQuery, normalizedQuery, selectedCategory, categoryNameMap])
+    // Surface published MySQL crops first within the matching set
+    return [...filtered].sort((a, b) => {
+      const aPub = publishedCropSlugs.has(a.slug) ? 0 : 1
+      const bPub = publishedCropSlugs.has(b.slug) ? 0 : 1
+      return aPub - bPub
+    })
+  }, [hasSearchQuery, normalizedQuery, selectedCategory, categoryNameMap, combinedCatalog, publishedCropSlugs])
 
   const totalMatchingCount = matchingCrops.length
 
@@ -262,7 +284,17 @@ export function KnowledgeSearchSection({
           <span className="text-stone-300" aria-hidden="true">
             |
           </span>
-          <span>{SOUTHERN_CROP_CATALOG.length} loại cây</span>
+          <span>{combinedCatalog.length} loại cây</span>
+          {safePublicCrops.length > 0 && (
+            <>
+              <span className="text-stone-300" aria-hidden="true">
+                |
+              </span>
+              <span className="text-[#087F5B]">
+                {safePublicCrops.length} hồ sơ đã công bố
+              </span>
+            </>
+          )}
         </div>
       </div>
 

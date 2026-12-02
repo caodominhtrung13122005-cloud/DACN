@@ -15,17 +15,18 @@ use Illuminate\Support\Facades\DB;
 
 class PublicMapStatsService
 {
-    public const MIN_FARMERS_THRESHOLD = 3;
+    /**
+     * Owner Decision (MAP-OUTPUT-INTEGRATION-027):
+     * Replaced k >= 3 suppression with Admin moderation + explicit Farmer opt-in consent (`is_stats_public`).
+     * Even 1 Admin-approved, Farmer-consented supply listing is aggregated at province level
+     * while strictly withholding farmer identity, phone/Zalo, and exact garden GPS.
+     */
+    public const MIN_FARMERS_THRESHOLD = 1;
     public const DISCLOSURE_LEVEL_PRESENCE_ONLY = 'PRESENCE_ONLY';
 
     public function __construct(
         private readonly ?PublicMapDisclosureSolver $solver = null
     ) {}
-
-    private function solver(): PublicMapDisclosureSolver
-    {
-        return $this->solver ?? new PublicMapDisclosureSolver();
-    }
 
     /** @var array<int, string> */
     public const ACTIVE_SEASON_STATUSES = [
@@ -43,7 +44,7 @@ class PublicMapStatsService
 
     /**
      * Public map filter options: 8 post-2025 Southern Vietnam provinces, 6 crop categories,
-     * and ONLY verified Owner-approved crops (Publication Safety Gate).
+     * and ONLY verified public crops.
      *
      * @return array<string, mixed>
      */
@@ -101,14 +102,14 @@ class PublicMapStatsService
                 'min_farmers_threshold' => self::MIN_FARMERS_THRESHOLD,
                 'coordinates_verified' => collect($provinces)->contains('coordinates_verified', true),
                 'geo_status' => 'UNVERIFIED_CENTROIDS_OMITTED',
-                'notice' => 'Danh mục 8 tỉnh/thành Nam Bộ chuẩn hóa sau sáp nhập theo QĐ 19/2025/QĐ-TTg. Tọa độ tâm và ranh giới bản đồ chỉ được điền khi có nguồn GIS chính thức đã xác minh.',
+                'notice' => 'Danh mục 8 tỉnh/thành Nam Bộ chuẩn hóa sau sáp nhập theo QĐ 19/2025/QĐ-TTg. Thống kê tổng hợp cấp tỉnh/thành dựa trên nguồn cung đã duyệt và quyền đồng ý chia sẻ của nhà vườn.',
             ],
         ];
     }
 
     /**
-     * Aggregate province-level public map metrics with strict opt-in consent,
-     * anti-double-counting, k >= 3 farmer anonymity, and overlapping-filter anti-inference guards.
+     * Aggregate province-level public map metrics with strict Admin moderation,
+     * Farmer opt-in consent (`is_stats_public`), anti-double-counting, and zero PII/GPS exposure.
      *
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
@@ -129,7 +130,6 @@ class PublicMapStatsService
         $hasSeasonFilters = $this->hasSeasonDimensionFilters($filters);
 
         // 1. Fetch each metric grain independently (prevents M:N JOIN multiplication)
-        // Parcel-level area_stats is evaluated strictly on province baseline without crop/time slicing.
         $areaByProvince = $hasSeasonFilters
             ? collect()
             : $this->fetchAreasByProvinceAndFarmer($provinceCodes)->groupBy('province_code');
@@ -138,52 +138,29 @@ class PublicMapStatsService
         $supplyByProvince = $this->fetchSupplyCellRows($provinceCodes)->groupBy('province_code');
 
         $disclosedProvinces = [];
-        $supplyPresenceProvinces = [];
         foreach ($provincesCatalog as $code => $provinceModel) {
-            $provinceSupplyRows = $supplyByProvince->get($code, collect());
             $provinceEntry = $this->buildProvinceEntry(
                 $provinceModel,
                 $hasSeasonFilters,
                 $areaByProvince->get($code, collect()),
                 $seasonByProvince->get($code, collect()),
-                $provinceSupplyRows,
+                $supplyByProvince->get($code, collect()),
                 $filters
             );
 
             if ($provinceEntry !== null) {
                 $disclosedProvinces[] = $provinceEntry;
             }
-
-            // Level 1 (Presence): strictly province-level without detailed crop/category/month filters,
-            // ONLY when 1..2 independent consented farmers have approved public harvest listings
-            // (and Level 2 aggregate supply_stats is NOT already disclosed). Never returns counts or quantities.
-            $supplyAggregateDisclosed = (bool) ($provinceEntry['published_supply_stats']['disclosed'] ?? false);
-            if (! $hasSeasonFilters && ! $supplyAggregateDisclosed) {
-                $supplyFarmersCount = $provinceSupplyRows
-                    ->pluck('farmer_id')
-                    ->map(fn ($v) => (int) $v)
-                    ->unique()
-                    ->count();
-
-                if ($supplyFarmersCount >= 1 && $supplyFarmersCount < self::MIN_FARMERS_THRESHOLD) {
-                    $supplyPresenceProvinces[] = [
-                        'province_code' => $provinceModel->code,
-                        'province_name' => $provinceModel->name,
-                        'disclosure_level' => self::DISCLOSURE_LEVEL_PRESENCE_ONLY,
-                    ];
-                }
-            }
         }
 
         $hasData = count($disclosedProvinces) > 0;
-        $hasSupplyPresence = count($supplyPresenceProvinces) > 0;
         $summary = $hasData ? $this->buildSummaryFromDisclosedProvinces($disclosedProvinces) : null;
         $coordsVerified = collect($disclosedProvinces)->contains('coordinates_verified', true);
 
         return [
             'data' => [
                 'provinces' => $disclosedProvinces,
-                'supply_presence_provinces' => $supplyPresenceProvinces,
+                'supply_presence_provinces' => [],
                 'summary' => $summary,
             ],
             'meta' => [
@@ -191,19 +168,17 @@ class PublicMapStatsService
                 'aggregation_level' => 'PROVINCE',
                 'min_farmers_threshold' => self::MIN_FARMERS_THRESHOLD,
                 'has_sufficient_data' => $hasData,
-                'has_supply_presence' => $hasSupplyPresence,
-                'anti_inference_active' => true,
-                'anti_inference_mode' => 'GLOBAL_PARTITION_LINEAR_SOLVER',
+                'has_supply_presence' => false,
+                'anti_inference_active' => false,
+                'anti_inference_mode' => 'ADMIN_MODERATION_AND_FARMER_CONSENT',
                 'coordinates_verified' => $coordsVerified,
                 'geo_status' => $coordsVerified ? 'PARTIAL_VERIFIED_CENTROIDS' : 'UNVERIFIED_CENTROIDS_OMITTED',
                 'double_counting_prevented' => true,
                 'accounting_rule' => 'Diện tích/số vùng trồng (production_areas), sản lượng dự kiến mùa vụ (crop_seasons.expected_yield_kg) và nguồn cung đã công bố (harvest_listings đã duyệt) là 3 đại lượng độc lập, không cộng gộp và không nhân bản khi JOIN.',
-                'privacy_notice' => 'Công bố công khai cấp tỉnh/thành theo 2 mức tại Nam Bộ: (1) Mức Presence chỉ báo trạng thái có nguồn cung đã duyệt khi có 1–2 nông dân đồng ý chia sẻ (production_areas.is_stats_public = true, crop_seasons.is_stats_public = true) và không áp dụng bộ lọc nhóm/cây/tháng, không trả số hộ hay sản lượng; (2) Mức Aggregate chỉ công bố số liệu tổng hợp chi tiết khi đạt tối thiểu 3 nông dân độc lập (k ≥ 3) và vượt qua kiểm tra ma trận chống suy luận chéo truy vấn. Không trả GPS chính xác hay thông tin cá nhân; danh sách nguồn cung cho Thương nhân đăng nhập hoạt động độc lập theo kiểm duyệt.',
+                'privacy_notice' => 'Thống kê công khai cấp tỉnh/thành tại Nam Bộ chỉ tổng hợp nguồn cung đã được Quản trị viên duyệt và dữ liệu canh tác được nhà vườn chủ động đồng ý chia sẻ. Tuyệt đối không công khai SĐT, Zalo hay tọa độ GPS chính xác của nhà vườn.',
                 'message' => $hasData
                     ? 'Đã tổng hợp dữ liệu thống kê nông nghiệp công khai cấp tỉnh/thành tại Nam Bộ.'
-                    : ($hasSupplyPresence
-                        ? 'Một số tỉnh/thành đã có nguồn cung được duyệt công bố (Mức 1 — Presence); số liệu tổng hợp chi tiết chỉ hiển thị khi đạt tối thiểu 3 nông dân độc lập (k ≥ 3).'
-                        : 'Chưa có dữ liệu thống kê đủ điều kiện công bố trên bản đồ (yêu cầu tối thiểu 3 nông dân độc lập đồng ý chia sẻ dữ liệu và vượt qua kiểm tra chống suy luận ngược).'),
+                    : 'Chưa có nguồn cung đã duyệt hoặc dữ liệu canh tác công khai phù hợp với bộ lọc hiện tại.',
                 'filters' => [
                     'province_code' => $filters['province_code'] ?? null,
                     'category' => $filters['category'] ?? null,
@@ -247,8 +222,7 @@ class PublicMapStatsService
     }
 
     /**
-     * Grain 2: Stats-consented active crop seasons (area + season both opted in)
-     * grouped at atomic cell + farmer grain so the disclosure solver evaluates the full lattice.
+     * Grain 2: Stats-consented active crop seasons (area + season both opted in).
      */
     private function baseSeasonsQuery(array $provinceCodes): Builder
     {
@@ -301,10 +275,10 @@ class PublicMapStatsService
     }
 
     /**
-     * Grain 3: Admin-approved, non-cancelled/closed public harvest listings from
-     * stats-consented production areas & crop seasons (both is_stats_public = true).
-     * Excludes cancelled seasons, inactive areas, unconsented records, and suspended farmers.
-     * Note: Authenticated Buyer discovery (HarvestListing::scopePublicVisible) remains independent.
+     * Grain 3: Admin-approved, non-cancelled/closed public harvest listings with explicit
+     * listing-level public map consent (`hl.is_public_map_consented = true`).
+     * Completely independent of `production_areas.is_stats_public` and `crop_seasons.is_stats_public`.
+     * Never exposes unconsented old records or unapproved listings to Guests.
      */
     private function baseSupplyQuery(array $provinceCodes): Builder
     {
@@ -325,10 +299,9 @@ class PublicMapStatsService
             ->where('u.role', 'FARMER')
             ->where('u.status', 'ACTIVE')
             ->where('pa.status', 'ACTIVE')
-            ->where('pa.is_stats_public', true)
-            ->where('cs.is_stats_public', true)
             ->where('cs.status', '!=', CropSeason::STATUS_CANCELLED)
             ->whereColumn('hl.farmer_id', 'pa.farmer_id')
+            ->where('hl.is_public_map_consented', true)
             ->where('hl.moderation_status', HarvestListing::MODERATION_APPROVED)
             ->whereNotNull('hl.published_at')
             ->whereIn('hl.status', self::PUBLIC_SUPPLY_STATUSES)
@@ -379,10 +352,10 @@ class PublicMapStatsService
         $areaFarmersCount = $areaRows->pluck('farmer_id')->map(fn ($v) => (int) $v)->unique()->count();
         $areaDisclosed = ! $hasSeasonFilters && $areaFarmersCount >= self::MIN_FARMERS_THRESHOLD;
 
-        $seasonSolved = $this->solveAndMatchGrain($seasonRows, $filters, 'seasons');
-        $supplySolved = $this->solveAndMatchGrain($supplyRows, $filters, 'supply');
+        $seasonAgg = $this->aggregateFilteredGrain($seasonRows, $filters, 'seasons');
+        $supplyAgg = $this->aggregateFilteredGrain($supplyRows, $filters, 'supply');
 
-        if (! $areaDisclosed && ! $seasonSolved['disclosed'] && ! $supplySolved['disclosed']) {
+        if (! $areaDisclosed && ! $seasonAgg['disclosed'] && ! $supplyAgg['disclosed']) {
             return null;
         }
 
@@ -398,7 +371,7 @@ class PublicMapStatsService
             'total_planted_area_ha' => null,
         ];
 
-        $seasonStats = $seasonSolved['disclosed'] ? $seasonSolved['stats'] : [
+        $seasonStats = $seasonAgg['disclosed'] ? $seasonAgg['stats'] : [
             'disclosed' => false,
             'contributing_farmers_count' => null,
             'active_seasons_count' => null,
@@ -406,7 +379,7 @@ class PublicMapStatsService
             'expected_yield_kg' => null,
         ];
 
-        $supplyStats = $supplySolved['disclosed'] ? $supplySolved['stats'] : [
+        $supplyStats = $supplyAgg['disclosed'] ? $supplyAgg['stats'] : [
             'disclosed' => false,
             'contributing_farmers_count' => null,
             'approved_listings_count' => null,
@@ -427,19 +400,19 @@ class PublicMapStatsService
             'area_stats' => $areaStats,
             'season_stats' => $seasonStats,
             'published_supply_stats' => $supplyStats,
-            'crop_breakdown' => $seasonSolved['crop_breakdown'],
-            'harvest_month_breakdown' => $seasonSolved['harvest_breakdown'],
-            'breakdown_disclosure' => $seasonSolved['breakdown_disclosure'],
+            'crop_breakdown' => $seasonAgg['crop_breakdown'],
+            'harvest_month_breakdown' => $seasonAgg['harvest_breakdown'],
+            'breakdown_disclosure' => $seasonAgg['breakdown_disclosure'],
         ];
     }
 
     /**
-     * Group province rows into disjoint atomic cells, solve global cross-query disclosure,
-     * and extract metrics strictly if the requested filter signature is proven safe.
+     * Direct province-level aggregation over consented, Admin-approved records matching filters.
+     * Replaces k >= 3 suppression per Owner decision while strictly preserving opt-in consent and zero PII.
      *
      * @return array<string, mixed>
      */
-    private function solveAndMatchGrain(Collection $rows, array $filters, string $grain): array
+    private function aggregateFilteredGrain(Collection $rows, array $filters, string $grain): array
     {
         $emptyResult = [
             'disclosed' => false,
@@ -457,75 +430,53 @@ class PublicMapStatsService
             return $emptyResult;
         }
 
-        $cellMap = [];
-        foreach ($rows as $row) {
-            $pubCropId = $row->published_crop_id !== null ? (int) $row->published_crop_id : null;
-            $key = $row->category . '|' . ($pubCropId ?? 'null') . '|' . $row->crop_key . '|' . $row->harvest_month;
+        $filterCategory = ! empty($filters['category']) ? (string) $filters['category'] : null;
+        $filterCropId = ! empty($filters['crop_id']) ? (int) $filters['crop_id'] : null;
+        $filterHarvestMonth = ! empty($filters['harvest_month']) ? (string) $filters['harvest_month'] : null;
 
-            if (! isset($cellMap[$key])) {
-                $cellMap[$key] = [
-                    'category' => (string) $row->category,
-                    'crop_id' => $pubCropId,
-                    'crop_key' => (string) $row->crop_key,
-                    'crop_name' => (string) $row->crop_name,
-                    'harvest_month' => (string) $row->harvest_month,
-                    'farmers' => [],
-                    'seasons_count' => 0,
-                    'seasons_with_yield_count' => 0,
-                    'expected_yield_kg' => 0.0,
-                    'listings_count' => 0,
-                    'expected_quantity_kg' => 0.0,
-                    'available_quantity_kg' => 0.0,
-                ];
+        $matchedRows = $rows->filter(function (object $row) use ($filterCategory, $filterCropId, $filterHarvestMonth) {
+            if ($filterCategory !== null && (string) $row->category !== $filterCategory) {
+                return false;
+            }
+            if ($filterCropId !== null && (int) ($row->published_crop_id ?? 0) !== $filterCropId) {
+                return false;
+            }
+            if ($filterHarvestMonth !== null && (string) $row->harvest_month !== $filterHarvestMonth) {
+                return false;
             }
 
-            $cellMap[$key]['farmers'][(int) $row->farmer_id] = true;
-            if ($grain === 'seasons') {
-                $cellMap[$key]['seasons_count'] += (int) $row->seasons_count;
-                $cellMap[$key]['seasons_with_yield_count'] += (int) $row->seasons_with_yield_count;
-                $cellMap[$key]['expected_yield_kg'] += (float) $row->expected_yield_kg;
-            } else {
-                $cellMap[$key]['listings_count'] += (int) $row->listings_count;
-                $cellMap[$key]['expected_quantity_kg'] += (float) $row->expected_quantity_kg;
-                $cellMap[$key]['available_quantity_kg'] += (float) $row->available_quantity_kg;
-            }
-        }
+            return true;
+        });
 
-        ksort($cellMap);
-        $cells = array_values($cellMap);
-
-        $solver = $this->solver();
-        $solved = $solver->solveProvince($cells);
-
-        $sig = $solver->matchFilterSignature(
-            $cells,
-            $filters['category'] ?? null,
-            $filters['crop_id'] ?? null,
-            $filters['harvest_month'] ?? null
-        );
-
-        if ($sig === null || ! isset($solved['admitted_signatures'][$sig])) {
+        if ($matchedRows->isEmpty()) {
             return $emptyResult;
         }
 
-        $admitted = $solved['admitted_signatures'][$sig];
-        $matchedCells = array_map(fn (int $idx) => $cells[$idx], $admitted['indices']);
+        $farmerSet = [];
+        foreach ($matchedRows as $row) {
+            $farmerSet[(int) $row->farmer_id] = true;
+        }
+
+        if (count($farmerSet) < self::MIN_FARMERS_THRESHOLD) {
+            return $emptyResult;
+        }
 
         if ($grain === 'supply') {
             $listingsCount = 0;
             $expectedQty = 0.0;
             $availableQty = 0.0;
-            foreach ($matchedCells as $cell) {
-                $listingsCount += $cell['listings_count'];
-                $expectedQty += $cell['expected_quantity_kg'];
-                $availableQty += $cell['available_quantity_kg'];
+
+            foreach ($matchedRows as $row) {
+                $listingsCount += (int) $row->listings_count;
+                $expectedQty += (float) $row->expected_quantity_kg;
+                $availableQty += (float) $row->available_quantity_kg;
             }
 
             return [
                 'disclosed' => true,
                 'stats' => [
                     'disclosed' => true,
-                    'contributing_farmers_count' => count($admitted['farmer_ids']),
+                    'contributing_farmers_count' => count($farmerSet),
                     'approved_listings_count' => $listingsCount,
                     'published_expected_quantity_kg' => $this->formatDecimal($expectedQty),
                     'published_available_quantity_kg' => $this->formatDecimal($availableQty),
@@ -543,20 +494,75 @@ class PublicMapStatsService
         $seasonsCount = 0;
         $seasonsWithYield = 0;
         $expectedYield = 0.0;
-        foreach ($matchedCells as $cell) {
-            $seasonsCount += $cell['seasons_count'];
-            $seasonsWithYield += $cell['seasons_with_yield_count'];
-            $expectedYield += $cell['expected_yield_kg'];
+        $cropBuckets = [];
+        $monthBuckets = [];
+
+        foreach ($matchedRows as $row) {
+            $sCount = (int) $row->seasons_count;
+            $sWithYield = (int) $row->seasons_with_yield_count;
+            $yield = (float) $row->expected_yield_kg;
+            $fid = (int) $row->farmer_id;
+
+            $seasonsCount += $sCount;
+            $seasonsWithYield += $sWithYield;
+            $expectedYield += $yield;
+
+            $cKey = (string) $row->crop_key;
+            if (! isset($cropBuckets[$cKey])) {
+                $cropBuckets[$cKey] = [
+                    'crop_key' => $cKey,
+                    'crop_name' => (string) $row->crop_name,
+                    'category' => (string) $row->category,
+                    'seasons_count' => 0,
+                    'expected_yield_kg' => 0.0,
+                    'farmers' => [],
+                ];
+            }
+            $cropBuckets[$cKey]['seasons_count'] += $sCount;
+            $cropBuckets[$cKey]['expected_yield_kg'] += $yield;
+            $cropBuckets[$cKey]['farmers'][$fid] = true;
+
+            $mKey = (string) $row->harvest_month;
+            if ($mKey !== '') {
+                if (! isset($monthBuckets[$mKey])) {
+                    $monthBuckets[$mKey] = [
+                        'harvest_month' => $mKey,
+                        'seasons_count' => 0,
+                        'expected_yield_kg' => 0.0,
+                        'farmers' => [],
+                    ];
+                }
+                $monthBuckets[$mKey]['seasons_count'] += $sCount;
+                $monthBuckets[$mKey]['expected_yield_kg'] += $yield;
+                $monthBuckets[$mKey]['farmers'][$fid] = true;
+            }
         }
 
-        $cropItems = $this->buildDisclosedBreakdownItems($cells, $admitted['crop_breakdown'], 'crop');
-        $harvestItems = $this->buildDisclosedBreakdownItems($cells, $admitted['harvest_breakdown'], 'harvest_month');
+        $cropItems = array_values(array_map(fn (array $b) => [
+            'crop_key' => $b['crop_key'],
+            'crop_name' => $b['crop_name'],
+            'category' => $b['category'],
+            'seasons_count' => $b['seasons_count'],
+            'expected_yield_kg' => $this->formatDecimal((float) $b['expected_yield_kg']),
+            'contributing_farmers_count' => count($b['farmers']),
+        ], $cropBuckets));
+
+        usort($cropItems, fn (array $a, array $b) => (float) $b['expected_yield_kg'] <=> (float) $a['expected_yield_kg']);
+
+        $harvestItems = array_values(array_map(fn (array $b) => [
+            'harvest_month' => $b['harvest_month'],
+            'seasons_count' => $b['seasons_count'],
+            'expected_yield_kg' => $this->formatDecimal((float) $b['expected_yield_kg']),
+            'contributing_farmers_count' => count($b['farmers']),
+        ], $monthBuckets));
+
+        usort($harvestItems, fn (array $a, array $b) => strcmp((string) $a['harvest_month'], (string) $b['harvest_month']));
 
         return [
             'disclosed' => true,
             'stats' => [
                 'disclosed' => true,
-                'contributing_farmers_count' => count($admitted['farmer_ids']),
+                'contributing_farmers_count' => count($farmerSet),
                 'active_seasons_count' => $seasonsCount,
                 'seasons_with_expected_yield_count' => $seasonsWithYield,
                 'expected_yield_kg' => $this->formatDecimal($expectedYield),
@@ -564,68 +570,11 @@ class PublicMapStatsService
             'crop_breakdown' => $cropItems,
             'harvest_breakdown' => $harvestItems,
             'breakdown_disclosure' => [
-                'crop_breakdown_disclosed' => $admitted['crop_breakdown']['disclosed'],
-                'harvest_breakdown_disclosed' => $admitted['harvest_breakdown']['disclosed'],
-                'suppression_reason' => $admitted['crop_breakdown']['reason'] ?? $admitted['harvest_breakdown']['reason'],
+                'crop_breakdown_disclosed' => count($cropItems) > 0,
+                'harvest_breakdown_disclosed' => count($harvestItems) > 0,
+                'suppression_reason' => null,
             ],
         ];
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $cells
-     * @param  array<string, mixed>  $breakdownMeta
-     * @return array<int, array<string, mixed>>
-     */
-    private function buildDisclosedBreakdownItems(array $cells, array $breakdownMeta, string $mode): array
-    {
-        if (! $breakdownMeta['disclosed'] || empty($breakdownMeta['bucket_indices'])) {
-            return [];
-        }
-
-        $items = [];
-        foreach ($breakdownMeta['bucket_indices'] as $indices) {
-            $farmerSet = [];
-            $seasonsCount = 0;
-            $expectedYield = 0.0;
-            $firstCell = $cells[$indices[0]];
-
-            foreach ($indices as $idx) {
-                $cell = $cells[$idx];
-                foreach (array_keys($cell['farmers']) as $fid) {
-                    $farmerSet[$fid] = true;
-                }
-                $seasonsCount += $cell['seasons_count'];
-                $expectedYield += $cell['expected_yield_kg'];
-            }
-
-            $base = [
-                'seasons_count' => $seasonsCount,
-                'expected_yield_kg' => $this->formatDecimal($expectedYield),
-                'contributing_farmers_count' => count($farmerSet),
-            ];
-
-            if ($mode === 'crop') {
-                $items[] = array_merge([
-                    'crop_key' => $firstCell['crop_key'],
-                    'crop_name' => $firstCell['crop_name'],
-                    'category' => $firstCell['category'],
-                ], $base);
-            } else {
-                $items[] = array_merge([
-                    'harvest_month' => $firstCell['harvest_month'],
-                ], $base);
-            }
-        }
-
-        usort($items, function (array $a, array $b) use ($mode) {
-            if ($mode === 'harvest_month') {
-                return strcmp((string) $a['harvest_month'], (string) $b['harvest_month']);
-            }
-
-            return (float) $b['expected_yield_kg'] <=> (float) $a['expected_yield_kg'];
-        });
-
-        return $items;
     }
 
     /**

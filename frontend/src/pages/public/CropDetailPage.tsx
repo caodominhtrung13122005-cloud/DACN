@@ -1,61 +1,134 @@
-import { useMemo } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ShieldAlert } from 'lucide-react'
-
-import {
-  PUBLIC_CATEGORIES,
-  PUBLIC_CROPS,
-  PUBLIC_ISSUES,
-  PUBLIC_SOURCES,
-} from '../../data/farming/publicDataset'
-
 import { CropDetailWorkspace } from '../../features/farming/library/CropDetailWorkspace'
 import type { DetailedCropItem } from '../../features/farming/library/types'
+import type { CropCategoryKey } from '../../features/farming/types'
 import { WorkspaceButton, WorkspacePageHeader } from '../../features/farming/ui'
+import { Skeleton } from '../../components/ui'
+import {
+  cropLibraryService,
+  type PublicCropDetailApiResponse,
+} from '../../services/api/cropLibraryService'
+
+const VALID_CATEGORY_KEYS = new Set<CropCategoryKey>([
+  'fruit',
+  'vegetable',
+  'food_crop',
+  'industrial',
+  'legume',
+  'flower_ornamental',
+])
+
+function mapApiDetailToWorkspaceItem(data: PublicCropDetailApiResponse): DetailedCropItem {
+  const categoryKey: CropCategoryKey =
+    data.category?.key && VALID_CATEGORY_KEYS.has(data.category.key as CropCategoryKey)
+      ? (data.category.key as CropCategoryKey)
+      : 'fruit'
+
+  return {
+    id: String(data.id),
+    slug: data.slug,
+    commonName: data.common_name,
+    scientificName: data.scientific_name || undefined,
+    categoryKey,
+    categoryName: data.category?.name || 'Cây trồng Nam Bộ',
+    shortDescription: data.short_description,
+    region: data.regional_suitability || 'Đồng bằng sông Cửu Long & Đông Nam Bộ',
+    approximateDuration:
+      data.growth_stages.length > 0
+        ? `${data.growth_stages.length} giai đoạn sinh trưởng`
+        : 'Theo mùa vụ khuyến nông',
+    salinityTolerance: 'Theo tài liệu thẩm định',
+    standards: ['Hồ sơ đã thẩm định nguồn'],
+    soilRequirements: data.soil_requirements || undefined,
+    climateRequirements: data.climate_requirements || undefined,
+    growthStages: data.growth_stages.map((stage) => ({
+      id: stage.stage_code || `stage-${stage.order_index}`,
+      name: stage.stage_name,
+      order: stage.order_index,
+      approximateDurationDays: stage.approximate_duration_days || undefined,
+      description: stage.description || undefined,
+      keyCareTasks: stage.key_care_tasks || [],
+      sensitiveIssues: stage.sensitive_issues || [],
+    })),
+    commonIssues: [],
+    sources: data.sources.map((src) => ({
+      id: src.code,
+      title: src.title,
+      authorOrganization: src.author_organization,
+      publisher: src.publisher,
+      legalDecisionNo: src.legal_decision_no || undefined,
+      url: src.url || '',
+      accessedAt: src.accessed_at || undefined,
+      scope: src.scope,
+      supportedTopics: src.supported_topics || [],
+      unsupportedTopics: [],
+    })),
+    isDemo: false,
+  }
+}
 
 export function CropDetailPage() {
   const { slug } = useParams<{ slug: string }>()
   const navigate = useNavigate()
 
-  // Find verified crop in public dataset only
-  const verifiedCrop = useMemo<DetailedCropItem | null>(() => {
-    if (!slug) return null
+  const [verifiedCrop, setVerifiedCrop] = useState<DetailedCropItem | null>(null)
+  const [loading, setLoading] = useState(true)
 
-    const found = PUBLIC_CROPS.find((c) => c.slug === slug)
-    if (!found) return null
+  useEffect(() => {
+    let active = true
 
-    const category = PUBLIC_CATEGORIES.find((cat) => cat.key === found.categoryKey)
-    const issues = PUBLIC_ISSUES.filter((i) =>
-      i.applicableCropIds.includes(found.id)
-    )
-    const sources = PUBLIC_SOURCES.filter((s) =>
-      (found.sourceIds || []).includes(s.id)
-    )
+    async function fetchDetail() {
+      if (!slug) {
+        setVerifiedCrop(null)
+        setLoading(false)
+        return
+      }
 
-    return {
-      id: found.id,
-      slug: found.slug,
-      commonName: found.commonName,
-      scientificName: found.scientificName,
-      categoryKey: found.categoryKey,
-      categoryName: category?.name || 'Cây trồng Nam Bộ',
-      shortDescription: found.shortDescription,
-      region: 'Đồng bằng sông Cửu Long & Đông Nam Bộ',
-      approximateDuration: found.growthStages?.length
-        ? `${found.growthStages.length} giai đoạn sinh trưởng`
-        : 'Theo mùa vụ khuyến nông',
-      salinityTolerance: 'Tham chiếu theo quy trình SOFRI',
-      soilRequirements: found.soilRequirements,
-      climateRequirements: found.climateRequirements,
-      growthStages: found.growthStages,
-      commonIssues: issues,
-      sources: sources,
-      isDemo: false,
+      try {
+        setLoading(true)
+        const apiDetail = await cropLibraryService.getPublicCropDetail(slug)
+        if (!active) return
+        setVerifiedCrop(mapApiDetailToWorkspaceItem(apiDetail))
+      } catch {
+        // 404 (draft / unpublished / not found) or network error -> strictly show safe unpublished gate
+        if (active) {
+          setVerifiedCrop(null)
+        }
+      } finally {
+        if (active) {
+          setLoading(false)
+        }
+      }
+    }
+
+    void fetchDetail()
+
+    return () => {
+      active = false
     }
   }, [slug])
 
-  // If crop is not found in public approved dataset
-    if (!verifiedCrop) {
+  if (loading) {
+    return (
+      <div className="bg-[#FAFAF7] min-h-[calc(100vh-80px)] pt-20 sm:pt-24 pb-10 md:pb-14">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-6">
+          <Skeleton variant="rectangular" height={110} />
+          <Skeleton variant="rectangular" height={56} />
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <Skeleton variant="rectangular" height={88} />
+            <Skeleton variant="rectangular" height={88} />
+            <Skeleton variant="rectangular" height={88} />
+            <Skeleton variant="rectangular" height={88} />
+          </div>
+          <Skeleton variant="rectangular" height={200} />
+        </div>
+      </div>
+    )
+  }
+
+  if (!verifiedCrop) {
     return (
       <div className="bg-[#FAFAF7] min-h-[calc(100vh-80px)] pt-20 sm:pt-24 pb-10 md:pb-14">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 space-y-6">
@@ -66,7 +139,7 @@ export function CropDetailPage() {
               { label: slug || 'Hồ sơ', current: true },
             ]}
             title="Hồ sơ chưa được công bố"
-            description="Hồ sơ cây trồng bạn tìm kiếm hiện chưa được thẩm định công bố hoặc không tồn tại trong hệ sinh thái dữ liệu đã duyệt của MEKAGREEN."
+            description="Hồ sơ cây trồng bạn tìm kiếm hiện chưa được thẩm định công bố hoặc không tồn tại trong thư viện dữ liệu đã duyệt của MEKAGREEN."
             regionBadge="Nam Bộ (ĐBSCL & Đông Nam Bộ)"
           />
 
@@ -79,20 +152,26 @@ export function CropDetailPage() {
               <h3 className="font-heading font-bold text-slate-900 text-lg sm:text-xl">
                 Quy tắc an toàn công bố kiến thức nông học
               </h3>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Theo quy chuẩn Publication Gate của MEKAGREEN, các hồ sơ ở trạng thái dự thảo (draft) hoặc đang đối soát (source_checked) tuyệt đối không được hiển thị công khai nhằm bảo vệ nông dân khỏi thông tin chưa được kiểm chứng chuyên môn.
+              <p className="text-sm text-slate-600 leading-relaxed">
+                MEKAGREEN chỉ công bố hồ sơ cây trồng sau khi hoàn tất đối chiếu tài liệu từ viện nghiên cứu hoặc cơ quan khuyến nông và được Quản trị viên duyệt công bố.
               </p>
             </div>
 
-            <div className="pt-2 flex items-center justify-center gap-3">
-              <Link to="/farming-solutions">
-                <WorkspaceButton
-                  variant="primary"
-                  size="md"
-                  icon={<ArrowLeft className="w-4 h-4" />}
-                >
-                  Quay lại Trung tâm Giải pháp canh tác
-                </WorkspaceButton>
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+              <WorkspaceButton
+                variant="primary"
+                size="md"
+                icon={<ArrowLeft className="w-4 h-4" />}
+                onClick={() => navigate('/farming-solutions')}
+              >
+                Quay lại Giải pháp canh tác
+              </WorkspaceButton>
+
+              <Link
+                to="/farming-solutions/ai"
+                className="inline-flex items-center px-4 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-sm font-semibold transition-colors"
+              >
+                Hỏi Meka AI về cây trồng này
               </Link>
             </div>
           </div>
@@ -103,10 +182,10 @@ export function CropDetailPage() {
 
   return (
     <div className="bg-[#FAFAF7] min-h-[calc(100vh-80px)] pt-20 sm:pt-24 pb-10 md:pb-14">
-      <div className="max-w-7xl xl:max-w-[1380px] 2xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6">
         <CropDetailWorkspace
           crop={verifiedCrop}
-          onBack={() => navigate('/farming-solutions')}
+          onBack={() => navigate('/farming-solutions#knowledge-search')}
         />
       </div>
     </div>

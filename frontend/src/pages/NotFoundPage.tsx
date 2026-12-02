@@ -60,7 +60,7 @@ export function NotFoundPage() {
         </div>
 
         <p className="mt-12 text-xs text-stone-400">
-          MEKAGREEN • Nền tảng Nông sản & Truy xuất Nguồn gốc ĐBSCL
+          MEKAGREEN • Nền tảng hỗ trợ canh tác &amp; kết nối đầu ra nông sản Nam Bộ
         </p>
       </div>
     </div>

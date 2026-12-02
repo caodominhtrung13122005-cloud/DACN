@@ -179,9 +179,11 @@ class BuyerDemandController extends Controller
 
         $validated = $request->validate([
             'category' => ['nullable', 'string', 'max:50'],
+            'crop_id' => ['nullable', 'integer', 'min:1'],
             'province_code' => ['nullable', 'string', 'max:20'],
             'commune_code' => ['nullable', 'string', 'max:20'],
             'farming_standard' => ['nullable', 'string', 'max:100'],
+            'harvest_month' => ['nullable', 'date_format:Y-m'],
             'harvest_from' => ['nullable', 'date_format:Y-m-d'],
             'harvest_to' => array_values(array_filter([
                 'nullable',
@@ -206,6 +208,28 @@ class BuyerDemandController extends Controller
         );
 
         return ApprovedHarvestSupplyResource::collection($supplies);
+    }
+
+    /**
+     * Province-level summary of Admin-approved harvest supplies for authenticated Buyers on /map.
+     * Uses the exact same visibility scope as GET /api/buyer/approved-supplies; never leaks GPS or farmer contact.
+     * Endpoint: GET /api/buyer/supply-map-summary
+     */
+    public function supplyMapSummary(Request $request): JsonResponse
+    {
+        $this->authorize('viewAny', BuyerDemand::class);
+
+        $validated = $request->validate([
+            'province_code' => ['nullable', 'string', 'max:20'],
+            'category' => ['nullable', 'string', 'max:50'],
+            'crop_id' => ['nullable', 'integer', 'min:1'],
+            'harvest_month' => ['nullable', 'date_format:Y-m'],
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $payload = $this->buyerDemandService->getApprovedSupplyMapSummaryForBuyers($validated);
+
+        return response()->json($payload, 200);
     }
 
     /**

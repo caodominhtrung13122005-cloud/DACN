@@ -33,6 +33,7 @@ import {
   getPickupMethodLabel,
 } from '../../features/farming/constants/farmerLabels'
 import { connectionCoreService } from '../../services/api/connectionCoreService'
+import type { ApiPaginationMeta } from '../../features/farming/types/apiContract'
 import type { ApiPurchaseProposal, ProposalStatus } from '../../types/connectionCore'
 import { formatKgValue, parseApiValidationError } from '../../utils/apiError'
 
@@ -49,6 +50,8 @@ export function BuyerProposalsPage() {
 
   const [statusFilter, setStatusFilter] = useState<ProposalStatus | 'ALL'>('ALL')
   const [proposals, setProposals] = useState<ApiPurchaseProposal[]>([])
+  const [proposalsPage, setProposalsPage] = useState<number>(1)
+  const [proposalsMeta, setProposalsMeta] = useState<ApiPaginationMeta | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [banner, setBanner] = useState<{
@@ -69,7 +72,7 @@ export function BuyerProposalsPage() {
 
   const reqSeqRef = useRef(0)
 
-  const fetchProposals = useCallback(async (filter: ProposalStatus | 'ALL') => {
+  const fetchProposals = useCallback(async (filter: ProposalStatus | 'ALL', pageNum: number = 1) => {
     const reqId = reqSeqRef.current + 1
     reqSeqRef.current = reqId
     setLoading(true)
@@ -78,10 +81,12 @@ export function BuyerProposalsPage() {
     try {
       const res = await connectionCoreService.getBuyerProposals({
         status: filter,
-        per_page: 50,
+        page: pageNum,
+        per_page: 20,
       })
       if (reqSeqRef.current !== reqId) return
       setProposals(res.data ?? [])
+      setProposalsMeta(res.meta ?? null)
     } catch (err) {
       if (reqSeqRef.current !== reqId) return
       const parsed = parseApiValidationError(
@@ -97,8 +102,8 @@ export function BuyerProposalsPage() {
   }, [])
 
   useEffect(() => {
-    void Promise.resolve().then(() => fetchProposals(statusFilter))
-  }, [fetchProposals, statusFilter])
+    void Promise.resolve().then(() => fetchProposals(statusFilter, proposalsPage))
+  }, [fetchProposals, statusFilter, proposalsPage])
 
   const handleOpenDetail = async (proposal: ApiPurchaseProposal) => {
     setDetailProposal(proposal)
@@ -212,7 +217,10 @@ export function BuyerProposalsPage() {
             id="buyer-proposal-status-filter"
             aria-label="Lọc theo trạng thái đề nghị"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as ProposalStatus | 'ALL')}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as ProposalStatus | 'ALL')
+              setProposalsPage(1)
+            }}
           >
             <option value="ALL">Tất cả trạng thái đề nghị</option>
             <option value="PENDING">Chờ phản hồi</option>
@@ -435,6 +443,35 @@ export function BuyerProposalsPage() {
               </Card>
             )
           })}
+        </div>
+      )}
+
+      {!loading && !loadError && proposalsMeta && proposalsMeta.last_page > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg,12px)] border border-[var(--color-border-default)] bg-white px-4 py-3 text-xs text-[var(--color-text-muted)] shadow-[var(--shadow-subtle)]">
+          <span>
+            Trang <strong>{proposalsMeta.current_page}</strong> / {proposalsMeta.last_page} (Tổng{' '}
+            {proposalsMeta.total} đề nghị)
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={proposalsMeta.current_page <= 1}
+              onClick={() => setProposalsPage((p) => Math.max(1, p - 1))}
+            >
+              Trang trước
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={proposalsMeta.current_page >= proposalsMeta.last_page}
+              onClick={() => setProposalsPage((p) => p + 1)}
+            >
+              Trang sau
+            </Button>
+          </div>
         </div>
       )}
 

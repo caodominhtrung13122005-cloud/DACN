@@ -1332,10 +1332,10 @@ export function ProductionAreaDetailPage() {
                   Cho phép đóng góp vùng trồng này vào thống kê công khai cấp tỉnh/thành
                 </span>
                 <span className="block text-[var(--color-text-muted)]">
-                  Khi bật ở cả vùng trồng và mùa vụ, dữ liệu tổng hợp không định danh có thể hiển
-                  thị trạng thái <strong>Có nguồn cung</strong> cấp tỉnh/thành (khi có tin đã
-                  duyệt) và tổng hợp chi tiết khi tỉnh/thành đạt từ <strong>3 nhà vườn độc lập</strong>{' '}
-                  trở lên. Không công khai tên vườn hay tọa độ GPS (GPS luôn giữ riêng tư độc lập).
+                  Khi bật, diện tích vùng trồng này mới được cộng gộp vào{' '}
+                  <strong>thống kê vùng trồng cấp tỉnh/thành</strong> trên Bản đồ nông nghiệp. Không
+                  hiển thị tên vườn hay tọa độ GPS (GPS luôn giữ riêng tư độc lập). Việc công bố tin
+                  nguồn cung lên bản đồ được chọn riêng trên từng tin nguồn cung.
                 </span>
               </span>
             </label>

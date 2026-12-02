@@ -56,12 +56,12 @@ export function WorkspaceTabs({
       ref={tablistRef}
       role="tablist"
       onKeyDown={handleKeyDown}
-      className={`flex items-center overflow-x-auto no-scrollbar py-1 ${
+      className={`flex items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden ${
         variant === 'segmented'
           ? 'p-1 rounded-xl bg-slate-100 border border-slate-200'
           : variant === 'underline'
-          ? 'border-b border-stone-200/80 gap-1 sm:gap-2'
-          : 'gap-1.5 sm:gap-2'
+          ? 'border-b border-stone-200/80 gap-1 sm:gap-2 pt-1'
+          : 'gap-1.5 sm:gap-2 py-1'
       } ${className}`}
     >
       {tabs.map((tab) => {
@@ -74,7 +74,7 @@ export function WorkspaceTabs({
             : 'text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-200/60'
         } else if (variant === 'underline') {
           variantStyle = isActive
-            ? 'border-b-2 border-emerald-700 text-emerald-800 font-semibold -mb-px'
+            ? 'border-b-2 border-emerald-700 text-emerald-800 font-semibold'
             : 'border-b-2 border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
         } else {
           // pills

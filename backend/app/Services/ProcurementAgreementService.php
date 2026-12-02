@@ -289,10 +289,15 @@ class ProcurementAgreementService
     }
 
     /**
-     * Mark a dual-confirmed (CONFIRMED) agreement as COMPLETED.
-     * Permanently keeps committed_quantity_kg intact (Rule #8: never refunds completed commitment).
+     * Independent dual-party completion confirmation on a CONFIRMED agreement.
+     * - First party records farmer_completed_at or buyer_completed_at while status remains CONFIRMED.
+     * - Second party completes the transition to COMPLETED and sets completed_at + completed_by_user_id.
+     * - Permanently keeps committed_quantity_kg intact (Rule #8: never refunds completed commitment).
+     * - Preserves dual-confirmed contact access (SĐT/Zalo) in both CONFIRMED and COMPLETED states.
+     *
+     * @return array{agreement: ProcurementAgreement, fully_completed: bool}
      */
-    public function completeForParty(ProcurementAgreement $agreement, User $actor): ProcurementAgreement
+    public function completeForParty(ProcurementAgreement $agreement, User $actor): array
     {
         $listingId = (int) $agreement->listing_id;
 
@@ -312,20 +317,44 @@ class ProcurementAgreementService
             if ($lockedAgreement->status !== ProcurementAgreement::STATUS_CONFIRMED || ! $lockedAgreement->isDualConfirmed()) {
                 throw new StateConflictException(
                     match ($lockedAgreement->status) {
-                        ProcurementAgreement::STATUS_PENDING_CONFIRMATION => 'Chỉ có thể hoàn tất thỏa thuận sau khi cả Nông dân và Thương nhân đều đã xác nhận.',
-                        ProcurementAgreement::STATUS_COMPLETED => 'Thỏa thuận này đã được đánh dấu hoàn tất trước đó.',
+                        ProcurementAgreement::STATUS_PENDING_CONFIRMATION => 'Chỉ có thể xác nhận hoàn tất sau khi cả Nông dân và Thương nhân đều đã xác nhận thỏa thuận.',
+                        ProcurementAgreement::STATUS_COMPLETED => 'Thỏa thuận này đã được cả hai bên xác nhận hoàn tất trước đó.',
                         ProcurementAgreement::STATUS_CANCELLED => 'Không thể hoàn tất thỏa thuận đã bị hủy.',
-                        default => 'Trạng thái thỏa thuận hiện tại không hợp lệ để hoàn tất.',
+                        default => 'Trạng thái thỏa thuận hiện tại không hợp lệ để xác nhận hoàn tất.',
                     }
                 );
             }
 
-            $lockedAgreement->status = ProcurementAgreement::STATUS_COMPLETED;
-            $lockedAgreement->completed_at = now();
-            $lockedAgreement->completed_by_user_id = $actor->id;
+            $now = now();
+            $isFarmer = $lockedAgreement->isFarmerParty($actor);
+
+            if ($isFarmer) {
+                if ($lockedAgreement->farmer_completed_at !== null) {
+                    throw new StateConflictException('Bạn đã xác nhận hoàn tất giao nhận trước đó. Thỏa thuận đang chờ Thương nhân xác nhận.');
+                }
+                $lockedAgreement->farmer_completed_at = $now;
+            } else {
+                if ($lockedAgreement->buyer_completed_at !== null) {
+                    throw new StateConflictException('Bạn đã xác nhận hoàn tất giao nhận trước đó. Thỏa thuận đang chờ Nhà vườn xác nhận.');
+                }
+                $lockedAgreement->buyer_completed_at = $now;
+            }
+
+            $bothCompleted = $lockedAgreement->farmer_completed_at !== null
+                && $lockedAgreement->buyer_completed_at !== null;
+
+            if ($bothCompleted) {
+                $lockedAgreement->status = ProcurementAgreement::STATUS_COMPLETED;
+                $lockedAgreement->completed_at = $now;
+                $lockedAgreement->completed_by_user_id = $actor->id;
+            }
+
             $lockedAgreement->save();
 
-            return $lockedAgreement->fresh(self::DETAIL_RELATIONS);
+            return [
+                'agreement' => $lockedAgreement->fresh(self::DETAIL_RELATIONS),
+                'fully_completed' => $bothCompleted,
+            ];
         }, 3);
     }
 

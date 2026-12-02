@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   ArrowRight,
@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ClipboardCheck,
+  Eye,
   Filter,
   Handshake,
   HelpCircle,
@@ -21,6 +22,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Send,
   ShieldCheck,
   Sprout,
   Store,
@@ -31,7 +33,13 @@ import { Alert, Badge, Button, Skeleton } from '../../components/ui'
 import type { BadgeVariant } from '../../components/ui'
 import { SOUTHERN_CROP_CATALOG } from '../../data/farming/cropCatalog'
 import { useAuth } from '../../features/auth'
+import {
+  BuyerProposalSubmitModal,
+  BuyerSupplyDetailModal,
+} from '../../features/farming/components/BuyerSupplyActionModals'
+import { canSubmitProposalForSupply } from '../../features/farming/utils/buyerSupplyUtils'
 import { CropCatalogIcon } from '../../features/farming/components/CropCatalogIcon'
+import { OutputSupportGuestView } from '../../features/farming/components/OutputSupportGuestView'
 import {
   formatHarvestMonthLabel,
   normalizeProvinceCatalog,
@@ -41,6 +49,7 @@ import {
   normalizeVietnameseSearchText,
   SOUTHERN_PROVINCE_CODES,
 } from '../../features/farming/utils/southernVietnamGeo'
+import { normalizeSouthernProvinceCode } from '../../features/marketplace/filterUtils'
 import type {
   ApiApprovedHarvestSupply,
   ApiBuyerDemand,
@@ -48,6 +57,7 @@ import type {
   ApiOutputMatchResponse,
   ApiPaginatedResponse,
 } from '../../features/farming/types/apiContract'
+import { buyerDemandService } from '../../services/api/buyerDemandService'
 import { apiClient } from '../../services/api/client'
 import {
   isAbortError,
@@ -174,7 +184,7 @@ const FAQ_ITEMS = [
     id: 'gps-privacy',
     question: 'Tọa độ vườn riêng tư có bị hiển thị công khai không?',
     answer:
-      'Không. Thống kê công khai chỉ hiển thị tổng hợp cấp tỉnh/thành từ tối thiểu 3 nhà vườn độc lập; GPS chi tiết luôn tuân theo cài đặt riêng tư của chủ vườn.',
+      'Không. Tọa độ GPS chính xác luôn tuân theo cài đặt riêng tư của chủ vườn. Trang công khai chỉ hiển thị thông tin tổng hợp ở cấp tỉnh/thành khi đủ điều kiện công bố.',
   },
   {
     id: 'proposal-reserve',
@@ -250,11 +260,12 @@ function buildMapLinkUrl(filters: PublicSupplyFiltersState, overrideProvinceCode
 
 /**
  * Extract ONLY the disclosed public supply branch from GET /api/public/map/stats.
- * Defense-in-depth: verifies disclosed === true and contributing_farmers_count >= 3
- * (independent farmers, never raw listing count). Never falls back to 0 for suppressed data.
+ * Defense-in-depth: strictly verifies disclosed === true from Backend and respects
+ * meta.min_farmers_threshold (currently 1 for consented admin-approved supply listings).
+ * Never falls back to 0 for suppressed/unconsented/unapproved data.
  */
 function extractPublishedSupplyData(res: PublicMapStatsResponse): SafePublishedSupplyData | null {
-  const minFarmers = Math.max(3, res.meta?.min_farmers_threshold ?? 3)
+  const minFarmers = Math.max(1, res.meta?.min_farmers_threshold ?? 1)
   const provincesRaw = res.data?.provinces ?? []
 
   const disclosedProvinces: DisclosedProvinceSupplyItem[] = []
@@ -528,7 +539,7 @@ function SouthernProvinceRegionalGrid({
         <span className="inline-flex flex-wrap items-center gap-2 text-[10px] text-stone-500">
           <span className="inline-flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-[#087F5B]" aria-hidden="true" />
-            Đủ k ≥ 3
+            Đủ điều kiện công bố
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-teal-500" aria-hidden="true" />
@@ -536,7 +547,7 @@ function SouthernProvinceRegionalGrid({
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-stone-300" aria-hidden="true" />
-            Chưa công bố
+            Chưa có thông tin công khai
           </span>
         </span>
       </div>
@@ -563,8 +574,8 @@ function SouthernProvinceRegionalGrid({
                 item
                   ? `${fullName}: ${item.contributingFarmersCount} nhà vườn · ${formatKgValue(item.availableQuantityKg)} khả dụng`
                   : presence
-                    ? `${fullName}: Có nguồn cung đã duyệt (Mức 1 — số liệu chi tiết hiển thị từ k ≥ 3 nhà vườn)`
-                    : `${fullName}: Chưa có nguồn cung công bố công khai`
+                    ? `${fullName}: Có nguồn cung đã duyệt (số liệu tổng hợp hiển thị khi đủ điều kiện công bố)`
+                    : `${fullName}: Chưa có thông tin công khai`
               }
               onClick={() => onSelectProvince(isSelected ? '' : code)}
               className={`rounded-xl px-2.5 py-2 text-left border transition-colors cursor-pointer ${
@@ -607,7 +618,7 @@ function SouthernProvinceRegionalGrid({
                   ? `${item.contributingFarmersCount} nhà vườn`
                   : presence
                     ? 'Có nguồn cung'
-                    : 'Chưa công bố'}
+                    : 'Chưa công khai'}
               </div>
             </button>
           )
@@ -750,12 +761,11 @@ function RegionalSupplyStatsCard({
             <div className="rounded-xl border border-teal-200/90 bg-teal-50/60 p-4 space-y-2.5">
               <div className="flex items-center gap-2 text-sm font-semibold text-teal-950">
                 <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0" aria-hidden="true" />
-                <span>Có nguồn cung đã duyệt (Mức 1 — Presence)</span>
+                <span>Có nguồn cung đã duyệt</span>
               </div>
               <p className="text-xs text-teal-900/90 leading-relaxed">
-                Các tỉnh/thành dưới đây đã có nguồn cung được kiểm duyệt và đồng ý chia sẻ. Để bảo
-                vệ quyền riêng tư, số lượng hộ và sản lượng tổng hợp chỉ hiển thị khi đạt tối thiểu
-                3 nhà vườn độc lập (k ≥ 3).
+                Các tỉnh/thành dưới đây đã có nguồn cung được duyệt và đồng ý chia sẻ. Thống kê
+                nguồn cung chi tiết sẽ hiển thị khi địa phương đủ điều kiện công bố.
               </p>
 
               <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -819,14 +829,22 @@ function RegionalSupplyStatsCard({
             <div className="rounded-xl border border-stone-200 bg-[#FAFAF7] p-4 space-y-2">
               <div className="flex items-center gap-2 text-sm font-semibold text-[#063D2C]">
                 <ShieldCheck className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
-                <span>Chưa đủ điều kiện công bố</span>
+                <span>
+                  {role === 'BUYER'
+                    ? 'Không có nguồn cung phù hợp bộ lọc'
+                    : 'Chưa có thông tin công khai'}
+                </span>
               </div>
               <p className="text-xs text-stone-600 leading-relaxed">
-                {hasDetailFilters
-                  ? 'Bộ lọc chi tiết theo nhóm/cây/tháng yêu cầu tối thiểu 3 nhà vườn độc lập đồng ý chia sẻ (k ≥ 3) và không hiển thị mức Presence để chống suy luận ngược.'
-                  : hasActiveFilters
-                    ? 'Tỉnh/thành đang chọn chưa có nguồn cung được duyệt và đồng ý chia sẻ thống kê.'
-                    : 'Thống kê công khai cấp tỉnh/thành áp dụng 2 mức: báo trạng thái Có nguồn cung từ 1 nhà vườn đồng ý chia sẻ, và hiển thị số liệu tổng hợp khi đạt tối thiểu 3 nhà vườn độc lập (k ≥ 3).'}
+                {role === 'BUYER'
+                  ? hasActiveFilters
+                    ? 'Hiện chưa có tin nguồn cung đã duyệt nào khớp với khu vực hoặc bộ lọc bạn đang chọn.'
+                    : 'Hiện chưa có tin nguồn cung đã duyệt đang mở thu mua trên toàn Nam Bộ.'
+                  : hasDetailFilters
+                    ? 'Chưa có thống kê nguồn cung đủ điều kiện công bố theo bộ lọc chi tiết hiện tại.'
+                    : hasActiveFilters
+                      ? 'Tỉnh/thành đang chọn chưa có thông tin nguồn cung công khai.'
+                      : 'Chưa có thông tin nguồn cung công khai. Trạng thái Có nguồn cung và thống kê nguồn cung hiển thị theo từng tỉnh/thành khi có dữ liệu đã duyệt và đồng ý chia sẻ.'}
               </p>
               {hasActiveFilters && (
                 <button
@@ -926,7 +944,7 @@ function RegionalSupplyStatsCard({
                 className="rounded-xl border border-teal-200/80 bg-teal-50/50 px-3 py-2.5 space-y-1.5"
               >
                 <div className="text-[11px] font-semibold text-teal-900">
-                  Tỉnh/thành đã có nguồn cung (Mức 1 — chưa đủ k ≥ 3 để công bố số liệu):
+                  Tỉnh/thành đã có nguồn cung (chưa hiển thị số liệu tổng hợp):
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {presenceProvinces.map((prov) => (
@@ -954,14 +972,13 @@ function RegionalSupplyStatsCard({
           </div>
         )}
 
-        {/* Honest disclosure caption — synced with 2-level Presence/Aggregate & non-realtime behavior */}
+        {/* Honest disclosure caption — plain Vietnamese, non-realtime behavior */}
         <div className="pt-3 border-t border-stone-100 flex items-start gap-2 text-[11px] text-stone-500 leading-relaxed">
           <ShieldCheck className="w-3.5 h-3.5 text-[#087F5B] shrink-0 mt-0.5" aria-hidden="true" />
           <span>
-            Công bố 2 mức theo lần tra cứu (không tự đẩy theo thời gian thực): báo{' '}
-            <strong className="text-stone-700">Có nguồn cung</strong> cấp tỉnh từ 1 nhà vườn đồng ý
-            chia sẻ (không lọc chi tiết), và hiển thị số liệu tổng hợp từ{' '}
-            <strong className="text-stone-700">k ≥ 3</strong> nhà vườn độc lập. Bấm{' '}
+            Dữ liệu cập nhật theo lần tra cứu (không tự đẩy theo thời gian thực). Thống kê nguồn
+            cung tổng hợp chỉ hiển thị khi địa phương{' '}
+            <strong className="text-stone-700">đủ điều kiện công bố</strong>. Bấm{' '}
             <strong className="text-stone-700">Làm mới</strong> để cập nhật.
           </span>
         </div>
@@ -1387,7 +1404,7 @@ function FarmerDemandsWorkspaceCard({
                         </div>
 
                         <Link
-                          to="/farmer/output-support?tab=demands"
+                          to="/farmer/output-support?tab=matches"
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-[#E9F7EE] hover:border-[#087F5B] text-[#063D2C] font-semibold text-xs transition-colors"
                         >
                           <span>Xem chi tiết</span>
@@ -1423,7 +1440,30 @@ function BuyerSuppliesWorkspaceCard({
   const [totalCount, setTotalCount] = useState<number>(0)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [retryTick, setRetryTick] = useState(0)
+  const [dashboardReloadTick, setDashboardReloadTick] = useState(0)
+  const [proposalSuccessBanner, setProposalSuccessBanner] = useState<string | null>(null)
+  const [detailSupply, setDetailSupply] = useState<ApiApprovedHarvestSupply | null>(null)
+  const [loadingDetail, setLoadingDetail] = useState(false)
+  const [detailError, setDetailError] = useState<string | null>(null)
+  const [proposalTarget, setProposalTarget] = useState<ApiApprovedHarvestSupply | null>(null)
   const reqSeqRef = useRef(0)
+
+  const viewAllSupplyHref = useMemo(() => {
+    const params = new URLSearchParams()
+    if (publicFilters.provinceCode) params.set('province_code', publicFilters.provinceCode)
+    if (publicFilters.category) params.set('category', publicFilters.category)
+    if (publicFilters.cropId) params.set('crop_id', publicFilters.cropId)
+    if (publicFilters.harvestMonth) params.set('harvest_month', publicFilters.harvestMonth)
+    if (debouncedKeyword) params.set('q', debouncedKeyword)
+    const qs = params.toString()
+    return qs ? `/buyer/supply?${qs}` : '/buyer/supply'
+  }, [
+    publicFilters.provinceCode,
+    publicFilters.category,
+    publicFilters.cropId,
+    publicFilters.harvestMonth,
+    debouncedKeyword,
+  ])
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -1460,7 +1500,7 @@ function BuyerSuppliesWorkspaceCard({
       active = false
       controller.abort()
     }
-  }, [onDashboardLoaded])
+  }, [onDashboardLoaded, dashboardReloadTick])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -1471,10 +1511,12 @@ function BuyerSuppliesWorkspaceCard({
       setStatus('loading')
       setErrorMessage(null)
 
-      const params: Record<string, string | number> = { page: 1, per_page: 4 }
+      const params: Record<string, string | number> = { page: 1, per_page: 12 }
       if (debouncedKeyword) params.q = debouncedKeyword
       if (publicFilters.provinceCode) params.province_code = publicFilters.provinceCode
       if (publicFilters.category) params.category = publicFilters.category
+      if (publicFilters.cropId) params.crop_id = Number(publicFilters.cropId)
+      if (publicFilters.harvestMonth) params.harvest_month = publicFilters.harvestMonth
       if (onlyAvailable) params.only_available = 1
 
       try {
@@ -1485,7 +1527,7 @@ function BuyerSuppliesWorkspaceCard({
         if (!active || seq !== reqSeqRef.current) return
 
         const items = res.data?.data ?? []
-        setSupplies(items.slice(0, 4))
+        setSupplies(items)
         setTotalCount(res.data?.meta?.total ?? items.length)
         setStatus(items.length > 0 ? 'ready' : 'empty')
       } catch (err: unknown) {
@@ -1504,7 +1546,43 @@ function BuyerSuppliesWorkspaceCard({
       active = false
       controller.abort()
     }
-  }, [debouncedKeyword, publicFilters.provinceCode, publicFilters.category, onlyAvailable, retryTick])
+  }, [
+    debouncedKeyword,
+    publicFilters.provinceCode,
+    publicFilters.category,
+    publicFilters.cropId,
+    publicFilters.harvestMonth,
+    onlyAvailable,
+    retryTick,
+  ])
+
+  const handleOpenDetail = async (supply: ApiApprovedHarvestSupply) => {
+    setDetailSupply(supply)
+    setDetailError(null)
+    setLoadingDetail(true)
+    try {
+      const fresh = await buyerDemandService.getApprovedSupplyDetail(supply.id)
+      setDetailSupply(fresh)
+    } catch (err) {
+      setDetailError(
+        parseApiValidationError(err, 'Không thể tải chi tiết nguồn cung.').message,
+      )
+    } finally {
+      setLoadingDetail(false)
+    }
+  }
+
+  const handleOpenProposal = (supply: ApiApprovedHarvestSupply) => {
+    setDetailSupply(null)
+    setProposalTarget(supply)
+  }
+
+  const handleProposalSuccess = (message: string) => {
+    setProposalTarget(null)
+    setProposalSuccessBanner(message)
+    setRetryTick((t) => t + 1)
+    setDashboardReloadTick((t) => t + 1)
+  }
 
   return (
     <section
@@ -1530,11 +1608,11 @@ function BuyerSuppliesWorkspaceCard({
         </div>
 
         <Link
-          to="/buyer/supply"
+          to={viewAllSupplyHref}
           data-testid="buyer-view-all-supplies"
           className="inline-flex items-center gap-1 text-xs font-semibold text-[#087F5B] hover:text-[#063D2C] shrink-0"
         >
-          <span>Xem tất cả</span>
+          <span>Mở bộ lọc đầy đủ</span>
           <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
         </Link>
       </div>
@@ -1570,6 +1648,29 @@ function BuyerSuppliesWorkspaceCard({
       </div>
 
       <div className="p-5 flex-1 flex flex-col justify-between gap-3">
+        {proposalSuccessBanner && (
+          <Alert variant="success">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+              <span>{proposalSuccessBanner}</span>
+              <div className="flex items-center gap-3 shrink-0">
+                <Link
+                  to="/buyer/proposals"
+                  className="font-semibold underline text-emerald-900"
+                >
+                  Xem đề nghị đã gửi
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setProposalSuccessBanner(null)}
+                  className="underline cursor-pointer"
+                >
+                  Ẩn
+                </button>
+              </div>
+            </div>
+          </Alert>
+        )}
+
         {status === 'loading' && (
           <div data-testid="buyer-supplies-loading" className="space-y-3">
             <Skeleton variant="rectangular" height={84} className="rounded-xl" />
@@ -1636,6 +1737,7 @@ function BuyerSuppliesWorkspaceCard({
                 }
                 return `${baseName} – ${variety}`
               })()
+              const canPropose = canSubmitProposalForSupply(item)
 
               return (
                 <div
@@ -1665,12 +1767,12 @@ function BuyerSuppliesWorkspaceCard({
                     </div>
                   </div>
 
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 border-t sm:border-t-0 border-stone-200/70 pt-2.5 sm:pt-0">
+                  <div className="flex flex-col sm:items-end justify-between gap-2.5 shrink-0 border-t sm:border-t-0 border-stone-200/70 pt-2.5 sm:pt-0">
                     <div className="space-y-0.5 text-xs text-stone-600 sm:text-right">
                       {locationLabel && (
                         <div className="flex items-center sm:justify-end gap-1">
                           <MapPin className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
-                          <span className="truncate max-w-[180px]">{locationLabel}</span>
+                          <span className="truncate max-w-[220px] sm:max-w-[180px]">{locationLabel}</span>
                         </div>
                       )}
                       <div className="font-semibold text-[#063D2C]">
@@ -1681,13 +1783,27 @@ function BuyerSuppliesWorkspaceCard({
                       </div>
                     </div>
 
-                    <Link
-                      to={`/buyer/supply/${item.id}`}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-[#E9F7EE] hover:border-[#087F5B] text-[#063D2C] font-semibold text-xs transition-colors"
-                    >
-                      <span>Xem chi tiết</span>
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </Link>
+                    <div className="flex items-center gap-2 w-full sm:w-auto">
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenDetail(item)}
+                        data-testid={`output-support-view-supply-${item.id}`}
+                        className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-[#E9F7EE] hover:border-[#087F5B] text-[#063D2C] font-semibold text-xs whitespace-nowrap transition-colors cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Chi tiết</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canPropose}
+                        onClick={() => handleOpenProposal(item)}
+                        data-testid={`output-support-propose-supply-${item.id}`}
+                        className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#087F5B] hover:bg-[#063D2C] disabled:opacity-45 text-white font-semibold text-xs whitespace-nowrap transition-colors cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        <Send className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{canPropose ? 'Gửi đề nghị' : 'Tạm hết'}</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               )
@@ -1695,6 +1811,24 @@ function BuyerSuppliesWorkspaceCard({
           </div>
         )}
       </div>
+
+      <BuyerSupplyDetailModal
+        isOpen={detailSupply !== null}
+        supply={detailSupply}
+        loading={loadingDetail}
+        error={detailError}
+        onClose={() => {
+          setDetailSupply(null)
+          setDetailError(null)
+        }}
+        onOpenProposal={handleOpenProposal}
+      />
+
+      <BuyerProposalSubmitModal
+        supply={proposalTarget}
+        onClose={() => setProposalTarget(null)}
+        onSuccess={handleProposalSuccess}
+      />
     </section>
   )
 }
@@ -1743,7 +1877,7 @@ function AdminWorkspaceCard() {
           </h2>
         </div>
         <Link
-          to="/admin/dashboard"
+          to="/admin"
           className="inline-flex items-center gap-1 text-xs font-semibold text-[#087F5B] hover:text-[#063D2C]"
         >
           <span>Tổng quan Quản trị</span>
@@ -2170,6 +2304,7 @@ function CompactFaqBar({
 
 export function OutputSupportPage() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
   const activeRole: UserRole | null = isAuthenticated && user ? user.role : null
   const activeUserId = isAuthenticated && user ? user.id : null
 
@@ -2179,9 +2314,53 @@ export function OutputSupportPage() {
   const [optionsError, setOptionsError] = useState<string | null>(null)
   const [optionsReloadTick, setOptionsReloadTick] = useState<number>(0)
 
-  // 4 Real Public Supply Filters
-  const [publicFilters, setPublicFilters] =
-    useState<PublicSupplyFiltersState>(EMPTY_PUBLIC_FILTERS)
+  // 4 Real Public Supply Filters initialized from URL query params (synced with /map deep-links)
+  const [publicFilters, setPublicFilters] = useState<PublicSupplyFiltersState>(() => {
+    const rawProv = searchParams.get('province_code') || searchParams.get('province')
+    const rawCrop = searchParams.get('crop_id')
+    const parsedCropNum = rawCrop ? Number(rawCrop.trim()) : NaN
+    return {
+      provinceCode: normalizeSouthernProvinceCode(rawProv),
+      category: (searchParams.get('category') || '').trim(),
+      cropId: Number.isInteger(parsedCropNum) && parsedCropNum > 0 ? String(parsedCropNum) : '',
+      harvestMonth: sanitizeMonthInput(searchParams.get('harvest_month') || ''),
+    }
+  })
+
+  const lastWrittenSearchRef = useRef<string>(searchParams.toString())
+
+  // Sync URL -> state on Browser Back/Forward or header nav reset
+  useEffect(() => {
+    const incoming = searchParams.toString()
+    if (incoming === lastWrittenSearchRef.current) return
+    lastWrittenSearchRef.current = incoming
+
+    const rawProv = searchParams.get('province_code') || searchParams.get('province')
+    const rawCrop = searchParams.get('crop_id')
+    const parsedCropNum = rawCrop ? Number(rawCrop.trim()) : NaN
+    setPublicFilters({
+      provinceCode: normalizeSouthernProvinceCode(rawProv),
+      category: (searchParams.get('category') || '').trim(),
+      cropId: Number.isInteger(parsedCropNum) && parsedCropNum > 0 ? String(parsedCropNum) : '',
+      harvestMonth: sanitizeMonthInput(searchParams.get('harvest_month') || ''),
+    })
+  }, [searchParams])
+
+  // Sync state -> URL when user adjusts filters (never overwrites external URL navigation)
+  useEffect(() => {
+    const next = new URLSearchParams()
+    if (publicFilters.provinceCode) next.set('province_code', publicFilters.provinceCode)
+    if (publicFilters.category) next.set('category', publicFilters.category)
+    if (publicFilters.cropId) next.set('crop_id', publicFilters.cropId)
+    if (publicFilters.harvestMonth) next.set('harvest_month', publicFilters.harvestMonth)
+
+    const nextStr = next.toString()
+    if (nextStr !== lastWrittenSearchRef.current) {
+      lastWrittenSearchRef.current = nextStr
+      setSearchParams(next, { replace: true })
+    }
+  }, [publicFilters, setSearchParams])
+
   const [statsStatus, setStatsStatus] = useState<StatsStatus>('loading')
   const [statsErrorMessage, setStatsErrorMessage] = useState<string | null>(null)
   const [supplyData, setSupplyData] = useState<SafePublishedSupplyData | null>(null)
@@ -2252,6 +2431,57 @@ export function OutputSupportPage() {
       setStatsErrorMessage(null)
 
       try {
+        if (activeRole === 'BUYER') {
+          const buyerMapRes = await buyerDemandService.getSupplyMapSummary(
+            {
+              province_code: publicFilters.provinceCode || undefined,
+              category: publicFilters.category || undefined,
+              crop_id: publicFilters.cropId ? Number(publicFilters.cropId) : undefined,
+              harvest_month: publicFilters.harvestMonth || undefined,
+            },
+            { signal: controller.signal },
+          )
+          if (!active || seq !== statsReqSeqRef.current) return
+
+          const buyerProvs = buyerMapRes.data?.provinces ?? []
+          setPresenceProvinces([])
+          if (buyerProvs.length > 0) {
+            const totalListings = buyerProvs.reduce(
+              (sum, p) => sum + p.approved_listings_count,
+              0,
+            )
+            const totalExpected = buyerProvs.reduce(
+              (sum, p) => sum + Number(p.published_expected_quantity_kg || 0),
+              0,
+            )
+            const totalAvailable = buyerProvs.reduce(
+              (sum, p) => sum + Number(p.published_available_quantity_kg || 0),
+              0,
+            )
+            setSupplyData({
+              disclosedProvinces: buyerProvs.map((p) => ({
+                provinceCode: p.province_code,
+                provinceName: normalizeSouthernProvinceDisplayName(
+                  p.province_code,
+                  p.province_name,
+                ),
+                contributingFarmersCount: p.contributing_farmers_count,
+                approvedListingsCount: p.approved_listings_count,
+                expectedQuantityKg: p.published_expected_quantity_kg,
+                availableQuantityKg: p.published_available_quantity_kg,
+              })),
+              approvedListingsCount: totalListings,
+              expectedQuantityKg: totalExpected.toFixed(2),
+              availableQuantityKg: totalAvailable.toFixed(2),
+            })
+            setStatsStatus('ready')
+          } else {
+            setSupplyData(null)
+            setStatsStatus('insufficient')
+          }
+          return
+        }
+
         const response = await publicMapService.getMapStats(
           {
             province_code: publicFilters.provinceCode || undefined,
@@ -2302,6 +2532,7 @@ export function OutputSupportPage() {
       controller.abort()
     }
   }, [
+    activeRole,
     publicFilters.provinceCode,
     publicFilters.category,
     publicFilters.cropId,
@@ -2394,6 +2625,21 @@ export function OutputSupportPage() {
   const scrollToSection = useCallback((id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [])
+
+  // Curated editorial Landing Page view exclusively for Guests (unauthenticated visitors).
+  // Authenticated FARMER / BUYER / ADMIN keep the full role-scoped workspace + filters below.
+  if (!authLoading && !activeRole) {
+    return (
+      <OutputSupportGuestView
+        statsStatus={statsStatus}
+        statsErrorMessage={statsErrorMessage}
+        supplyData={supplyData}
+        presenceProvinces={presenceProvinces}
+        isRefreshing={isManualRefreshing}
+        onForceRefresh={handleForceRefreshStats}
+      />
+    )
+  }
 
   return (
     <div className="bg-[#F6FAF7] min-h-[calc(100vh-80px)] pt-5 sm:pt-6 pb-12 sm:pb-16 text-stone-900">

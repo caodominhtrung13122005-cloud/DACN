@@ -82,6 +82,7 @@ class CropSeasonResource extends JsonResource
             }),
             'harvest_output_summary' => [
                 'active_listings_count' => (int) ($this->active_harvest_listings_count ?? 0),
+                'total_listings_count' => (int) ($this->total_harvest_listings_count ?? $this->active_harvest_listings_count ?? 0),
                 'listings_expected_quantity_kg' => number_format($listedExpectedQty, 2, '.', ''),
                 'committed_quantity_kg' => number_format($committedQty, 2, '.', ''),
                 'reserved_quantity_kg' => number_format($reservedQty, 2, '.', ''),

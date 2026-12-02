@@ -1,10 +1,6 @@
-import { useRef, useState } from 'react'
-import {
-  PUBLIC_CATEGORIES,
-  PUBLIC_CROPS,
-  PUBLIC_ISSUES,
-} from '../../data/farming/publicDataset'
-import type { CropCategoryKey } from '../../features/farming/types'
+import { useEffect, useRef, useState } from 'react'
+import { CROP_CATEGORIES } from '../../data/farming/categories'
+import type { CropCategory, CropCategoryKey, PublicCrop } from '../../features/farming/types'
 import {
   FarmingAiAssistantSection,
   FarmingCoreModulesSection,
@@ -13,14 +9,91 @@ import {
   KnowledgeSearchSection,
 } from '../../features/farming/components'
 import { useAuth } from '../../features/auth/AuthContext'
+import { cropLibraryService } from '../../services/api/cropLibraryService'
+
+const VALID_CATEGORY_KEYS = new Set<CropCategoryKey>([
+  'fruit',
+  'vegetable',
+  'food_crop',
+  'industrial',
+  'legume',
+  'flower_ornamental',
+])
+
+function toCategoryKey(raw: string | undefined): CropCategoryKey {
+  if (raw && VALID_CATEGORY_KEYS.has(raw as CropCategoryKey)) {
+    return raw as CropCategoryKey
+  }
+  return 'fruit'
+}
 
 export function FarmingSolutionsPage() {
   const { user, isAuthenticated } = useAuth()
-  const [selectedCategory, setSelectedCategory] =
-    useState<CropCategoryKey>('fruit')
+  const [selectedCategory, setSelectedCategory] = useState<CropCategoryKey>('fruit')
   const [searchQuery, setSearchQuery] = useState('')
 
+  const [categories, setCategories] = useState<CropCategory[]>(CROP_CATEGORIES)
+  const [publicCrops, setPublicCrops] = useState<PublicCrop[]>([])
+
   const searchInputRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    let active = true
+
+    async function loadLibraryFromApi() {
+      try {
+        const [apiCategories, apiCrops] = await Promise.all([
+          cropLibraryService.getPublicCategories(),
+          cropLibraryService.getPublicCrops({ per_page: 50 }),
+        ])
+
+        if (!active) return
+
+        if (apiCategories.length > 0) {
+          const mappedCategories: CropCategory[] = apiCategories
+            .filter((cat) => VALID_CATEGORY_KEYS.has(cat.key as CropCategoryKey))
+            .map((cat) => ({
+              key: cat.key as CropCategoryKey,
+              name: cat.name,
+              slug: cat.slug,
+              description: cat.description || '',
+              iconName: cat.icon_name || undefined,
+              displayOrder: cat.display_order,
+            }))
+
+          if (mappedCategories.length > 0) {
+            setCategories(mappedCategories)
+          }
+        }
+
+        const mappedCrops: PublicCrop[] = apiCrops.map((crop) => ({
+          id: String(crop.id),
+          slug: crop.slug,
+          commonName: crop.common_name,
+          scientificName: crop.scientific_name || '',
+          categoryKey: toCategoryKey(crop.category?.key),
+          shortDescription: crop.short_description,
+          status: 'verified',
+          reviewedBy: '',
+          reviewedAt: '',
+          publishedAt: '',
+        }))
+
+        setPublicCrops(mappedCrops)
+      } catch {
+        // Keep safe empty published state on network failure (never expose unverified drafts)
+        if (active) {
+          setPublicCrops([])
+        }
+      }
+    }
+
+    void loadLibraryFromApi()
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   return (
     <div className="bg-[#FAFAF7] min-h-[calc(100vh-80px)] py-5 sm:py-6 text-stone-900">
@@ -28,11 +101,11 @@ export function FarmingSolutionsPage() {
         {/* 1. Hero Banner: Crisp landscape artwork on right, introductory breadcrumb/title/subtitle on left */}
         <FarmingHubHeader />
 
-        {/* 2. Thư viện cây trồng Nam Bộ: Search bar + 6 category tabs + Interactive crop cards + Inline Quick View */}
+        {/* 2. Thư viện cây trồng Nam Bộ: MySQL published crops synced with 52-crop Southern reference catalog */}
         <KnowledgeSearchSection
-          categories={PUBLIC_CATEGORIES}
-          publicCrops={PUBLIC_CROPS}
-          publicIssues={PUBLIC_ISSUES}
+          categories={categories}
+          publicCrops={publicCrops}
+          publicIssues={[]}
           selectedCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
           searchQuery={searchQuery}
@@ -43,10 +116,7 @@ export function FarmingSolutionsPage() {
         {/* 3 & 4. Side-by-Side Differentiated Action Cards: Meka AI (Technical Q&A) vs. Farmer Portal (Orchard & Season Management) */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 items-stretch">
           <FarmingAiAssistantSection />
-          <FarmingCoreModulesSection
-            user={user}
-            isAuthenticated={isAuthenticated}
-          />
+          <FarmingCoreModulesSection user={user} isAuthenticated={isAuthenticated} />
         </div>
 
         {/* 5. Streamlined Bottom 3-Column Row: Hướng dẫn sử dụng nhanh | Bạn có thể tìm hiểu | Câu hỏi thường gặp */}

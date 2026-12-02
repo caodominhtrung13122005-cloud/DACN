@@ -99,6 +99,8 @@ export function AdminModerationPage() {
   const [listingFilter, setListingFilter] = useState<HarvestListingModerationStatus | 'ALL'>(
     'PENDING',
   )
+  const [listingPage, setListingPage] = useState(1)
+  const [listingMeta, setListingMeta] = useState({ current_page: 1, last_page: 1, total: 0 })
   const [listings, setListings] = useState<AdminHarvestListing[]>([])
   const [loadingListings, setLoadingListings] = useState<boolean>(true)
   const [listingsError, setListingsError] = useState<string | null>(null)
@@ -107,6 +109,8 @@ export function AdminModerationPage() {
 
   // ---- Tab 2: Buyer Demands Moderation Queue ----
   const [demandFilter, setDemandFilter] = useState<BuyerDemandModerationStatus | 'ALL'>('PENDING')
+  const [demandPage, setDemandPage] = useState(1)
+  const [demandMeta, setDemandMeta] = useState({ current_page: 1, last_page: 1, total: 0 })
   const [demands, setDemands] = useState<ApiBuyerDemand[]>([])
   const [loadingDemands, setLoadingDemands] = useState<boolean>(false)
   const [demandsError, setDemandsError] = useState<string | null>(null)
@@ -135,9 +139,17 @@ export function AdminModerationPage() {
     try {
       setLoadingListings(true)
       setListingsError(null)
-      const res = await farmerHarvestListingService.adminGetHarvestListings(listingFilter)
+      const res = await farmerHarvestListingService.adminGetHarvestListings(
+        listingFilter,
+        listingPage,
+      )
       if (seq !== listingSeqRef.current) return
       setListings(res.data || [])
+      setListingMeta({
+        current_page: res.meta?.current_page ?? listingPage,
+        last_page: res.meta?.last_page ?? 1,
+        total: res.meta?.total ?? (res.data?.length || 0),
+      })
     } catch (err) {
       if (seq !== listingSeqRef.current) return
       setListingsError(
@@ -148,16 +160,21 @@ export function AdminModerationPage() {
         setLoadingListings(false)
       }
     }
-  }, [listingFilter])
+  }, [listingFilter, listingPage])
 
   const fetchDemands = useCallback(async () => {
     const seq = ++demandSeqRef.current
     try {
       setLoadingDemands(true)
       setDemandsError(null)
-      const res = await buyerDemandService.adminGetBuyerDemands(demandFilter)
+      const res = await buyerDemandService.adminGetBuyerDemands(demandFilter, demandPage)
       if (seq !== demandSeqRef.current) return
       setDemands(res.data || [])
+      setDemandMeta({
+        current_page: res.meta?.current_page ?? demandPage,
+        last_page: res.meta?.last_page ?? 1,
+        total: res.meta?.total ?? (res.data?.length || 0),
+      })
     } catch (err) {
       if (seq !== demandSeqRef.current) return
       setDemandsError(
@@ -168,7 +185,7 @@ export function AdminModerationPage() {
         setLoadingDemands(false)
       }
     }
-  }, [demandFilter])
+  }, [demandFilter, demandPage])
 
   useEffect(() => {
     if (activeTab === 'listings') {
@@ -387,9 +404,10 @@ export function AdminModerationPage() {
               <Select
                 label="Lọc trạng thái kiểm duyệt"
                 value={listingFilter}
-                onChange={(e) =>
+                onChange={(e) => {
                   setListingFilter(e.target.value as HarvestListingModerationStatus | 'ALL')
-                }
+                  setListingPage(1)
+                }}
               >
                 <option value="PENDING">Chờ duyệt</option>
                 <option value="APPROVED">Đã duyệt</option>
@@ -446,6 +464,18 @@ export function AdminModerationPage() {
                           </Badge>
                           <Badge variant="info" size="sm">
                             {LISTING_STATUS_LABEL[item.status] ?? 'Đang cập nhật'}
+                          </Badge>
+                          <Badge
+                            variant={
+                              (item.is_public_map_consented ?? item.public_stats_consent)
+                                ? 'success'
+                                : 'neutral'
+                            }
+                            size="sm"
+                          >
+                            {(item.is_public_map_consented ?? item.public_stats_consent)
+                              ? 'Đồng ý lên bản đồ công khai'
+                              : 'Không lên bản đồ công khai'}
                           </Badge>
                         </div>
 
@@ -521,7 +551,8 @@ export function AdminModerationPage() {
                             Khôi phục
                           </Button>
                         )}
-                        {item.moderation_status !== 'REJECTED' && (
+                        {(item.moderation_status === 'PENDING' ||
+                          item.moderation_status === 'FLAGGED') && (
                           <Button
                             variant="destructive"
                             size="sm"
@@ -615,6 +646,32 @@ export function AdminModerationPage() {
               })}
             </div>
           )}
+
+          {listingMeta.last_page > 1 && (
+            <div className="flex items-center justify-between px-4 py-3 rounded-[var(--radius-lg,12px)] border border-slate-200 bg-white text-xs text-slate-600">
+              <span>
+                Trang {listingMeta.current_page} / {listingMeta.last_page} (Tổng {listingMeta.total} tin)
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={listingPage <= 1 || loadingListings}
+                  onClick={() => setListingPage((p) => Math.max(1, p - 1))}
+                >
+                  Trang trước
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={listingPage >= listingMeta.last_page || loadingListings}
+                  onClick={() => setListingPage((p) => Math.min(listingMeta.last_page, p + 1))}
+                >
+                  Trang sau
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -626,9 +683,10 @@ export function AdminModerationPage() {
               <Select
                 label="Lọc trạng thái kiểm duyệt"
                 value={demandFilter}
-                onChange={(e) =>
+                onChange={(e) => {
                   setDemandFilter(e.target.value as BuyerDemandModerationStatus | 'ALL')
-                }
+                  setDemandPage(1)
+                }}
               >
                 <option value="PENDING">Chờ duyệt</option>
                 <option value="APPROVED">Đã duyệt</option>
@@ -801,6 +859,32 @@ export function AdminModerationPage() {
                   </Card>
                 )
               })}
+            </div>
+          )}
+
+          {demandMeta.last_page > 1 && (
+            <div className="flex items-center justify-between px-4 py-3 rounded-[var(--radius-lg,12px)] border border-slate-200 bg-white text-xs text-slate-600">
+              <span>
+                Trang {demandMeta.current_page} / {demandMeta.last_page} (Tổng {demandMeta.total} nhu cầu)
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={demandPage <= 1 || loadingDemands}
+                  onClick={() => setDemandPage((p) => Math.max(1, p - 1))}
+                >
+                  Trang trước
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={demandPage >= demandMeta.last_page || loadingDemands}
+                  onClick={() => setDemandPage((p) => Math.min(demandMeta.last_page, p + 1))}
+                >
+                  Trang sau
+                </Button>
+              </div>
             </div>
           )}
         </div>

@@ -78,7 +78,7 @@ export const PUBLIC_SOURCES: KnowledgeSource[] = []
 
 export const PUBLICATION_METADATA: PublicDatasetMetadata = {
   "regionalScope": "SOUTHERN_VIETNAM_ONLY",
-  "compiledAt": "2026-11-28T09:28:55.209Z",
+  "compiledAt": "2026-12-02T05:00:32.639Z",
   "totalPublishedCrops": 0,
   "totalPublishedIssues": 0,
   "publishedBy": null

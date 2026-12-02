@@ -743,7 +743,7 @@ export function PublicProvinceListContent({
       </ul>
 
       <div className="px-3.5 py-2.5 border-t border-slate-100 bg-slate-50/70 text-[11px] text-slate-500 leading-relaxed">
-        Nhãn <span className="font-semibold text-teal-800">Có nguồn cung</span> báo hiệu có nguồn cung đã duyệt (Mức 1); số liệu chi tiết hiển thị từ k ≥ 3 nhà vườn độc lập.
+        Hiển thị tổng hợp cấp tỉnh/thành từ nguồn cung đã qua kiểm duyệt; điểm đánh dấu đặt tại trung tâm hành chính, không hiển thị tọa độ GPS nhà vườn.
       </div>
     </div>
   )
@@ -753,23 +753,44 @@ export function PublicProvinceListContent({
 // 6. Selected Province Detail Panel (Desktop Floating & Mobile Bottom Sheet)
 // ---------------------------------------------------------------------------
 
+function buildOutputSupportUrl(
+  provinceCode: string,
+  filterQuery?: { category?: string; cropId?: string; harvestMonth?: string },
+): string {
+  const params = new URLSearchParams()
+  if (provinceCode) params.set('province_code', provinceCode)
+  if (filterQuery?.category) params.set('category', filterQuery.category)
+  if (filterQuery?.cropId) params.set('crop_id', filterQuery.cropId)
+  if (filterQuery?.harvestMonth) params.set('harvest_month', filterQuery.harvestMonth)
+  const qs = params.toString()
+  return qs ? `/output-support?${qs}` : '/output-support'
+}
+
 function resolveRoleCta(
   role: UserRole | undefined,
-  viewMode: PublicMapViewMode
+  viewMode: PublicMapViewMode,
+  provinceCode: string,
+  filterQuery?: { category?: string; cropId?: string; harvestMonth?: string },
 ): { to: string; label: string } | null {
   if (role === 'ADMIN') return null
   if (role === 'BUYER') {
     return viewMode === 'supply'
-      ? { to: '/buyer/supply', label: 'Xem nguồn cung đã duyệt' }
+      ? {
+          to: buildOutputSupportUrl(provinceCode, filterQuery),
+          label: 'Xem nguồn cung tỉnh này',
+        }
       : { to: '/buyer/demands', label: 'Đăng nhu cầu thu mua' }
   }
   if (role === 'FARMER') {
     return viewMode === 'farming'
       ? { to: '/farmer/seasons', label: 'Quản lý mùa vụ canh tác' }
-      : { to: '/farmer/production-areas', label: 'Quản lý vùng trồng' }
+      : { to: '/farmer/output-support', label: 'Đăng nguồn cung nông sản' }
   }
   return viewMode === 'supply'
-    ? { to: '/output-support', label: 'Tìm hiểu hỗ trợ đầu ra' }
+    ? {
+        to: buildOutputSupportUrl(provinceCode, filterQuery),
+        label: 'Tìm hiểu hỗ trợ đầu ra',
+      }
     : { to: '/login', label: 'Đăng nhập để kết nối' }
 }
 
@@ -777,6 +798,8 @@ export interface PublicProvinceDetailContentProps {
   province: NormalizedProvinceItem
   statsEntry: PublicMapProvinceEntry | undefined
   supplyPresence?: PublicMapSupplyPresenceItem | undefined
+  buyerCropNames?: string[]
+  activeFilterQuery?: { category?: string; cropId?: string; harvestMonth?: string }
   viewMode: PublicMapViewMode
   hasSeasonFilters: boolean
   isFilteredProvince: boolean
@@ -793,6 +816,8 @@ export function PublicProvinceDetailContent({
   province,
   statsEntry,
   supplyPresence,
+  buyerCropNames,
+  activeFilterQuery,
   viewMode,
   hasSeasonFilters,
   isFilteredProvince,
@@ -804,7 +829,7 @@ export function PublicProvinceDetailContent({
   onToggleFilterProvince,
   onRetry,
 }: PublicProvinceDetailContentProps) {
-  const cta = resolveRoleCta(userRole, viewMode)
+  const cta = resolveRoleCta(userRole, viewMode, province.code, activeFilterQuery)
 
   const supplyStats = statsEntry?.published_supply_stats
   const seasonStats = statsEntry?.season_stats
@@ -919,25 +944,43 @@ export function PublicProvinceDetailContent({
               </strong>
             </div>
 
+            {userRole === 'BUYER' && buyerCropNames && buyerCropNames.length > 0 && (
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-semibold text-slate-600 block">
+                  Nông sản đã duyệt tại địa phương
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {buyerCropNames.slice(0, 6).map((cropName) => (
+                    <span
+                      key={cropName}
+                      className="text-[11px] font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full"
+                    >
+                      {cropName}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {!supplyStats?.disclosed && supplyPresence ? (
               <div
                 data-testid="map-detail-presence-notice"
                 className="rounded-[var(--radius-md,8px)] bg-teal-50/80 border border-teal-200/90 px-3 py-2.5 space-y-1"
               >
                 <p className="text-xs font-semibold text-teal-950">
-                  Có nguồn cung đã duyệt (Mức 1 — Presence)
+                  Có nguồn cung
                 </p>
                 <p className="text-[11px] text-teal-900/90 leading-relaxed">
-                  Địa phương hiện có nguồn cung đã kiểm duyệt và đồng ý chia sẻ thống kê. Số lượng hộ và sản lượng tổng hợp chỉ hiển thị khi đạt tối thiểu 3 nhà vườn độc lập (k ≥ 3).
+                  Địa phương đã có nguồn cung được kiểm duyệt và đồng ý chia sẻ. Thống kê nguồn cung tổng hợp sẽ hiển thị khi đủ điều kiện công bố.
                 </p>
               </div>
             ) : !supplyStats?.disclosed ? (
               <div className="rounded-[var(--radius-md,8px)] bg-slate-50 border border-slate-200/80 px-3 py-2.5 space-y-0.5">
-                <p className="text-xs font-semibold text-slate-800">Chưa có thống kê công khai</p>
+                <p className="text-xs font-semibold text-slate-800">Chưa có thông tin công khai</p>
                 <p className="text-[11px] text-slate-500 leading-relaxed">
                   {hasSeasonFilters
-                    ? 'Bộ lọc chi tiết theo nhóm/cây/tháng yêu cầu tối thiểu 3 nhà vườn độc lập (k ≥ 3) và không hiển thị mức Presence.'
-                    : 'Không đồng nghĩa địa phương không có nông sản. Chỉ hiển thị khi có nguồn cung được duyệt và đồng ý công bố.'}
+                    ? 'Chưa có thống kê nguồn cung đủ điều kiện công bố theo bộ lọc chi tiết hiện tại.'
+                    : 'Không đồng nghĩa địa phương không có nông sản. Chỉ hiển thị khi có nguồn cung được duyệt và đồng ý chia sẻ.'}
                 </p>
               </div>
             ) : null}
@@ -1072,7 +1115,7 @@ export function PublicProvinceDetailContent({
         )}
 
         <p className="text-[11px] text-slate-400 leading-relaxed">
-          Số liệu tổng hợp cấp địa phương; không hiển thị vị trí GPS cá nhân.
+          Số liệu tổng hợp và điểm đánh dấu đại diện trung tâm hành chính cấp tỉnh/thành; không hiển thị tọa độ GPS hay SĐT nhà vườn.
         </p>
       </div>
 
@@ -1092,6 +1135,7 @@ export function PublicProvinceDetailContent({
         {cta && (
           <Link
             to={cta.to}
+            data-testid={`map-province-cta-${province.code}`}
             className="w-full py-2 px-3.5 rounded-[var(--radius-md,8px)] bg-[var(--color-brand-primary)] hover:bg-[var(--color-brand-primary-hover)] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
           >
             <span>{cta.label}</span>

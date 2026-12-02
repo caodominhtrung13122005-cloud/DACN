@@ -45,6 +45,7 @@ const AdminLayout = lazy(() => import('../layouts/AdminLayout'))
 const AdminDashboardPage = lazy(() => import('../pages/admin/AdminDashboardPage'))
 const AdminUsersPage = lazy(() => import('../pages/admin/AdminUsersPage'))
 const AdminModerationPage = lazy(() => import('../pages/admin/AdminModerationPage'))
+const AdminCropsPage = lazy(() => import('../pages/admin/AdminCropsPage'))
 const AdminConnectionsPage = lazy(() => import('../pages/admin/AdminConnectionsPage'))
 const DevPrimitivesPreviewPage = import.meta.env.DEV
   ? lazy(() => import('../pages/dev/DevPrimitivesPreviewPage'))
@@ -141,6 +142,7 @@ export const router = createBrowserRouter([
       { index: true, element: <AdminDashboardPage /> },
       { path: 'users', element: <AdminUsersPage /> },
       { path: 'moderation', element: <AdminModerationPage /> },
+      { path: 'crops', element: <AdminCropsPage /> },
       { path: 'connections', element: <AdminConnectionsPage /> },
       { path: '*', element: <AdminDashboardPage /> },
     ],

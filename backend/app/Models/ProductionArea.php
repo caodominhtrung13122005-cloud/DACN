@@ -14,6 +14,9 @@ class ProductionArea extends Model
 
     protected $table = 'production_areas';
 
+    public const STATUS_ACTIVE = 'ACTIVE';
+    public const STATUS_INACTIVE = 'INACTIVE';
+
     /**
      * The attributes that are mass assignable.
      *

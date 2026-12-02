@@ -67,6 +67,7 @@ class HarvestListing extends Model
         'committed_quantity_kg' => '0.00',
         'reserved_quantity_kg' => '0.00',
         'harvest_window_days' => 5,
+        'is_public_map_consented' => false,
     ];
 
     protected $casts = [
@@ -78,6 +79,7 @@ class HarvestListing extends Model
         'harvest_window_days' => 'integer',
         'moderated_at' => 'datetime',
         'published_at' => 'datetime',
+        'is_public_map_consented' => 'boolean',
     ];
 
     public function farmer(): BelongsTo

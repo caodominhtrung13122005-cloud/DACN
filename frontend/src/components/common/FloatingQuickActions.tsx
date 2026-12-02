@@ -74,7 +74,7 @@ export function FloatingQuickActions() {
           </div>
 
           <div className="space-y-2">
-            {/* Meka AI — đang phát triển (liên kết tới /farming-solutions/ai) */}
+            {/* Meka AI — trợ lý hỗ trợ tham khảo (liên kết tới /farming-solutions/ai) */}
             <Link
               to="/farming-solutions/ai"
               onClick={() => setIsOpen(false)}
@@ -89,13 +89,13 @@ export function FloatingQuickActions() {
                 </span>
               </div>
               <span className="text-[10px] font-semibold text-[#087F5B] bg-[#EAF4EC] border border-emerald-200/80 px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap">
-                Đang phát triển
+                Trợ lý tham khảo
               </span>
             </Link>
           </div>
 
           <p className="mt-2.5 text-[11px] text-stone-500 leading-snug">
-            Công cụ trợ lý canh tác đang được hoàn thiện theo lộ trình phát triển của MEKAGREEN.
+            Trợ lý hỏi đáp kỹ thuật cây trồng dạng tham khảo dựa trên tài liệu đã thẩm định trên MEKAGREEN.
           </p>
         </div>
       )}

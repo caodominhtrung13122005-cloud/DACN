@@ -25,6 +25,7 @@ class StoreHarvestListingRequest extends FormRequest
             'harvest_window_days' => ['nullable', 'integer', 'min:1', 'max:60'],
             'packaging_spec' => ['required', 'string', 'min:2', 'max:255'],
             'reference_price' => ['nullable', 'string', 'max:100'],
+            'public_stats_consent' => ['nullable', 'boolean'],
 
             // Explicitly block client-side privilege/accounting manipulation
             'farmer_id' => ['prohibited'],

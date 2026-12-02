@@ -32,6 +32,7 @@ import {
 } from '../../features/farming/constants/farmerLabels'
 import type {
   ApiCropSeason,
+  ApiPaginationMeta,
   ApiPublicCrop,
   ApiSeasonYieldStatistics,
   CropSourceMode,
@@ -175,6 +176,8 @@ export function FarmerSeasonsPage() {
 
   // Real crop seasons & separated yield statistics
   const [seasons, setSeasons] = useState<ApiCropSeason[]>([])
+  const [seasonsPage, setSeasonsPage] = useState<number>(1)
+  const [seasonsMeta, setSeasonsMeta] = useState<ApiPaginationMeta | null>(null)
   const [yieldStats, setYieldStats] = useState<ApiSeasonYieldStatistics | null>(null)
   const [loadingSeasons, setLoadingSeasons] = useState<boolean>(true)
   const [seasonsError, setSeasonsError] = useState<string | null>(null)
@@ -254,16 +257,18 @@ export function FarmerSeasonsPage() {
       const res = await cropSeasonService.getSeasons({
         production_area_id: selectedAreaFilter || undefined,
         status: statusFilter,
-        per_page: 50,
+        page: seasonsPage,
+        per_page: 20,
       })
       setSeasons(res.data || [])
+      setSeasonsMeta(res.meta ?? null)
       setYieldStats(res.yield_statistics || null)
     } catch {
       setSeasonsError('Không thể tải danh sách mùa vụ. Vui lòng thử lại.')
     } finally {
       setLoadingSeasons(false)
     }
-  }, [selectedAreaFilter, statusFilter])
+  }, [selectedAreaFilter, statusFilter, seasonsPage])
 
   useEffect(() => {
     void Promise.resolve().then(() => fetchAreasAndLibrary())
@@ -342,6 +347,7 @@ export function FarmerSeasonsPage() {
 
   const handleAreaFilterChange = (nextAreaId: string) => {
     setSelectedAreaFilter(nextAreaId)
+    setSeasonsPage(1)
     const next = new URLSearchParams(searchParams)
     if (nextAreaId) next.set('areaId', nextAreaId)
     else next.delete('areaId')
@@ -350,6 +356,7 @@ export function FarmerSeasonsPage() {
 
   const handleResetFilters = () => {
     setStatusFilter('ALL')
+    setSeasonsPage(1)
     handleAreaFilterChange('')
   }
 
@@ -562,7 +569,10 @@ export function FarmerSeasonsPage() {
             <Select
               label="Trạng thái mùa vụ"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as SeasonFilterStatus)}
+              onChange={(e) => {
+                setStatusFilter(e.target.value as SeasonFilterStatus)
+                setSeasonsPage(1)
+              }}
             >
               <option value="ALL">Tất cả trạng thái</option>
               <option value="PLANNING">Lên kế hoạch</option>
@@ -692,6 +702,7 @@ export function FarmerSeasonsPage() {
           {seasons.map((season) => {
             const statusMeta = SEASON_STATUS_DISPLAY[season.status]
             const listingsCount = season.harvest_output_summary?.active_listings_count ?? 0
+            const totalListingsCount = season.harvest_output_summary?.total_listings_count ?? listingsCount
             const listedQty = season.harvest_output_summary?.listings_expected_quantity_kg ?? '0'
             const canLog = season.status !== 'CANCELLED'
             const canPublishSupply =
@@ -787,10 +798,10 @@ export function FarmerSeasonsPage() {
                       variant="ghost"
                       size="sm"
                       icon={<Trash2 className="w-3.5 h-3.5 text-red-600" />}
-                      disabled={listingsCount > 0}
+                      disabled={totalListingsCount > 0}
                       title={
-                        listingsCount > 0
-                          ? 'Không thể xóa mùa vụ đã có tin nguồn cung liên kết'
+                        totalListingsCount > 0
+                          ? 'Không thể xóa mùa vụ đã phát sinh tin nguồn cung liên kết (bao gồm cả tin đã hủy)'
                           : 'Xóa mùa vụ'
                       }
                       onClick={() => setDeleteTarget(season)}
@@ -837,6 +848,35 @@ export function FarmerSeasonsPage() {
           })}
         </div>
       ) : null}
+
+      {!loadingSeasons && !seasonsError && seasonsMeta && seasonsMeta.last_page > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg,12px)] border border-[var(--color-border-default)] bg-white px-4 py-3 text-xs text-[var(--color-text-muted)] shadow-[var(--shadow-subtle)]">
+          <span>
+            Trang <strong>{seasonsMeta.current_page}</strong> / {seasonsMeta.last_page} (Tổng{' '}
+            {seasonsMeta.total} mùa vụ)
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={seasonsMeta.current_page <= 1}
+              onClick={() => setSeasonsPage((p) => Math.max(1, p - 1))}
+            >
+              Trang trước
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={seasonsMeta.current_page >= seasonsMeta.last_page}
+              onClick={() => setSeasonsPage((p) => p + 1)}
+            >
+              Trang sau
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Season Detail Modal */}
       <Modal
@@ -1202,11 +1242,11 @@ export function FarmerSeasonsPage() {
                   Cho phép đóng góp mùa vụ này vào thống kê công khai cấp tỉnh/thành
                 </span>
                 <span className="block text-[var(--color-text-muted)]">
-                  Mặc định <strong>tắt (riêng tư)</strong>. Khi cả Vùng trồng và Mùa vụ đều bật
-                  đồng ý, tin nguồn cung đã duyệt mới có thể hiển thị mức <strong>Có nguồn cung</strong>{' '}
-                  cấp tỉnh/thành hoặc cộng vào biểu đồ tổng hợp khi đạt từ <strong>3 nhà vườn độc lập</strong>.
-                  Tắt mục này không ảnh hưởng đến việc thương nhân xem tin nguồn cung đã duyệt trong
-                  Cổng Thương nhân.
+                  Mặc định <strong>tắt (riêng tư)</strong>. Khi bật đồng ý, mùa vụ này mới được cộng
+                  gộp vào <strong>thống kê mùa vụ cấp tỉnh/thành</strong> trên Bản đồ nông nghiệp
+                  (không lộ tên vườn, SĐT hay GPS). Việc công bố tin nguồn cung lên bản đồ được chọn
+                  riêng trên từng tin nguồn cung và không ảnh hưởng đến việc thương nhân xem tin đã
+                  duyệt trong Cổng Thương nhân.
                 </span>
               </span>
             </label>

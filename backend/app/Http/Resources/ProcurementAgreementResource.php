@@ -53,6 +53,8 @@ class ProcurementAgreementResource extends JsonResource
             'farmer_confirmed_at' => $this->farmer_confirmed_at?->toIso8601String(),
             'buyer_confirmed_at' => $this->buyer_confirmed_at?->toIso8601String(),
             'confirmed_at' => $this->confirmed_at?->toIso8601String(),
+            'farmer_completed_at' => $this->farmer_completed_at?->toIso8601String(),
+            'buyer_completed_at' => $this->buyer_completed_at?->toIso8601String(),
             'completed_at' => $this->completed_at?->toIso8601String(),
             'completed_by_user_id' => $this->completed_by_user_id,
             'status' => $this->status,

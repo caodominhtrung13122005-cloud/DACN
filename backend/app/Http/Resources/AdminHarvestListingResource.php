@@ -57,6 +57,8 @@ class AdminHarvestListingResource extends JsonResource
             'packaging_spec' => $this->packaging_spec,
             'reference_price' => $this->reference_price,
             'status' => $this->status,
+            'public_stats_consent' => (bool) $this->is_public_map_consented,
+            'is_public_map_consented' => (bool) $this->is_public_map_consented,
             'moderation_status' => $this->moderation_status,
             'moderated_by' => $this->moderated_by,
             'moderator_name' => $moderator?->full_name,

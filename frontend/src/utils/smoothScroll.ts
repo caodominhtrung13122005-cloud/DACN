@@ -221,25 +221,53 @@ export function usePublicSmoothMotion(): void {
     if (typeof window === 'undefined') return
 
     let hashTimer: ReturnType<typeof setTimeout> | null = null
+    let settleTimer: ReturnType<typeof setTimeout> | null = null
     let aosTimer: ReturnType<typeof setTimeout> | null = null
+    let userInterrupted = false
+
+    const cancelSettleOnUserInput = () => {
+      userInterrupted = true
+      if (settleTimer) {
+        clearTimeout(settleTimer)
+        settleTimer = null
+      }
+    }
 
     if (location.hash) {
       const rawId = location.hash.replace(/^#/, '')
       const targetId = rawId === 'hop-tac' ? 'lien-he' : rawId
 
+      window.addEventListener('wheel', cancelSettleOnUserInput, { passive: true, once: true })
+      window.addEventListener('touchstart', cancelSettleOnUserInput, { passive: true, once: true })
+
+      const scrollToTargetElement = (el: HTMLElement, immediate = false) => {
+        if (activeLenis) {
+          activeLenis.resize()
+        }
+        smoothScrollTo(el, { offset: -88, immediate })
+      }
+
       const attemptScrollToHash = (attemptsLeft: number) => {
         const el = document.getElementById(targetId)
         if (el) {
-          smoothScrollTo(el, { offset: -88 })
+          scrollToTargetElement(el, false)
           if (aosInitialized && !isReducedMotionPreferred()) {
             AOS.refresh()
           }
+          // Re-align once after lazy images/AOS/Lenis dimensions settle
+          settleTimer = setTimeout(() => {
+            if (userInterrupted) return
+            const settledEl = document.getElementById(targetId)
+            if (settledEl) {
+              scrollToTargetElement(settledEl, false)
+            }
+          }, 360)
         } else if (attemptsLeft > 0) {
           hashTimer = setTimeout(() => attemptScrollToHash(attemptsLeft - 1), 80)
         }
       }
 
-      hashTimer = setTimeout(() => attemptScrollToHash(6), 60)
+      hashTimer = setTimeout(() => attemptScrollToHash(12), 60)
     } else if (navigationType !== 'POP') {
       smoothScrollTo(0, { immediate: true })
     }
@@ -251,9 +279,12 @@ export function usePublicSmoothMotion(): void {
     }, 120)
 
     return () => {
+      window.removeEventListener('wheel', cancelSettleOnUserInput)
+      window.removeEventListener('touchstart', cancelSettleOnUserInput)
       if (hashTimer) clearTimeout(hashTimer)
+      if (settleTimer) clearTimeout(settleTimer)
       if (aosTimer) clearTimeout(aosTimer)
     }
-  }, [location.pathname, location.hash, navigationType])
+  }, [location.pathname, location.hash, location.key, navigationType])
 }
 

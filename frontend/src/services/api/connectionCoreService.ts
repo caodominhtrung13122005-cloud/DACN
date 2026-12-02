@@ -204,6 +204,20 @@ export const connectionCoreService = {
     return res.data
   },
 
+  async completeAgreement(id: number | string): Promise<{
+    message: string
+    fully_completed: boolean
+    data: ApiProcurementAgreement
+  }> {
+    await ensureCsrfCookie()
+    const res = await apiClient.post<{
+      message: string
+      fully_completed: boolean
+      data: ApiProcurementAgreement
+    }>(`/agreements/${id}/complete`, {})
+    return res.data
+  },
+
   async accessAgreementContact(
     id: number | string,
     contactType?: ContactChannelType,

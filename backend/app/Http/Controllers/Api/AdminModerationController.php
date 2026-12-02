@@ -9,6 +9,7 @@ use App\Models\BuyerDemand;
 use App\Models\HarvestListing;
 use App\Services\BuyerDemandModerationService;
 use App\Services\HarvestListingModerationService;
+use DomainException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -85,6 +86,8 @@ class AdminModerationController extends Controller
             ], 200);
         } catch (ModelNotFoundException) {
             return response()->json(['message' => 'Không tìm thấy tin thu hoạch yêu cầu.'], 404);
+        } catch (DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -119,6 +122,8 @@ class AdminModerationController extends Controller
             ], 200);
         } catch (ModelNotFoundException) {
             return response()->json(['message' => 'Không tìm thấy tin thu hoạch yêu cầu.'], 404);
+        } catch (DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -183,6 +188,8 @@ class AdminModerationController extends Controller
             ], 200);
         } catch (ModelNotFoundException) {
             return response()->json(['message' => 'Không tìm thấy tin thu hoạch yêu cầu.'], 404);
+        } catch (DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -216,6 +223,8 @@ class AdminModerationController extends Controller
             ], 200);
         } catch (ModelNotFoundException) {
             return response()->json(['message' => 'Không tìm thấy tin thu hoạch yêu cầu.'], 404);
+        } catch (DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

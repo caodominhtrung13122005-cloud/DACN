@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import {
   ArrowRight,
   BookOpen,
@@ -12,6 +13,17 @@ import {
 import { Alert, Badge, Card, CardContent } from '../../components/ui'
 
 export function GuidePage() {
+  const { hash } = useLocation()
+
+  useEffect(() => {
+    if (!hash) return
+    const targetId = hash.replace(/^#/, '')
+    const el = document.getElementById(targetId)
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [hash])
+
   const guideItems = [
     {
       title: '1. Đăng ký tài khoản & Hoàn thiện hồ sơ',
@@ -35,15 +47,15 @@ export function GuidePage() {
       badgeVariant: 'info' as const,
       icon: MapPin,
       description:
-        'Bản đồ công khai chỉ phản ánh thông tin tổng hợp ở mức độ gần đúng cấp xã/phường. Tọa độ GPS thực tế của nhà vườn luôn được bảo mật mặc định và không tự động chia sẻ cho tài khoản khác.',
+        'Bản đồ công khai chỉ hiển thị số liệu tổng hợp theo cấp tỉnh/thành (8 tỉnh/thành Nam Bộ) từ các tin nguồn cung đã duyệt có sự đồng ý công bố. Tọa độ GPS thực tế của nhà vườn luôn được bảo mật mặc định và không tự động chia sẻ cho tài khoản khác.',
     },
     {
-      title: '4. Lộ trình Mùa vụ, Kết nối đầu ra & Meka AI',
-      badge: 'Đang phát triển',
-      badgeVariant: 'warning' as const,
+      title: '4. Quản lý Mùa vụ, Kết nối đầu ra & Meka AI',
+      badge: 'Đang hoạt động',
+      badgeVariant: 'success' as const,
       icon: BookOpen,
       description:
-        'Các công cụ quản lý mùa vụ, ghi nhật ký canh tác, kết nối nguồn cung đầu ra và trợ lý Meka AI hỗ trợ tham khảo thông tin kỹ thuật cây trồng đang được tiếp tục phát triển trên nền tảng MEKAGREEN.',
+        'Nhà vườn có thể tạo mùa vụ, ghi nhật ký chăm sóc, đăng tin nguồn cung và xác nhận thỏa thuận hai chiều với đơn vị thu mua ngay trong cổng cá nhân. Trợ lý Meka AI hỗ trợ hỏi đáp kỹ thuật cây trồng ở mức tham khảo dựa trên thư viện tài liệu đã thẩm định.',
     },
   ]
 
@@ -128,7 +140,7 @@ export function GuidePage() {
               <strong className="text-stone-900 block mb-1">
                 Khách chưa đăng nhập có xem được thông tin gì?
               </strong>
-              Khách vãng lai có thể tìm hiểu thông tin giới thiệu, thư viện giải pháp canh tác, giao diện Meka AI đang phát triển, bản đồ nông nghiệp tổng hợp và tài liệu hướng dẫn công khai.
+              Khách vãng lai có thể xem thông tin giới thiệu, thư viện giải pháp canh tác, hỏi đáp tham khảo với Meka AI, bản đồ nông nghiệp tổng hợp cấp tỉnh/thành và tài liệu hướng dẫn công khai.
             </div>
             <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200/70">
               <strong className="text-stone-900 block mb-1">
@@ -139,20 +151,46 @@ export function GuidePage() {
           </div>
         </section>
 
-        {/* Terms & Privacy Anchor Section */}
-        <section id="dieu-khoan" className="space-y-4">
-          <Alert variant="info" title="Điều khoản sử dụng & Nguyên tắc an toàn thông tin">
+        {/* Terms Anchor Section */}
+        <section id="dieu-khoan" className="scroll-mt-24 space-y-4">
+          <Alert variant="info" title="Điều khoản sử dụng nền tảng MEKAGREEN">
             <div className="space-y-1.5 text-xs leading-relaxed">
               <p className="flex items-start gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-[#087F5B] shrink-0 mt-0.5" aria-hidden="true" />
-                <span>Người dùng chịu trách nhiệm về tính trung thực của thông tin hồ sơ vùng trồng và hồ sơ pháp nhân/thương nhân khi tự kê khai trên nền tảng.</span>
+                <span>Người dùng chịu trách nhiệm về tính trung thực của thông tin hồ sơ vùng trồng, mùa vụ, tin nguồn cung và hồ sơ đơn vị thu mua khi tự kê khai trên nền tảng.</span>
               </p>
               <p className="flex items-start gap-1.5">
                 <Lock className="w-4 h-4 text-[#087F5B] shrink-0 mt-0.5" aria-hidden="true" />
-                <span>MEKAGREEN không thay thế cơ quan chứng nhận pháp lý và không tự động chia sẻ thông tin nhạy cảm của nhà vườn khi chưa có sự đồng ý.</span>
+                <span>MEKAGREEN là công cụ quản lý canh tác và kết nối đầu ra nông sản, không thay thế cơ quan chứng nhận pháp lý và không trực tiếp thu hộ hay giữ tiền thanh toán.</span>
               </p>
             </div>
           </Alert>
+        </section>
+
+        {/* Privacy Policy Anchor Section */}
+        <section id="bao-mat" className="scroll-mt-24 space-y-4">
+          <div className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 space-y-3">
+            <div className="flex items-center gap-2">
+              <Lock className="w-5 h-5 text-[#087F5B]" aria-hidden="true" />
+              <h2 className="font-heading text-lg font-bold text-stone-900">
+                Chính sách bảo mật &amp; Quyền riêng tư dữ liệu
+              </h2>
+            </div>
+            <ul className="space-y-2 text-xs sm:text-sm text-stone-600 leading-relaxed list-disc pl-5">
+              <li>
+                <strong className="text-stone-900">Bảo vệ tọa độ GPS vùng trồng:</strong> Tọa độ chính xác của khu vườn được giữ riêng tư mặc định, không công khai trực tiếp trên bản đồ hay chia sẻ cho tài khoản khác.
+              </li>
+              <li>
+                <strong className="text-stone-900">Bản đồ công khai chỉ hiển thị số liệu tổng hợp:</strong> Dữ liệu trên Bản đồ nông nghiệp chỉ tổng hợp theo cấp tỉnh/thành từ các tin nguồn cung đã được kiểm duyệt và có sự đồng ý công bố của nhà vườn.
+              </li>
+              <li>
+                <strong className="text-stone-900">Chia sẻ thông tin liên hệ có kiểm soát:</strong> Số điện thoại, Zalo hoặc email cá nhân của nhà vườn và thương nhân chỉ được mở sau khi cả hai bên xác nhận thỏa thuận thu mua, và hệ thống có lưu nhật ký truy cập liên hệ.
+              </li>
+              <li>
+                <strong className="text-stone-900">An toàn tài khoản:</strong> Mật khẩu được mã hóa một chiều trên máy chủ; người dùng có thể chủ động đổi mật khẩu bất cứ lúc nào trong menu tài khoản tại cổng của mình.
+              </li>
+            </ul>
+          </div>
         </section>
       </div>
     </div>

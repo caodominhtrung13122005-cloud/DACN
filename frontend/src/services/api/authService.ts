@@ -65,6 +65,19 @@ export const authService = {
     }
     return user
   },
+
+  /**
+   * Change password for the currently authenticated user (FARMER, BUYER, ADMIN).
+   */
+  async changePassword(payload: {
+    current_password: string
+    password: string
+    password_confirmation: string
+  }): Promise<{ message: string }> {
+    await ensureCsrfCookie()
+    const response = await apiClient.post<{ message: string }>('/change-password', payload)
+    return response.data
+  },
 }
 
 export default authService

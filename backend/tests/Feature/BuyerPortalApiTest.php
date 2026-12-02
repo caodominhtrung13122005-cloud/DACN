@@ -213,13 +213,14 @@ class BuyerPortalApiTest extends TestCase
             'pickup_method' => 'AT_FARM',
         ])->assertStatus(201)->json('data.id');
 
+        // Duplicate PENDING proposal by same Buyer on the same listing is blocked (409)
         $this->postJson('/api/buyer/proposals', [
             'listing_id' => $listing->id,
             'proposed_quantity_kg' => 1000,
             'proposed_price' => '47.000 đ/kg',
             'pickup_date' => '2027-02-22',
             'pickup_method' => 'AT_FARM',
-        ])->assertStatus(201);
+        ])->assertStatus(409);
 
         // Buyer 2 also submits 1 proposal (must NEVER leak into Buyer 1's dashboard!)
         Sanctum::actingAs($this->buyer2);
@@ -240,6 +241,15 @@ class BuyerPortalApiTest extends TestCase
 
         Sanctum::actingAs($this->buyer1);
         $this->postJson("/api/agreements/{$agId}/confirm")->assertStatus(200);
+
+        // Once P1 is ACCEPTED (no longer PENDING), Buyer 1 can legitimately submit a new PENDING proposal for remaining supply
+        $this->postJson('/api/buyer/proposals', [
+            'listing_id' => $listing->id,
+            'proposed_quantity_kg' => 1000,
+            'proposed_price' => '47.000 đ/kg',
+            'pickup_date' => '2027-02-22',
+            'pickup_method' => 'AT_FARM',
+        ])->assertStatus(201);
 
         // Verify Buyer 1 dashboard strictly matches real data
         $dashRes = $this->getJson('/api/buyer/dashboard')

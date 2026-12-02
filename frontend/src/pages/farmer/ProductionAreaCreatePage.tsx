@@ -583,14 +583,10 @@ export function ProductionAreaCreatePage() {
                   Cho phép đóng góp vùng trồng này vào thống kê công khai cấp tỉnh/thành
                 </span>
                 <span className="block text-xs text-[var(--color-text-muted)]">
-                  Mặc định <strong>tắt (riêng tư)</strong>. Khi bạn bật đồng ý ở cả vùng trồng và
-                  mùa vụ, hệ thống có thể hiển thị trạng thái <strong>Có nguồn cung</strong> ở cấp
-                  tỉnh/thành (khi có tin nguồn cung đã duyệt) và cộng vào biểu đồ tổng hợp khi
-                  tỉnh/thành có đủ từ <strong>3 nhà vườn độc lập</strong> trở lên.
-                </span>
-                <span className="block text-xs text-[var(--color-text-muted)]">
-                  Không công khai tên vườn, thông tin cá nhân hay tọa độ GPS chính xác. Tọa độ GPS
-                  luôn giữ riêng tư độc lập theo mặc định.
+                  Mặc định <strong>tắt (riêng tư)</strong>. Khi bật, diện tích vùng trồng này mới
+                  được cộng gộp vào <strong>thống kê vùng trồng cấp tỉnh/thành</strong> trên Bản đồ
+                  nông nghiệp. Không hiển thị tên vườn, SĐT hay tọa độ GPS. Việc công bố tin nguồn
+                  cung lên bản đồ được chọn riêng trên từng tin nguồn cung.
                 </span>
               </span>
             </label>

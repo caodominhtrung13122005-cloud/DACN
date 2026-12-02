@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AdminConnectionController;
+use App\Http\Controllers\Api\AdminCropController;
 use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\AdminModerationController;
 use App\Http\Controllers\Api\AdminUserController;
@@ -52,6 +53,7 @@ Route::prefix('public/map')->group(function () {
 // Protected Authenticated Endpoints (Active accounts only; blocks SUSPENDED even on existing sessions)
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
+    Route::post('/change-password', [AuthController::class, 'changePassword']);
     Route::get('/me', [AuthController::class, 'me']);
     Route::get('/user', fn (Request $request) => $request->user());
 
@@ -155,6 +157,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
         Route::get('/approved-supplies', [BuyerDemandController::class, 'approvedSupplies']);
         Route::get('/approved-supplies/{id}', [BuyerDemandController::class, 'showApprovedSupply']);
+        Route::get('/supply-map-summary', [BuyerDemandController::class, 'supplyMapSummary']);
 
         // Connection Core: Buyer Purchase Proposals & Procurement Agreements
         Route::get('/proposals', [BuyerPurchaseProposalController::class, 'index']);
@@ -200,5 +203,19 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('/proposals', [AdminConnectionController::class, 'proposals']);
         Route::get('/agreements', [AdminConnectionController::class, 'agreements']);
         Route::get('/moderation-logs', [AdminConnectionController::class, 'moderationLogs']);
+
+        // Admin Crop Library & Knowledge Sources Management (Publication Gate Enforced)
+        Route::get('/crop-categories', [AdminCropController::class, 'categories']);
+        Route::get('/knowledge-sources', [AdminCropController::class, 'knowledgeSources']);
+        Route::post('/knowledge-sources', [AdminCropController::class, 'storeKnowledgeSource']);
+        Route::put('/knowledge-sources/{id}', [AdminCropController::class, 'updateKnowledgeSource']);
+        Route::patch('/knowledge-sources/{id}', [AdminCropController::class, 'updateKnowledgeSource']);
+
+        Route::get('/crops', [AdminCropController::class, 'index']);
+        Route::post('/crops', [AdminCropController::class, 'store']);
+        Route::get('/crops/{id}', [AdminCropController::class, 'show']);
+        Route::put('/crops/{id}', [AdminCropController::class, 'update']);
+        Route::post('/crops/{id}/publish', [AdminCropController::class, 'publish']);
+        Route::post('/crops/{id}/unpublish', [AdminCropController::class, 'unpublish']);
     });
 });

@@ -170,6 +170,7 @@ export type CropSourceMode = 'LIBRARY' | 'CUSTOM'
 
 export interface ApiSeasonOutputSummary {
   active_listings_count: number
+  total_listings_count?: number
   listings_expected_quantity_kg: string
   committed_quantity_kg: string
   reserved_quantity_kg: string

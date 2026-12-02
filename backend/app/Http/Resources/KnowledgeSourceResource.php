@@ -24,7 +24,9 @@ class KnowledgeSourceResource extends JsonResource
             'publisher' => $this->publisher,
             'legal_decision_no' => $this->legal_decision_no,
             'url' => $this->url,
+            'accessed_at' => $this->accessed_at?->toDateString(),
             'scope' => $this->scope,
+            'supported_topics' => $this->supported_topics ?? [],
         ];
     }
 }

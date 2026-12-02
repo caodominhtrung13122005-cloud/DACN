@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Models\HarvestListing;
 use App\Models\ModerationLog;
+use App\Models\ProcurementAgreement;
 use App\Models\User;
+use DomainException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -68,6 +70,24 @@ class HarvestListingModerationService
         return DB::transaction(function () use ($listingId, $admin, $cleanReason) {
             /** @var HarvestListing $locked */
             $locked = HarvestListing::where('id', $listingId)->lockForUpdate()->firstOrFail();
+
+            $hasProtectedAgreements = ProcurementAgreement::query()
+                ->where('listing_id', $locked->id)
+                ->whereIn('status', [
+                    ProcurementAgreement::STATUS_PENDING_CONFIRMATION,
+                    ProcurementAgreement::STATUS_CONFIRMED,
+                    ProcurementAgreement::STATUS_COMPLETED,
+                ])
+                ->exists();
+
+            $hasHeldQuantities = ((float) $locked->reserved_quantity_kg) > 0
+                || ((float) $locked->committed_quantity_kg) > 0;
+
+            if ($hasProtectedAgreements || $hasHeldQuantities) {
+                throw new DomainException(
+                    'Không thể từ chối tin nguồn cung đang có thỏa thuận hoặc khối lượng giữ chỗ/cam kết hoạt động. Vui lòng sử dụng thao tác Tạm ẩn để bảo toàn thỏa thuận hiện có.'
+                );
+            }
 
             $now = now();
             $locked->moderation_status = HarvestListing::MODERATION_REJECTED;

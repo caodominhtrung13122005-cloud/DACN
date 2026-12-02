@@ -1,15 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Calendar,
   Eye,
-  Lock,
   MapPin,
   Package,
   RefreshCw,
   Search,
   Send,
-  ShieldCheck,
   Sprout,
   X,
 } from 'lucide-react'
@@ -20,28 +18,36 @@ import {
   Card,
   CardContent,
   Input,
-  Modal,
   Select,
   Skeleton,
-  Textarea,
 } from '../../components/ui'
-import type { BadgeVariant } from '../../components/ui'
 import { PUBLIC_CATEGORIES } from '../../data/farming/publicDataset'
+import {
+  BuyerProposalSubmitModal,
+  BuyerSupplyDetailModal,
+} from '../../features/farming/components/BuyerSupplyActionModals'
+import {
+  canSubmitProposalForSupply,
+  getSupplyStatusBadgeVariant,
+} from '../../features/farming/utils/buyerSupplyUtils'
 import {
   formatViDate,
   getListingStatusLabel,
 } from '../../features/farming/constants/farmerLabels'
-import type { ApiApprovedHarvestSupply } from '../../features/farming/types/apiContract'
+import type {
+  ApiApprovedHarvestSupply,
+  ApiPaginationMeta,
+} from '../../features/farming/types/apiContract'
 import { normalizeSouthernProvinceDisplayName } from '../../features/farming/utils/southernVietnamGeo'
+import { normalizeSouthernProvinceCode } from '../../features/marketplace/filterUtils'
 import { buyerDemandService } from '../../services/api/buyerDemandService'
-import { connectionCoreService } from '../../services/api/connectionCoreService'
 import { profileService } from '../../services/api/profileService'
+import { publicMapService } from '../../services/api/publicMapService'
 import type { AdministrativeUnit } from '../../types/auth'
-import type { ProposalPickupMethod } from '../../types/connectionCore'
+import type { PublicMapCropOption } from '../../types/publicMap'
 import {
   formatKgValue,
   parseApiValidationError,
-  validatePositiveQuantityKg,
 } from '../../utils/apiError'
 
 const CATEGORY_OPTIONS = [
@@ -59,35 +65,34 @@ const STANDARD_OPTIONS = [
   { value: 'Organic', label: 'Hữu cơ' },
 ]
 
-function getStatusBadgeVariant(status: string): BadgeVariant {
-  switch (status) {
-    case 'AVAILABLE':
-      return 'info'
-    case 'PARTIALLY_COMMITTED':
-      return 'warning'
-    case 'FULLY_COMMITTED':
-      return 'success'
-    default:
-      return 'neutral'
-  }
+function sanitizeMonthParam(raw: string | null): string {
+  if (!raw) return ''
+  const trimmed = raw.trim()
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(trimmed) ? trimmed : ''
 }
 
-interface ProposalDraft {
-  proposed_quantity_kg: string
-  proposed_price: string
-  pickup_date: string
-  pickup_method: ProposalPickupMethod
-  note: string
+function sanitizeCropIdParam(raw: string | null): string {
+  if (!raw) return 'ALL'
+  const num = Number(raw.trim())
+  return Number.isInteger(num) && num > 0 ? String(num) : 'ALL'
 }
 
 export function BuyerSupplyPage() {
   const { id: routeSupplyId } = useParams<{ id?: string }>()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
 
-  // Filters
-  const [keyword, setKeyword] = useState('')
-  const [category, setCategory] = useState('ALL')
-  const [provinceCode, setProvinceCode] = useState('ALL')
+  // Filters initialized from URL query params (supports ?province_code=82 or ?province=82, ?category=, ?crop_id=, ?harvest_month=, ?q=)
+  const [keyword, setKeyword] = useState(() => (searchParams.get('q') || '').trim())
+  const [category, setCategory] = useState(() => (searchParams.get('category') || '').trim() || 'ALL')
+  const [cropId, setCropId] = useState(() => sanitizeCropIdParam(searchParams.get('crop_id')))
+  const [harvestMonth, setHarvestMonth] = useState(() =>
+    sanitizeMonthParam(searchParams.get('harvest_month')),
+  )
+  const [provinceCode, setProvinceCode] = useState(() => {
+    const raw = searchParams.get('province_code') || searchParams.get('province')
+    return normalizeSouthernProvinceCode(raw) || 'ALL'
+  })
   const [communeCode, setCommuneCode] = useState('ALL')
   const [farmingStandard, setFarmingStandard] = useState('ALL')
   const [minQuantityKg, setMinQuantityKg] = useState('')
@@ -98,8 +103,10 @@ export function BuyerSupplyPage() {
 
   // Reference & list state
   const [provinces, setProvinces] = useState<AdministrativeUnit[]>([])
+  const [cropOptions, setCropOptions] = useState<PublicMapCropOption[]>([])
   const [supplies, setSupplies] = useState<ApiApprovedHarvestSupply[]>([])
   const [totalSupplies, setTotalSupplies] = useState<number>(0)
+  const [supplyMeta, setSupplyMeta] = useState<ApiPaginationMeta | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [banner, setBanner] = useState<{ variant: 'success' | 'error'; text: string } | null>(null)
@@ -111,36 +118,109 @@ export function BuyerSupplyPage() {
 
   // Submit Proposal Modal
   const [proposalTarget, setProposalTarget] = useState<ApiApprovedHarvestSupply | null>(null)
-  const [proposalDraft, setProposalDraft] = useState<ProposalDraft>({
-    proposed_quantity_kg: '',
-    proposed_price: '',
-    pickup_date: '',
-    pickup_method: 'AT_FARM',
-    note: '',
-  })
-  const [proposalErrors, setProposalErrors] = useState<Record<string, string>>({})
-  const [proposalSubmitError, setProposalSubmitError] = useState<string | null>(null)
-  const [submittingProposal, setSubmittingProposal] = useState<boolean>(false)
 
   const reqSeqRef = useRef(0)
+  const lastWrittenSearchRef = useRef<string>(searchParams.toString())
 
   useEffect(() => {
     let active = true
-    void profileService
-      .getAdministrativeUnits()
-      .then((res) => {
-        if (active && res?.data) setProvinces(res.data)
-      })
-      .catch(() => {})
+    void Promise.all([
+      profileService.getAdministrativeUnits().catch(() => null),
+      publicMapService.getMapOptions().catch(() => null),
+    ]).then(([adminRes, mapOptionsRes]) => {
+      if (!active) return
+      if (adminRes?.data) setProvinces(adminRes.data)
+      if (mapOptionsRes?.crops) setCropOptions(mapOptionsRes.crops)
+    })
     return () => {
       active = false
     }
   }, [])
 
+  // Sync URL -> state when user presses Browser Back/Forward or clicks Sidebar reset link
+  useEffect(() => {
+    const incoming = searchParams.toString()
+    if (incoming === lastWrittenSearchRef.current) return
+    lastWrittenSearchRef.current = incoming
+
+    const nextProv = normalizeSouthernProvinceCode(
+      searchParams.get('province_code') || searchParams.get('province'),
+    ) || 'ALL'
+    const nextCat = (searchParams.get('category') || '').trim() || 'ALL'
+    const nextCrop = sanitizeCropIdParam(searchParams.get('crop_id'))
+    const nextMonth = sanitizeMonthParam(searchParams.get('harvest_month'))
+    const nextQ = (searchParams.get('q') || '').trim()
+
+    setProvinceCode(nextProv)
+    setCommuneCode('ALL')
+    setCategory(nextCat)
+    setCropId(nextCrop)
+    setHarvestMonth(nextMonth)
+    setKeyword(nextQ)
+  }, [searchParams])
+
+  // Sync state -> URL when Buyer adjusts filters (never overwrites external URL navigation)
+  useEffect(() => {
+    const next = new URLSearchParams()
+    if (provinceCode !== 'ALL') next.set('province_code', provinceCode)
+    if (category !== 'ALL') next.set('category', category)
+    if (cropId !== 'ALL') next.set('crop_id', cropId)
+    if (harvestMonth) next.set('harvest_month', harvestMonth)
+    if (keyword.trim()) next.set('q', keyword.trim())
+
+    const nextStr = next.toString()
+    if (nextStr !== lastWrittenSearchRef.current) {
+      lastWrittenSearchRef.current = nextStr
+      setSearchParams(next, { replace: true })
+    }
+  }, [provinceCode, category, cropId, harvestMonth, keyword, setSearchParams])
+
+  const filteredCropOptions = useMemo(() => {
+    if (category === 'ALL') return cropOptions
+    return cropOptions.filter((c) => !c.category_key || c.category_key === category)
+  }, [cropOptions, category])
+
   const availableCommunes = useMemo(() => {
     if (provinceCode === 'ALL') return []
     return provinces.find((p) => p.code === provinceCode)?.communes ?? []
   }, [provinces, provinceCode])
+
+  const filterKey = useMemo(
+    () =>
+      [
+        keyword,
+        category,
+        cropId,
+        harvestMonth,
+        provinceCode,
+        communeCode,
+        farmingStandard,
+        minQuantityKg,
+        maxQuantityKg,
+        harvestFrom,
+        harvestTo,
+        String(onlyAvailable),
+      ].join('|'),
+    [
+      keyword,
+      category,
+      cropId,
+      harvestMonth,
+      provinceCode,
+      communeCode,
+      farmingStandard,
+      minQuantityKg,
+      maxQuantityKg,
+      harvestFrom,
+      harvestTo,
+      onlyAvailable,
+    ],
+  )
+  const [pageState, setPageState] = useState<{ key: string; page: number }>({
+    key: '',
+    page: 1,
+  })
+  const currentPage = pageState.key === filterKey ? pageState.page : 1
 
   const loadSupplies = useCallback(async () => {
     const reqId = reqSeqRef.current + 1
@@ -152,6 +232,8 @@ export function BuyerSupplyPage() {
       const res = await buyerDemandService.getApprovedSupplies({
         q: keyword,
         category,
+        crop_id: cropId !== 'ALL' ? cropId : undefined,
+        harvest_month: harvestMonth || undefined,
         province_code: provinceCode,
         commune_code: communeCode,
         farming_standard: farmingStandard,
@@ -160,10 +242,12 @@ export function BuyerSupplyPage() {
         harvest_from: harvestFrom || undefined,
         harvest_to: harvestTo || undefined,
         only_available: onlyAvailable || undefined,
-        per_page: 30,
+        page: currentPage,
+        per_page: 18,
       })
       if (reqSeqRef.current !== reqId) return
       setSupplies(res.data ?? [])
+      setSupplyMeta(res.meta ?? null)
       setTotalSupplies(res.meta?.total ?? res.data?.length ?? 0)
     } catch (err) {
       if (reqSeqRef.current !== reqId) return
@@ -180,6 +264,8 @@ export function BuyerSupplyPage() {
   }, [
     keyword,
     category,
+    cropId,
+    harvestMonth,
     provinceCode,
     communeCode,
     farmingStandard,
@@ -188,6 +274,7 @@ export function BuyerSupplyPage() {
     harvestFrom,
     harvestTo,
     onlyAvailable,
+    currentPage,
   ])
 
   useEffect(() => {
@@ -253,78 +340,19 @@ export function BuyerSupplyPage() {
   const handleOpenProposalModal = (supply: ApiApprovedHarvestSupply) => {
     setDetailSupply(null)
     setProposalTarget(supply)
-    setProposalErrors({})
-    setProposalSubmitError(null)
-    setProposalDraft({
-      proposed_quantity_kg: '',
-      proposed_price: supply.reference_price || '',
-      pickup_date: supply.expected_harvest_date || '',
-      pickup_method: 'AT_FARM',
-      note: '',
-    })
   }
 
-  const handleSubmitProposal = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!proposalTarget || submittingProposal) return
-
-    setProposalSubmitError(null)
-    const errs: Record<string, string> = {}
-
-    const maxAvail = Number(proposalTarget.available_quantity_kg)
-    const qtyCheck = validatePositiveQuantityKg(proposalDraft.proposed_quantity_kg, {
-      required: true,
-      fieldLabel: 'Khối lượng đề nghị',
-      requiredMessage: 'Vui lòng nhập khối lượng muốn đề nghị (kg).',
-      max: Number.isFinite(maxAvail) ? maxAvail : undefined,
-      maxMessage: `Khối lượng đề nghị không được vượt quá phần khả dụng hiện tại (${formatKgValue(proposalTarget.available_quantity_kg)}).`,
-    })
-    if (!qtyCheck.valid && qtyCheck.error) {
-      errs.proposed_quantity_kg = qtyCheck.error
-    }
-
-    if (!proposalDraft.proposed_price.trim() || proposalDraft.proposed_price.trim().length < 2) {
-      errs.proposed_price = 'Vui lòng nhập mức giá đề xuất.'
-    }
-
-    if (!proposalDraft.pickup_date) {
-      errs.pickup_date = 'Vui lòng chọn ngày nhận hàng dự kiến.'
-    }
-
-    setProposalErrors(errs)
-    if (Object.keys(errs).length > 0 || !qtyCheck.normalized) return
-
-    setSubmittingProposal(true)
-    try {
-      const res = await connectionCoreService.createBuyerProposal({
-        listing_id: proposalTarget.id,
-        proposed_quantity_kg: qtyCheck.normalized,
-        proposed_price: proposalDraft.proposed_price.trim(),
-        pickup_date: proposalDraft.pickup_date,
-        pickup_method: proposalDraft.pickup_method,
-        note: proposalDraft.note.trim() || null,
-      })
-      setProposalTarget(null)
-      setBanner({
-        variant: 'success',
-        text: `${res.message} Bạn có thể theo dõi phản hồi của nhà vườn tại mục Đề nghị thu mua.`,
-      })
-      await loadSupplies()
-    } catch (err) {
-      const parsed = parseApiValidationError(
-        err,
-        'Không thể gửi đề nghị thu mua. Vui lòng kiểm tra lại thông tin.',
-      )
-      setProposalErrors(parsed.fieldErrors)
-      setProposalSubmitError(parsed.message)
-    } finally {
-      setSubmittingProposal(false)
-    }
+  const handleProposalSuccess = (message: string) => {
+    setProposalTarget(null)
+    setBanner({ variant: 'success', text: message })
+    void loadSupplies()
   }
 
   const hasActiveFilters =
     keyword.trim() !== '' ||
     category !== 'ALL' ||
+    cropId !== 'ALL' ||
+    harvestMonth !== '' ||
     provinceCode !== 'ALL' ||
     communeCode !== 'ALL' ||
     farmingStandard !== 'ALL' ||
@@ -337,6 +365,8 @@ export function BuyerSupplyPage() {
   const handleResetFilters = () => {
     setKeyword('')
     setCategory('ALL')
+    setCropId('ALL')
+    setHarvestMonth('')
     setProvinceCode('ALL')
     setCommuneCode('ALL')
     setFarmingStandard('ALL')
@@ -416,7 +446,19 @@ export function BuyerSupplyPage() {
               id="supply-category-select"
               label="Nhóm cây trồng"
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
+              onChange={(e) => {
+                const nextCat = e.target.value
+                setCategory(nextCat)
+                if (
+                  nextCat !== 'ALL' &&
+                  cropId !== 'ALL' &&
+                  !cropOptions.some(
+                    (c) => String(c.id) === cropId && (!c.category_key || c.category_key === nextCat),
+                  )
+                ) {
+                  setCropId('ALL')
+                }
+              }}
             >
               {CATEGORY_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -425,6 +467,30 @@ export function BuyerSupplyPage() {
               ))}
             </Select>
 
+            <Select
+              id="supply-crop-select"
+              label="Loại cây trồng"
+              value={cropId}
+              onChange={(e) => setCropId(e.target.value)}
+            >
+              <option value="ALL">Tất cả cây trồng</option>
+              {filteredCropOptions.map((c) => (
+                <option key={c.id} value={String(c.id)}>
+                  {c.common_name}
+                </option>
+              ))}
+            </Select>
+
+            <Input
+              id="supply-harvest-month"
+              label="Tháng thu hoạch dự kiến"
+              type="month"
+              value={harvestMonth}
+              onChange={(e) => setHarvestMonth(e.target.value)}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <Select
               id="supply-province-select"
               label="Tỉnh / Thành phố"
@@ -458,9 +524,7 @@ export function BuyerSupplyPage() {
                 </option>
               ))}
             </Select>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <Select
               id="supply-standard-select"
               label="Tiêu chuẩn canh tác"
@@ -474,26 +538,29 @@ export function BuyerSupplyPage() {
               ))}
             </Select>
 
-            <Input
-              id="supply-min-qty-input"
-              label="Khả dụng từ (kg)"
-              type="number"
-              min="0"
-              placeholder="VD: 500"
-              value={minQuantityKg}
-              onChange={(e) => setMinQuantityKg(e.target.value)}
-            />
+            <div className="grid grid-cols-2 gap-2">
+              <Input
+                id="supply-min-qty-input"
+                label="Từ (kg)"
+                type="number"
+                min="0"
+                placeholder="500"
+                value={minQuantityKg}
+                onChange={(e) => setMinQuantityKg(e.target.value)}
+              />
+              <Input
+                id="supply-max-qty-input"
+                label="Đến (kg)"
+                type="number"
+                min="0"
+                placeholder="5000"
+                value={maxQuantityKg}
+                onChange={(e) => setMaxQuantityKg(e.target.value)}
+              />
+            </div>
+          </div>
 
-            <Input
-              id="supply-max-qty-input"
-              label="Khả dụng đến (kg)"
-              type="number"
-              min="0"
-              placeholder="VD: 5000"
-              value={maxQuantityKg}
-              onChange={(e) => setMaxQuantityKg(e.target.value)}
-            />
-
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input
               id="supply-harvest-from"
               label="Thu hoạch từ ngày"
@@ -544,7 +611,7 @@ export function BuyerSupplyPage() {
 
       {/* Loading */}
       {loading && (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
           <Skeleton variant="rectangular" className="h-64 w-full" />
           <Skeleton variant="rectangular" className="h-64 w-full" />
           <Skeleton variant="rectangular" className="h-64 w-full" />
@@ -609,17 +676,14 @@ export function BuyerSupplyPage() {
       {!loading && !loadError && supplies.length > 0 && (
         <div
           data-testid="buyer-supplies-grid"
-          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
+          className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4"
         >
           {supplies.map((supply) => {
             const cropTitle = [supply.crop_name, supply.variety].filter(Boolean).join(' — ')
             const locationText = [supply.location?.commune_name, supply.location?.province_name]
               .filter(Boolean)
               .join(', ')
-            const canPropose =
-              supply.can_submit_proposal ??
-              (Number(supply.available_quantity_kg) > 0 &&
-                (supply.status === 'AVAILABLE' || supply.status === 'PARTIALLY_COMMITTED'))
+            const canPropose = canSubmitProposalForSupply(supply)
 
             return (
               <Card
@@ -634,7 +698,7 @@ export function BuyerSupplyPage() {
                       <span className="text-[11px] font-mono font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
                         {supply.code}
                       </span>
-                      <Badge variant={getStatusBadgeVariant(supply.status)} size="sm">
+                      <Badge variant={getSupplyStatusBadgeVariant(supply.status)} size="sm">
                         {getListingStatusLabel(supply.status)}
                       </Badge>
                     </div>
@@ -743,293 +807,55 @@ export function BuyerSupplyPage() {
         </div>
       )}
 
-      {/* =================================================================== */}
-      {/* MODAL 1: APPROVED SUPPLY DETAIL (REAL API, ZERO PRIVATE GPS/CONTACT) */}
-      {/* =================================================================== */}
-      <Modal
-        isOpen={detailSupply !== null || (Boolean(routeSupplyId) && (loadingDetail || Boolean(detailError)))}
-        onClose={handleCloseDetail}
-        title="Chi tiết nguồn cung nông sản"
-        size="lg"
-      >
-        {loadingDetail && !detailSupply ? (
-          <div className="space-y-3 py-4">
-            <Skeleton variant="rectangular" className="h-16 w-full" />
-            <Skeleton variant="rectangular" className="h-28 w-full" />
-          </div>
-        ) : detailError && !detailSupply ? (
-          <div className="space-y-4">
-            <Alert variant="error">{detailError}</Alert>
-            <div className="flex justify-end">
-              <Button type="button" variant="secondary" size="sm" onClick={handleCloseDetail}>
-                Đóng
-              </Button>
-            </div>
-          </div>
-        ) : detailSupply ? (
-          <div className="space-y-4 text-sm" data-testid="buyer-supply-detail-modal">
-            <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[var(--color-border-subtle)]">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-mono font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                    {detailSupply.code}
-                  </span>
-                  <h3 className="font-heading font-bold text-base text-[var(--color-text-primary)]">
-                    {[detailSupply.crop_name, detailSupply.variety].filter(Boolean).join(' — ')}
-                  </h3>
-                </div>
-                <div className="text-xs text-[var(--color-text-muted)] mt-1">
-                  Nhà vườn:{' '}
-                  <strong className="text-[var(--color-text-primary)]">
-                    {detailSupply.producer_summary.farm_name}
-                  </strong>
-                  {detailSupply.producer_summary.farming_standard
-                    ? ` · Tiêu chuẩn ${detailSupply.producer_summary.farming_standard}`
-                    : ''}
-                </div>
-              </div>
-              <Badge variant={getStatusBadgeVariant(detailSupply.status)}>
-                {getListingStatusLabel(detailSupply.status)}
-              </Badge>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="p-3 rounded-[var(--radius-md,8px)] bg-emerald-50/70 border border-emerald-200">
-                <div className="text-emerald-900">Khả dụng</div>
-                <div className="font-bold text-sm text-emerald-800 mt-0.5">
-                  {formatKgValue(detailSupply.available_quantity_kg)}
-                </div>
-              </div>
-              <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)]">
-                <div className="text-[var(--color-text-muted)]">Dự kiến cung ứng</div>
-                <div className="font-semibold text-sm text-[var(--color-text-primary)] mt-0.5">
-                  {formatKgValue(detailSupply.expected_quantity_kg)}
-                </div>
-              </div>
-              <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)]">
-                <div className="text-[var(--color-text-muted)]">Đang giữ chỗ</div>
-                <div className="font-semibold text-sm text-amber-800 mt-0.5">
-                  {formatKgValue(detailSupply.reserved_quantity_kg ?? '0')}
-                </div>
-              </div>
-              <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)]">
-                <div className="text-[var(--color-text-muted)]">Đã cam kết</div>
-                <div className="font-semibold text-sm text-[var(--color-text-primary)] mt-0.5">
-                  {formatKgValue(detailSupply.committed_quantity_kg ?? '0')}
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-subtle)] space-y-1">
-                <div className="text-[var(--color-text-muted)]">Khu vực sản xuất</div>
-                <div className="font-medium text-[var(--color-text-primary)]">
-                  {[detailSupply.location?.commune_name, detailSupply.location?.province_name]
-                    .filter(Boolean)
-                    .join(', ') || 'Nam Bộ'}
-                </div>
-                <div className="text-[11px] text-[var(--color-text-muted)]">
-                  {detailSupply.location?.is_gps_public
-                    ? 'Nhà vườn đã công khai vị trí vườn'
-                    : 'Chỉ hiển thị địa bàn hành chính, bảo mật tọa độ chính xác của vườn'}
-                </div>
-              </div>
-
-              <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-subtle)] space-y-1">
-                <div className="text-[var(--color-text-muted)]">Thời điểm thu hoạch dự kiến</div>
-                <div className="font-medium text-[var(--color-text-primary)]">
-                  {formatViDate(detailSupply.expected_harvest_date)} (±
-                  {detailSupply.harvest_window_days} ngày)
-                </div>
-                <div className="text-[11px] text-[var(--color-text-muted)]">
-                  Sản lượng là mức dự kiến của đợt thu hoạch, không phải hàng lưu kho sẵn
-                </div>
-              </div>
-
-              <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-subtle)] space-y-1">
-                <div className="text-[var(--color-text-muted)]">Quy cách đóng gói</div>
-                <div className="font-medium text-[var(--color-text-primary)]">
-                  {detailSupply.packaging_spec}
-                </div>
-              </div>
-
-              <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-subtle)] space-y-1">
-                <div className="text-[var(--color-text-muted)]">Giá tham khảo</div>
-                <div className="font-semibold text-[var(--color-text-primary)]">
-                  {detailSupply.reference_price || 'Thỏa thuận khi gửi đề nghị'}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-2 text-xs text-[var(--color-text-secondary)] bg-slate-50 border border-[var(--color-border-subtle)] rounded-[var(--radius-md,8px)] px-3.5 py-2.5">
-              <Lock className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
-              <span>
-                Số điện thoại, Zalo và Facebook của nhà vườn được bảo mật và chỉ mở sau khi nhà
-                vườn chấp nhận đề nghị và cả hai bên cùng xác nhận thỏa thuận thu mua.
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[var(--color-border-subtle)]">
-              <Button type="button" variant="secondary" size="sm" onClick={handleCloseDetail}>
-                Đóng
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                disabled={
-                  !(
-                    detailSupply.can_submit_proposal ??
-                    (Number(detailSupply.available_quantity_kg) > 0 &&
-                      (detailSupply.status === 'AVAILABLE' ||
-                        detailSupply.status === 'PARTIALLY_COMMITTED'))
-                  )
-                }
-                icon={<Send className="w-3.5 h-3.5" />}
-                onClick={() => handleOpenProposalModal(detailSupply)}
-                data-testid="detail-modal-propose-btn"
-              >
-                Gửi đề nghị thu mua
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </Modal>
-
-      {/* =================================================================== */}
-      {/* MODAL 2: SUBMIT REAL PURCHASE PROPOSAL                               */}
-      {/* =================================================================== */}
-      <Modal
-        isOpen={proposalTarget !== null}
-        onClose={() => !submittingProposal && setProposalTarget(null)}
-        title="Gửi đề nghị thu mua tới nhà vườn"
-        size="md"
-      >
-        {proposalTarget && (
-          <form onSubmit={handleSubmitProposal} noValidate className="space-y-4 text-sm">
-            <div className="p-3 rounded-[var(--radius-md,8px)] bg-emerald-50/60 border border-emerald-200/80 space-y-1 text-xs">
-              <div className="font-semibold text-emerald-950">
-                {[proposalTarget.crop_name, proposalTarget.variety].filter(Boolean).join(' — ')} (
-                {proposalTarget.code})
-              </div>
-              <div className="text-emerald-900">
-                Nhà vườn: <strong>{proposalTarget.producer_summary.farm_name}</strong> · Khả dụng
-                hiện tại: <strong>{formatKgValue(proposalTarget.available_quantity_kg)}</strong>
-              </div>
-            </div>
-
-            {proposalSubmitError && <Alert variant="error">{proposalSubmitError}</Alert>}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Input
-                id="proposal-qty-input"
-                label="Khối lượng đề nghị (kg)"
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                required
-                placeholder={`Tối đa ${proposalTarget.available_quantity_kg}`}
-                value={proposalDraft.proposed_quantity_kg}
-                onChange={(e) => {
-                  setProposalDraft((prev) => ({ ...prev, proposed_quantity_kg: e.target.value }))
-                  setProposalErrors((prev) => ({ ...prev, proposed_quantity_kg: '' }))
-                }}
-                error={proposalErrors.proposed_quantity_kg || undefined}
-                disabled={submittingProposal}
-              />
-
-              <Input
-                id="proposal-price-input"
-                label="Mức giá đề xuất"
-                required
-                placeholder="VD: 46.000 đ/kg tại vườn"
-                value={proposalDraft.proposed_price}
-                onChange={(e) => {
-                  setProposalDraft((prev) => ({ ...prev, proposed_price: e.target.value }))
-                  setProposalErrors((prev) => ({ ...prev, proposed_price: '' }))
-                }}
-                error={proposalErrors.proposed_price || undefined}
-                disabled={submittingProposal}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Input
-                id="proposal-pickup-date-input"
-                label="Ngày dự kiến nhận hàng"
-                type="date"
-                required
-                value={proposalDraft.pickup_date}
-                onChange={(e) => {
-                  setProposalDraft((prev) => ({ ...prev, pickup_date: e.target.value }))
-                  setProposalErrors((prev) => ({ ...prev, pickup_date: '' }))
-                }}
-                error={proposalErrors.pickup_date || undefined}
-                disabled={submittingProposal}
-              />
-
-              <Select
-                id="proposal-pickup-method-select"
-                label="Hình thức giao nhận"
-                required
-                value={proposalDraft.pickup_method}
-                onChange={(e) =>
-                  setProposalDraft((prev) => ({
-                    ...prev,
-                    pickup_method: e.target.value as ProposalPickupMethod,
-                  }))
-                }
-                disabled={submittingProposal}
-              >
-                <option value="AT_FARM">Nhận tại vườn</option>
-                <option value="AT_COLLECTION_POINT">Nhận tại điểm tập kết</option>
-              </Select>
-            </div>
-
-            <Textarea
-              id="proposal-note-input"
-              label="Ghi chú gửi nhà vườn (không bắt buộc)"
-              rows={3}
-              placeholder="Ví dụ: Yêu cầu phân loại trái đều, khung giờ xe vào bốc hàng..."
-              value={proposalDraft.note}
-              onChange={(e) =>
-                setProposalDraft((prev) => ({ ...prev, note: e.target.value }))
+      {!loading && !loadError && supplyMeta && supplyMeta.last_page > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg,12px)] border border-[var(--color-border-default)] bg-white px-4 py-3 text-xs text-[var(--color-text-muted)] shadow-[var(--shadow-subtle)]">
+          <span>
+            Trang <strong>{supplyMeta.current_page}</strong> / {supplyMeta.last_page} (Tổng{' '}
+            {supplyMeta.total} nguồn cung)
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={supplyMeta.current_page <= 1}
+              onClick={() =>
+                setPageState({ key: filterKey, page: Math.max(1, currentPage - 1) })
               }
-              disabled={submittingProposal}
-            />
+            >
+              Trang trước
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={supplyMeta.current_page >= supplyMeta.last_page}
+              onClick={() => setPageState({ key: filterKey, page: currentPage + 1 })}
+            >
+              Trang sau
+            </Button>
+          </div>
+        </div>
+      )}
 
-            <div className="flex items-start gap-2 text-xs text-[var(--color-text-muted)] bg-slate-50 border border-[var(--color-border-subtle)] rounded-[var(--radius-md,8px)] px-3 py-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
-              <span>
-                Đề nghị mới gửi chưa giữ chỗ khối lượng. Khi nhà vườn chấp nhận, hệ thống mới giữ
-                chỗ và tạo thỏa thuận để cả hai bên cùng xác nhận.
-              </span>
-            </div>
+      {/* Shared Detail & Proposal Modals */}
+      <BuyerSupplyDetailModal
+        isOpen={
+          detailSupply !== null ||
+          (Boolean(routeSupplyId) && (loadingDetail || Boolean(detailError)))
+        }
+        supply={detailSupply}
+        loading={loadingDetail}
+        error={detailError}
+        onClose={handleCloseDetail}
+        onOpenProposal={handleOpenProposalModal}
+      />
 
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={submittingProposal}
-                onClick={() => setProposalTarget(null)}
-              >
-                Quay lại
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                size="sm"
-                disabled={submittingProposal}
-                icon={<Send className="w-3.5 h-3.5" />}
-                data-testid="submit-proposal-modal-btn"
-              >
-                {submittingProposal ? 'Đang gửi...' : 'Gửi đề nghị thu mua'}
-              </Button>
-            </div>
-          </form>
-        )}
-      </Modal>
+      <BuyerProposalSubmitModal
+        supply={proposalTarget}
+        onClose={() => setProposalTarget(null)}
+        onSuccess={handleProposalSuccess}
+      />
     </div>
   )
 }

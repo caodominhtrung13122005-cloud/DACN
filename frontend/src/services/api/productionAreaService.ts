@@ -1,4 +1,4 @@
-import { apiClient } from './client'
+import { apiClient, ensureCsrfCookie } from './client'
 import type {
   CreateProductionAreaPayload,
   PaginatedProductionAreaResponse,
@@ -56,6 +56,7 @@ export const productionAreaService = {
       delete sanitizedPayload.exact_longitude
     }
 
+    await ensureCsrfCookie()
     const res = await apiClient.post<SingleProductionAreaResponse>(
       '/farmer/production-areas',
       sanitizedPayload,
@@ -101,6 +102,7 @@ export const productionAreaService = {
       sanitizedPayload.exact_longitude = null
     }
 
+    await ensureCsrfCookie()
     const res = await apiClient.put<SingleProductionAreaResponse>(
       `/farmer/production-areas/${id}`,
       sanitizedPayload,
@@ -113,6 +115,7 @@ export const productionAreaService = {
    * Endpoint: DELETE /api/farmer/production-areas/{id}
    */
   async deleteProductionArea(id: number | string): Promise<{ message: string }> {
+    await ensureCsrfCookie()
     const res = await apiClient.delete<{ message: string }>(`/farmer/production-areas/${id}`)
     return res.data
   },
