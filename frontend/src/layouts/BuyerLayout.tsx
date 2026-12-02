@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   ChevronDown,
   ClipboardList,
@@ -19,9 +19,28 @@ import { ChangePasswordModal } from '../components/auth/ChangePasswordModal'
 import { Drawer } from '../components/ui'
 import { useAuth } from '../features/auth'
 
+function getBuyerPageTitle(pathname: string): string {
+  if (pathname === '/buyer' || pathname === '/buyer/') return 'Tổng quan'
+  if (pathname.startsWith('/buyer/profile')) return 'Hồ sơ thương nhân'
+  if (pathname.startsWith('/buyer/supply')) return 'Khám phá nguồn cung'
+  if (pathname.startsWith('/buyer/demands')) return 'Nhu cầu thu mua'
+  if (pathname.startsWith('/buyer/proposals')) return 'Đề nghị thu mua'
+  if (pathname.startsWith('/buyer/agreements')) return 'Thỏa thuận & Kết nối'
+  return 'Cổng Thương nhân'
+}
+
+function getUserInitials(name?: string | null): string {
+  if (!name?.trim()) return 'TN'
+  const parts = name.trim().split(/\s+/)
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase()
+}
+
 export function BuyerLayout() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const { user, logout } = useAuth()
+  const currentPageTitle = getBuyerPageTitle(pathname)
 
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
@@ -59,10 +78,10 @@ export function BuyerLayout() {
   }
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-2.5 px-3 py-2 rounded-[var(--radius-md,8px)] text-sm font-medium transition-colors ${
+    `flex items-center gap-2.5 px-3 py-2.5 rounded-[var(--radius-md,8px)] text-sm transition-all ${
       isActive
-        ? 'bg-emerald-50 text-[var(--color-brand-dark)] font-semibold'
-        : 'text-[var(--color-text-secondary)] hover:bg-slate-100 hover:text-[var(--color-text-primary)]'
+        ? 'bg-emerald-50 text-[#14532D] font-semibold ring-1 ring-emerald-200/80 border-l-[3px] border-[var(--color-brand-primary)] shadow-[0_1px_2px_rgba(20,83,45,0.06)]'
+        : 'font-medium text-[var(--color-text-secondary)] hover:bg-slate-100/80 hover:text-[var(--color-text-primary)] border-l-[3px] border-transparent'
     }`
 
   const renderSidebarNavigation = (onNavigate?: () => void) => (
@@ -135,7 +154,7 @@ export function BuyerLayout() {
       {/* Desktop Sidebar */}
       <aside
         data-testid="buyer-desktop-sidebar"
-        className="hidden md:flex md:w-64 border-r border-[var(--color-border-subtle)] bg-white p-4 flex-col shrink-0"
+        className="hidden md:flex md:w-64 md:sticky md:top-0 md:h-screen md:overflow-y-auto border-r border-slate-200/90 bg-white p-4 flex-col shrink-0"
       >
         <div className="flex items-center gap-2.5 px-2 pb-5 mb-4 border-b border-[var(--color-border-subtle)]">
           <div className="w-8 h-8 rounded-[var(--radius-md,8px)] bg-[var(--color-brand-primary)] text-white flex items-center justify-center shrink-0">
@@ -172,7 +191,7 @@ export function BuyerLayout() {
 
       {/* Main Column: Topbar + Page Outlet */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-14 bg-white border-b border-[var(--color-border-subtle)] px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
+        <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-xs border-b border-slate-200/85 px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
           {/* Mobile menu trigger */}
           <div className="flex items-center gap-2.5 md:hidden">
             <button
@@ -180,7 +199,7 @@ export function BuyerLayout() {
               id="buyer-mobile-menu-btn"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label="Mở menu điều hướng"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-md,8px)] border border-slate-200 bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
             >
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
@@ -194,23 +213,32 @@ export function BuyerLayout() {
             </div>
           </div>
 
-          <div className="hidden md:block" />
+          {/* Desktop Page Context Breadcrumb */}
+          <div className="hidden md:flex items-center gap-2 text-sm min-w-0">
+            <span className="text-xs font-medium text-[var(--color-text-muted)] shrink-0">
+              Cổng Thương nhân
+            </span>
+            <span className="text-slate-300 select-none" aria-hidden="true">/</span>
+            <span className="font-heading font-semibold text-[var(--color-text-primary)] truncate">
+              {currentPageTitle}
+            </span>
+          </div>
 
-          {/* Topbar Right: Globe | User ChevronDown */}
+          {/* Topbar Right: Globe | User Profile Pill */}
           <div className="flex items-center gap-2.5 ml-auto">
             <Link
               to="/"
               id="buyer-topbar-globe-btn"
               title="Về website"
               aria-label="Về website"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:text-[var(--color-text-primary)] transition-colors"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-md,8px)] border border-slate-200 bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:text-[var(--color-brand-primary)] transition-colors"
             >
               <Globe className="w-4 h-4" aria-hidden="true" />
             </Link>
 
             <div
               data-testid="buyer-topbar-divider"
-              className="h-5 w-px bg-[var(--color-border-default)]"
+              className="h-5 w-px bg-slate-200"
               aria-hidden="true"
             />
 
@@ -223,9 +251,16 @@ export function BuyerLayout() {
                 aria-haspopup="menu"
                 aria-expanded={userMenuOpen}
                 onClick={() => setUserMenuOpen((prev) => !prev)}
-                className="relative inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
+                className="relative inline-flex items-center justify-center gap-2 h-9 px-2 sm:px-2.5 rounded-[var(--radius-md,8px)] border border-slate-200 bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:border-slate-300 hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
               >
-                <User className="w-4 h-4" aria-hidden="true" />
+                <span className="w-6 h-6 rounded-full bg-emerald-100 text-[#14532D] text-[11px] font-bold inline-flex items-center justify-center shrink-0">
+                  {getUserInitials(user?.full_name)}
+                </span>
+                {user?.full_name && (
+                  <span className="hidden sm:inline text-xs font-semibold text-[var(--color-text-primary)] max-w-[140px] truncate">
+                    {user.full_name}
+                  </span>
+                )}
                 {user?.is_profile_completed === false && (
                   <span
                     className="w-2 h-2 rounded-full bg-amber-500"

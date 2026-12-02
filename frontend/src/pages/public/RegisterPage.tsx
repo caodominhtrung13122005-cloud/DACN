@@ -112,13 +112,13 @@ export function RegisterPage() {
   }
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center pt-24 pb-12 sm:pt-28 sm:pb-16 px-4 sm:px-6 overflow-hidden bg-gradient-to-b from-[#F2F8F4] via-[#F7FAF8] to-[#E6F1E9]">
+    <div className="relative min-h-[calc(100vh-76px)] flex items-center justify-center py-8 sm:py-10 px-4 sm:px-6 overflow-hidden bg-gradient-to-b from-[#F2F8F4] via-[#F7FAF8] to-[#E6F1E9]">
       {/* Subtle Crisp Vector Botanical Foliage at Top-Left */}
       <svg
         viewBox="0 0 260 220"
         fill="none"
         aria-hidden="true"
-        className="hidden sm:block absolute top-12 left-0 w-44 md:w-56 lg:w-64 pointer-events-none select-none z-0 text-emerald-700/12"
+        className="hidden sm:block absolute top-4 left-0 w-44 md:w-56 lg:w-64 pointer-events-none select-none z-0 text-emerald-700/12"
       >
         <path
           d="M-10,0 C50,20 110,65 145,145 C90,130 35,90 -10,35 Z"
@@ -141,7 +141,7 @@ export function RegisterPage() {
         viewBox="0 0 260 220"
         fill="none"
         aria-hidden="true"
-        className="hidden sm:block absolute top-12 right-0 w-44 md:w-56 lg:w-64 pointer-events-none select-none z-0 text-emerald-700/12 -scale-x-100"
+        className="hidden sm:block absolute top-4 right-0 w-44 md:w-56 lg:w-64 pointer-events-none select-none z-0 text-emerald-700/12 -scale-x-100"
       >
         <path
           d="M-10,0 C50,20 110,65 145,145 C90,130 35,90 -10,35 Z"

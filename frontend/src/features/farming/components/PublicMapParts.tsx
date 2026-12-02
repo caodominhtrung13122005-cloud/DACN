@@ -21,7 +21,7 @@ import {
   Trees,
   X,
 } from 'lucide-react'
-import { Alert, Button, Select, Skeleton } from '../../../components/ui'
+import { Alert, Button, Select, Skeleton, VietnameseMonthPicker } from '../../../components/ui'
 import type { UserRole } from '../../../types/auth'
 import type {
   PublicMapCategoryOption,
@@ -562,26 +562,14 @@ export function PublicMapFilterFields({
         >
           Tháng thu hoạch
         </label>
-        <div className="relative flex items-center gap-1.5">
-          <input
-            id={`${idPrefix}-harvest-month`}
-            type="month"
-            aria-label="Tháng thu hoạch"
-            value={selectedHarvestMonth}
-            onChange={(e) => onHarvestMonthChange(e.target.value)}
-            className="w-full min-h-[38px] px-2.5 py-1.5 text-sm rounded-[var(--radius-md,8px)] border border-slate-300 bg-white text-slate-900 focus:border-[var(--color-brand-primary)] focus:outline-none"
-          />
-          {selectedHarvestMonth && (
-            <button
-              type="button"
-              onClick={() => onHarvestMonthChange('')}
-              aria-label="Xóa lọc tháng thu hoạch"
-              className="p-2 rounded-[var(--radius-md,8px)] border border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-100 shrink-0 cursor-pointer"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
-          )}
-        </div>
+        <VietnameseMonthPicker
+          id={`${idPrefix}-harvest-month`}
+          aria-label="Tháng thu hoạch"
+          value={selectedHarvestMonth}
+          onChange={onHarvestMonthChange}
+          placeholder="Chọn tháng / năm"
+          className="!min-h-[38px] !py-1.5"
+        />
       </div>
     </div>
   )

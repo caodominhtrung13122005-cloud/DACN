@@ -50,6 +50,7 @@ import {
   parseApiValidationError,
   validatePositiveQuantityKg,
 } from '../../utils/apiError'
+import { formatViDate } from '../../features/farming/constants/farmerLabels'
 
 type OutputSupportTab = 'listings' | 'matches'
 
@@ -556,10 +557,10 @@ export function FarmerOutputSupportPage() {
         <div className="space-y-4">
           {/* Compact Filter Row (shown only when farmer has listings or active filters) */}
           {(listings.length > 0 || moderationFilter !== 'ALL' || statusFilter !== 'ALL') && (
-            <div className="flex flex-col sm:flex-row sm:items-end gap-3 bg-white border border-[var(--color-border-default)] rounded-[var(--radius-lg,12px)] p-4 shadow-[var(--shadow-subtle)]">
-              <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 bg-white border border-slate-200/90 rounded-[var(--radius-lg,12px)] px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <Select
-                  label="Trạng thái kiểm duyệt"
+                  aria-label="Lọc theo trạng thái kiểm duyệt"
                   value={moderationFilter}
                   onChange={(e) => {
                     setModerationFilter(e.target.value as HarvestListingModerationStatus | 'ALL')
@@ -575,7 +576,7 @@ export function FarmerOutputSupportPage() {
                 </Select>
 
                 <Select
-                  label="Trạng thái tin"
+                  aria-label="Lọc theo trạng thái tin"
                   value={statusFilter}
                   onChange={(e) => {
                     setStatusFilter(e.target.value as HarvestListingBusinessStatus | 'ALL')
@@ -602,7 +603,7 @@ export function FarmerOutputSupportPage() {
                       setListingsPage(1)
                     }}
                   >
-                    Xóa bộ lọc
+                    Xóa lọc
                   </Button>
                 )}
                 <Button
@@ -682,7 +683,7 @@ export function FarmerOutputSupportPage() {
               </div>
             </div>
           ) : (
-            <div className="rounded-[var(--radius-lg,12px)] border border-slate-200 bg-white divide-y divide-slate-100 overflow-hidden">
+            <div className="space-y-3">
               {listings.map((item) => {
                 const modMeta = MODERATION_BADGE[item.moderation_status]
                 const statusMeta = BUSINESS_STATUS_BADGE[item.status]
@@ -698,11 +699,13 @@ export function FarmerOutputSupportPage() {
                 const historyOpen = Boolean(expandedHistoryIds[item.id])
 
                 return (
-                  <div key={item.id} className="p-4 sm:p-5 space-y-3">
+                  <div
+                    key={item.id}
+                    className="rounded-[var(--radius-lg,12px)] border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_2px_6px_rgba(15,23,42,0.025)] p-4 sm:p-5 space-y-3.5"
+                  >
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                      <div className="space-y-1 min-w-0">
+                      <div className="space-y-1.5 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-mono text-slate-500">{item.code}</span>
                           <Badge variant={modMeta.variant} size="sm">
                             {modMeta.label}
                           </Badge>
@@ -710,14 +713,15 @@ export function FarmerOutputSupportPage() {
                             {statusMeta.label}
                           </Badge>
                           {item.public_stats_consent && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                               <ShieldCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
-                              <span>Đồng ý thống kê bản đồ</span>
+                              <span>Lên bản đồ</span>
                             </span>
                           )}
+                          <span className="text-xs font-mono text-slate-400">{item.code}</span>
                         </div>
 
-                        <h2 className="text-base font-bold text-slate-900">
+                        <h2 className="font-heading text-base sm:text-lg font-bold text-slate-900 leading-snug">
                           {item.crop_season
                             ? `${item.crop_season.crop_name} (${item.crop_season.variety}) — ${item.crop_season.season_name}`
                             : `Mùa vụ #${item.crop_season_id}`}
@@ -748,7 +752,7 @@ export function FarmerOutputSupportPage() {
                         )}
                         {canClose && (
                           <Button
-                            variant="ghost"
+                            variant="secondary"
                             size="sm"
                             onClick={() =>
                               setStatusActionTarget({ listing: item, targetStatus: 'CLOSED' })
@@ -759,13 +763,13 @@ export function FarmerOutputSupportPage() {
                         )}
                         {canCancel && (
                           <Button
-                            variant="ghost"
+                            variant="secondary"
                             size="sm"
                             icon={<XCircle className="w-3.5 h-3.5 text-red-600" />}
                             onClick={() =>
                               setStatusActionTarget({ listing: item, targetStatus: 'CANCELLED' })
                             }
-                            className="text-red-700 hover:bg-red-50"
+                            className="text-red-700 border-red-200 hover:bg-red-50"
                           >
                             Hủy tin
                           </Button>
@@ -773,59 +777,55 @@ export function FarmerOutputSupportPage() {
                       </div>
                     </div>
 
-                    {/* Key Metrics Row (clearly separated from season yield) */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs bg-slate-50/80 rounded-[var(--radius-md,8px)] border border-slate-100 p-3">
+                    {/* Key Metrics Row (high contrast, scannable) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50/80 rounded-[var(--radius-md,8px)] border border-slate-200/70 p-3.5">
                       <div>
-                        <span className="text-slate-500 block">Khối lượng dự kiến cung ứng</span>
-                        <strong className="text-sm text-slate-900">
+                        <span className="text-xs text-slate-500 block">Sản lượng đăng bán</span>
+                        <strong className="font-heading text-base font-bold text-slate-900 tabular-nums mt-0.5 block">
                           {formatKgValue(item.expected_quantity_kg)}
                         </strong>
-                        {hasCommitments && (
-                          <span className="block text-[11px] text-amber-800 mt-0.5">
-                            Cam kết: {formatKgValue(committed)} • Giữ chỗ: {formatKgValue(reserved)} • Còn lại:{' '}
+                        {hasCommitments ? (
+                          <span className="block text-xs text-amber-800 mt-0.5 tabular-nums">
+                            Cam kết {formatKgValue(committed)} · Giữ chỗ {formatKgValue(reserved)} · Còn{' '}
                             {formatKgValue(item.available_quantity_kg)}
                           </span>
-                        )}
+                        ) : item.crop_season?.expected_yield_kg ? (
+                          <span className="block text-xs text-slate-500 mt-0.5 tabular-nums">
+                            Cả vụ ước tính: {formatKgValue(item.crop_season.expected_yield_kg)}
+                          </span>
+                        ) : null}
                       </div>
 
                       <div>
-                        <span className="text-slate-500 block">Ngày thu hoạch dự kiến</span>
-                        <strong className="text-sm text-slate-900">
-                          {item.expected_harvest_date || '—'}
+                        <span className="text-xs text-slate-500 block">Dự kiến thu hoạch</span>
+                        <strong className="font-heading text-base font-bold text-slate-900 tabular-nums mt-0.5 block">
+                          {item.expected_harvest_date ? formatViDate(item.expected_harvest_date) : '—'}
                         </strong>
-                        <span className="block text-[11px] text-slate-500 mt-0.5">
+                        <span className="block text-xs text-slate-500 mt-0.5">
                           Dao động ± {item.harvest_window_days} ngày
                         </span>
                       </div>
 
                       <div>
-                        <span className="text-slate-500 block">Quy cách &amp; tham khảo</span>
-                        <strong className="text-slate-900 font-medium block truncate" title={item.packaging_spec}>
+                        <span className="text-xs text-slate-500 block">Quy cách &amp; giá</span>
+                        <strong
+                          className="text-sm font-semibold text-slate-900 block truncate mt-0.5"
+                          title={item.packaging_spec}
+                        >
                           {item.packaging_spec}
                         </strong>
                         {item.reference_price && (
-                          <span className="block text-[11px] text-slate-600 mt-0.5">
+                          <span className="block text-xs text-slate-600 mt-0.5">
                             Giá tham khảo: {item.reference_price}
                           </span>
                         )}
                       </div>
                     </div>
 
-                    {/* Season reference note (never combined with listing expected_quantity_kg) */}
-                    {item.crop_season?.expected_yield_kg && (
-                      <p className="text-[11px] text-slate-500">
-                        Tham chiếu mùa vụ: sản lượng ước tính toàn vụ là{' '}
-                        <strong className="text-slate-700">
-                          {formatKgValue(item.crop_season.expected_yield_kg)}
-                        </strong>{' '}
-                        (tách biệt với khối lượng dự kiến cung ứng của đợt tin này).
-                      </p>
-                    )}
-
                     {/* Rejection Reason Callout */}
                     {item.moderation_status === 'REJECTED' && item.moderation_note && (
                       <div className="rounded-[var(--radius-md,8px)] bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-900 space-y-0.5">
-                        <div className="font-semibold">Lý do Quản trị viên từ chối:</div>
+                        <div className="font-semibold">Lý do từ chối:</div>
                         <p className="text-red-800">{item.moderation_note}</p>
                       </div>
                     )}
@@ -919,11 +919,11 @@ export function FarmerOutputSupportPage() {
                   value={selectedMatchSeasonId}
                   onChange={(e) => setSelectedMatchSeasonId(e.target.value)}
                 >
-                  <option value="">Tất cả mùa vụ đang hoạt động ({seasons.length} mùa vụ)</option>
+                  <option value="">Tất cả mùa vụ đang hoạt động ({seasons.length})</option>
                   {seasons.map((s) => (
                     <option key={s.id} value={String(s.id)}>
-                      {s.season_name} ({s.crop_name} • {s.expected_harvest_start} →{' '}
-                      {s.expected_harvest_end})
+                      {s.season_name} ({s.crop_name} • {formatViDate(s.expected_harvest_start)} –{' '}
+                      {formatViDate(s.expected_harvest_end)})
                     </option>
                   ))}
                 </Select>
@@ -1016,8 +1016,9 @@ export function FarmerOutputSupportPage() {
                               {formatKgValue(item.buyer_demand.required_quantity_kg)}
                             </span>
                             <span>
-                              <strong>Thời gian cần:</strong> {item.buyer_demand.needed_from_date} →{' '}
-                              {item.buyer_demand.needed_to_date}
+                              <strong>Thời gian cần:</strong>{' '}
+                              {formatViDate(item.buyer_demand.needed_from_date)} –{' '}
+                              {formatViDate(item.buyer_demand.needed_to_date)}
                             </span>
                           </div>
                           {item.match_reasons.length > 0 && (
@@ -1098,7 +1099,8 @@ export function FarmerOutputSupportPage() {
                               : d.province?.name || 'Khu vực Nam Bộ'}
                           </span>
                           <span>
-                            <strong>Thời gian:</strong> {d.needed_from_date} → {d.needed_to_date}
+                            <strong>Thời gian:</strong> {formatViDate(d.needed_from_date)} –{' '}
+                            {formatViDate(d.needed_to_date)}
                           </span>
                         </div>
                         <div className="pt-1 flex flex-wrap items-center gap-2">
@@ -1244,37 +1246,31 @@ export function FarmerOutputSupportPage() {
                     disabled={submittingForm}
                     error={formErrors.expected_quantity_kg}
                   />
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    {editingCommittedFloor > 0
-                      ? `Tối thiểu ${formatKgValue(editingCommittedFloor)} (đã cam kết/giữ chỗ). `
-                      : ''}
-                    Đây là khối lượng dự kiến cung ứng, không phải tồn kho đã thu hoạch sẵn.
-                  </p>
+                  {editingCommittedFloor > 0 && (
+                    <p className="text-[11px] text-amber-800 mt-1">
+                      Tối thiểu {formatKgValue(editingCommittedFloor)} (đã cam kết/giữ chỗ).
+                    </p>
+                  )}
                 </div>
 
-                <div>
-                  <Input
-                    label="Ngày thu hoạch dự kiến"
-                    type="date"
-                    required
-                    value={formState.expected_harvest_date}
-                    onChange={(e) => {
-                      setFormState((p) => ({ ...p, expected_harvest_date: e.target.value }))
-                      setFormErrors((p) => ({ ...p, expected_harvest_date: '' }))
-                    }}
-                    disabled={submittingForm}
-                    error={formErrors.expected_harvest_date}
-                  />
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Khuyến nghị đăng trước ngày thu hoạch dự kiến 15–30 ngày khi phù hợp.
-                  </p>
-                </div>
+                <Input
+                  label="Ngày thu hoạch dự kiến"
+                  type="date"
+                  required
+                  value={formState.expected_harvest_date}
+                  onChange={(e) => {
+                    setFormState((p) => ({ ...p, expected_harvest_date: e.target.value }))
+                    setFormErrors((p) => ({ ...p, expected_harvest_date: '' }))
+                  }}
+                  disabled={submittingForm}
+                  error={formErrors.expected_harvest_date}
+                />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <Input
                   id="listing-harvest-window-input"
-                  label="Khoảng dao động thu hoạch (± ngày)"
+                  label="Dao động thu hoạch (± ngày)"
                   type="text"
                   inputMode="numeric"
                   autoComplete="off"
@@ -1287,24 +1283,19 @@ export function FarmerOutputSupportPage() {
                   error={formErrors.harvest_window_days}
                 />
 
-                <div>
-                  <Input
-                    label="Giá tham khảo (không bắt buộc)"
-                    type="text"
-                    maxLength={100}
-                    placeholder="VD: 35.000 - 40.000 đ/kg"
-                    value={formState.reference_price}
-                    onChange={(e) => {
-                      setFormState((p) => ({ ...p, reference_price: e.target.value }))
-                      setFormErrors((p) => ({ ...p, reference_price: '' }))
-                    }}
-                    disabled={submittingForm}
-                    error={formErrors.reference_price}
-                  />
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Chỉ dùng tham khảo, không phải giao dịch bán hàng hay thanh toán.
-                  </p>
-                </div>
+                <Input
+                  label="Giá tham khảo (không bắt buộc)"
+                  type="text"
+                  maxLength={100}
+                  placeholder="VD: 35.000 - 40.000 đ/kg"
+                  value={formState.reference_price}
+                  onChange={(e) => {
+                    setFormState((p) => ({ ...p, reference_price: e.target.value }))
+                    setFormErrors((p) => ({ ...p, reference_price: '' }))
+                  }}
+                  disabled={submittingForm}
+                  error={formErrors.reference_price}
+                />
               </div>
 
               <Input
@@ -1322,20 +1313,14 @@ export function FarmerOutputSupportPage() {
                 error={formErrors.packaging_spec}
               />
 
-              {/* Explicit Persisted Disclosure Scope & Consent Box */}
-              <div className="rounded-[var(--radius-md,8px)] border border-emerald-200/90 bg-emerald-50/50 p-3.5 space-y-2.5 text-xs">
-                <div className="flex items-start gap-2 text-emerald-950 font-semibold">
+              {/* Concise Disclosure Scope & Consent Box */}
+              <div className="rounded-[var(--radius-md,8px)] border border-emerald-200/90 bg-emerald-50/50 p-3 space-y-2 text-xs">
+                <p className="text-slate-700 leading-relaxed flex items-start gap-2">
                   <ShieldCheck className="w-4 h-4 text-[#087F5B] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>Phạm vi công bố &amp; bảo vệ thông tin nhà vườn</span>
-                </div>
-                <ul className="list-disc pl-5 space-y-1 text-slate-700 leading-relaxed">
-                  <li>
-                    Sau khi Quản trị viên duyệt, tin nguồn cung sẽ hiển thị cho <strong>Thương nhân đã đăng nhập</strong> (loại cây, sản lượng dự kiến, ngày thu hoạch, quy cách và khu vực cấp xã/tỉnh).
-                  </li>
-                  <li>
-                    <strong>Số điện thoại, Zalo, Facebook và tọa độ GPS chính xác của vườn tuyệt đối được giữ kín</strong>; thông tin liên hệ chỉ mở khi cả hai bên cùng xác nhận thỏa thuận thu mua.
-                  </li>
-                </ul>
+                  <span>
+                    Sau khi duyệt, tin hiển thị cho Thương nhân đã đăng nhập. <strong>SĐT, Zalo và GPS vườn luôn được giữ kín</strong> cho đến khi hai bên xác nhận thỏa thuận.
+                  </span>
+                </p>
                 <label
                   htmlFor="listing-public-stats-consent"
                   className="flex items-start gap-2.5 pt-2 border-t border-emerald-200/70 cursor-pointer select-none"
@@ -1352,7 +1337,7 @@ export function FarmerOutputSupportPage() {
                     className="mt-0.5 w-4 h-4 rounded border-emerald-400 text-[#087F5B] focus:ring-[#087F5B]"
                   />
                   <span className="text-slate-800 leading-relaxed">
-                    Tôi đồng ý đưa số liệu tổng hợp của riêng tin nguồn cung này lên <strong>Bản đồ nông nghiệp công khai cấp tỉnh</strong> sau khi Quản trị viên duyệt (không làm thay đổi quyền riêng tư của vùng trồng/mùa vụ nội bộ, không hiển thị SĐT, Zalo hay GPS vườn).
+                    Đồng ý gộp sản lượng tin này vào <strong>Bản đồ nông nghiệp công khai cấp tỉnh</strong> sau khi duyệt (không lộ SĐT hay GPS).
                   </span>
                 </label>
               </div>
@@ -1432,7 +1417,8 @@ export function FarmerOutputSupportPage() {
               <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-slate-200/80 space-y-1">
                 <div className="text-slate-500">Thời gian cần hàng</div>
                 <div className="font-medium text-slate-900">
-                  {detailDemandModal.demand.needed_from_date} → {detailDemandModal.demand.needed_to_date}
+                  {formatViDate(detailDemandModal.demand.needed_from_date)} –{' '}
+                  {formatViDate(detailDemandModal.demand.needed_to_date)}
                 </div>
               </div>
               <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-slate-200/80 space-y-1">

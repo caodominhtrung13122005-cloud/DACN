@@ -3,19 +3,15 @@ import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   ArrowRight,
-  BarChart3,
   BookOpen,
   Building2,
   Calendar,
   CheckCircle2,
-  ChevronDown,
   ClipboardCheck,
   Eye,
   Filter,
   Handshake,
-  HelpCircle,
   Lock,
-  Map as MapIcon,
   MapPin,
   Package,
   Plus,
@@ -28,8 +24,7 @@ import {
   Store,
   Users,
 } from 'lucide-react'
-import outputSupportBannerImg from '../../assets/output-support-banner.jpg'
-import { Alert, Badge, Button, Skeleton } from '../../components/ui'
+import { Alert, Badge, Button, Skeleton, VietnameseMonthPicker } from '../../components/ui'
 import type { BadgeVariant } from '../../components/ui'
 import { SOUTHERN_CROP_CATALOG } from '../../data/farming/cropCatalog'
 import { useAuth } from '../../features/auth'
@@ -173,50 +168,6 @@ const PRIVACY_COMMITMENTS = [
   },
 ] as const
 
-const FAQ_ITEMS = [
-  {
-    id: 'contact-unlock',
-    question: 'Khi nào hai bên xem được số điện thoại của nhau?',
-    answer:
-      'Chỉ sau khi cả nhà vườn và đơn vị thu mua cùng xác nhận thỏa thuận hợp lệ trên hệ thống. Mỗi lượt mở liên hệ đều được ghi nhật ký truy cập.',
-  },
-  {
-    id: 'gps-privacy',
-    question: 'Tọa độ vườn riêng tư có bị hiển thị công khai không?',
-    answer:
-      'Không. Tọa độ GPS chính xác luôn tuân theo cài đặt riêng tư của chủ vườn. Trang công khai chỉ hiển thị thông tin tổng hợp ở cấp tỉnh/thành khi đủ điều kiện công bố.',
-  },
-  {
-    id: 'proposal-reserve',
-    question: 'Gửi đề nghị thu mua có giữ chỗ sản lượng ngay không?',
-    answer:
-      'Chưa. Đề nghị đang chờ không trừ khối lượng; sản lượng chỉ được giữ chỗ khi nhà vườn bấm chấp nhận đề nghị.',
-  },
-  {
-    id: 'agreement-scope',
-    question: 'Thỏa thuận trên MEKAGREEN có thay thế hợp đồng mua bán?',
-    answer:
-      'Không. Thỏa thuận chỉ ghi nhận kết nối thông tin. Việc ký hợp đồng pháp lý, giao nhận và thanh toán do hai bên tự thực hiện.',
-  },
-] as const
-
-/**
- * Compact display labels for the 8 post-2025 Southern Vietnam provinces/cities.
- * Official GIS GeoJSON boundary polygons are not yet available in the system
- * (Backend returns boundary_geojson: null, geo_status: UNVERIFIED_CENTROIDS_OMITTED),
- * so we display an honest interactive 8-province status grid instead of drawing fake boundaries.
- */
-const SOUTHERN_PROVINCE_SHORT_LABELS: Readonly<Record<string, string>> = {
-  '75': 'TP. Đồng Nai',
-  '79': 'TP.HCM',
-  '80': 'Tây Ninh',
-  '82': 'Đồng Tháp',
-  '86': 'Vĩnh Long',
-  '91': 'An Giang',
-  '92': 'TP. Cần Thơ',
-  '96': 'Cà Mau',
-}
-
 function sanitizeMonthInput(raw: string): string {
   const trimmed = raw.trim()
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(trimmed) ? trimmed : ''
@@ -245,17 +196,6 @@ function resolveCropIconSlug(cropName?: string | null): string | null {
     if (norm.includes(entryNorm) || entryNorm.includes(norm)) return entry.slug
   }
   return null
-}
-
-function buildMapLinkUrl(filters: PublicSupplyFiltersState, overrideProvinceCode?: string): string {
-  const params = new URLSearchParams()
-  const province = overrideProvinceCode ?? filters.provinceCode
-  if (province) params.set('province', province)
-  if (filters.category) params.set('category', filters.category)
-  if (filters.cropId) params.set('crop_id', filters.cropId)
-  if (filters.harvestMonth) params.set('harvest_month', filters.harvestMonth)
-  const qs = params.toString()
-  return qs ? `/map?${qs}` : '/map'
 }
 
 /**
@@ -377,618 +317,7 @@ function extractSupplyPresenceProvinces(
 }
 
 /* ============================================================================
- * PART 1 — EDITORIAL HORIZONTAL BANNER (BRAND-ALIGNED)
- * ============================================================================ */
-
-function OutputSupportBanner({
-  role,
-  authLoading,
-  onJumpToWorkspace,
-}: {
-  role: UserRole | null
-  authLoading: boolean
-  onJumpToWorkspace: () => void
-}) {
-  return (
-    <section
-      aria-labelledby="output-support-banner-heading"
-      className="relative overflow-hidden rounded-2xl border border-emerald-900/12 bg-[#F6FBF7] shadow-2xs lg:min-h-[272px] flex items-center"
-    >
-      {/* Right-aligned authentic Southern Vietnam orchard photo with clean left light fade */}
-      <div className="pointer-events-none absolute inset-0">
-        <img
-          src={outputSupportBannerImg}
-          alt=""
-          className="absolute inset-y-0 right-0 h-full w-full sm:w-[74%] lg:w-[64%] object-cover object-[78%_34%] sm:object-[82%_32%] opacity-25 sm:opacity-95"
-        />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#F6FBF7] via-[#F6FBF7]/92 sm:via-[#F6FBF7]/75 lg:via-[#F6FBF7]/60 to-transparent" />
-      </div>
-
-      <div className="relative z-10 w-full px-5 py-6 sm:px-8 sm:py-8 lg:py-9 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-        <div className="max-w-xl space-y-3">
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wide text-[#087F5B]">
-            <Sprout className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>MEKAGREEN · Hỗ trợ đầu ra</span>
-          </div>
-
-          <h1
-            id="output-support-banner-heading"
-            className="font-heading font-extrabold text-2xl sm:text-[32px] lg:text-[34px] text-[#063D2C] tracking-tight leading-tight"
-          >
-            Kết nối đầu ra nông sản Nam Bộ
-          </h1>
-
-          <p className="text-sm sm:text-[15px] text-stone-700 leading-relaxed">
-            Tra cứu thống kê nguồn cung đã kiểm duyệt theo 8 tỉnh/thành Nam Bộ và kết nối có kiểm
-            soát giữa nhà vườn với đơn vị thu mua.
-          </p>
-
-          <div
-            className="pt-1 flex flex-wrap items-center gap-2.5"
-            data-testid="output-support-hero-cta"
-          >
-            {authLoading ? (
-              <Skeleton variant="rectangular" width={220} height={44} className="rounded-xl" />
-            ) : role === 'FARMER' ? (
-              <>
-                <button
-                  type="button"
-                  onClick={onJumpToWorkspace}
-                  className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-[#087F5B] hover:bg-[#063D2C] text-white font-semibold text-sm transition-colors cursor-pointer"
-                >
-                  <Search className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Xem nhu cầu thu mua</span>
-                </button>
-                <Link
-                  to="/farmer/output-support"
-                  data-testid="output-support-role-cta"
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl bg-white/95 hover:bg-white text-[#063D2C] font-semibold text-sm border border-emerald-900/20 transition-colors"
-                >
-                  <Plus className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
-                  <span>Quản lý nguồn cung</span>
-                </Link>
-              </>
-            ) : role === 'BUYER' ? (
-              <>
-                <Link
-                  to="/buyer/supply"
-                  data-testid="output-support-role-cta"
-                  className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-[#087F5B] hover:bg-[#063D2C] text-white font-semibold text-sm transition-colors"
-                >
-                  <Search className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Khám phá nguồn cung</span>
-                </Link>
-                <Link
-                  to="/buyer/demands"
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl bg-white/95 hover:bg-white text-[#063D2C] font-semibold text-sm border border-emerald-900/20 transition-colors"
-                >
-                  <Plus className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
-                  <span>Đăng nhu cầu thu mua</span>
-                </Link>
-              </>
-            ) : role === 'ADMIN' ? (
-              <>
-                <Link
-                  to="/admin/moderation"
-                  data-testid="output-support-role-cta"
-                  className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-[#087F5B] hover:bg-[#063D2C] text-white font-semibold text-sm transition-colors"
-                >
-                  <ClipboardCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Vào hàng đợi kiểm duyệt</span>
-                </Link>
-                <Link
-                  to="/admin/connections"
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl bg-white/95 hover:bg-white text-[#063D2C] font-semibold text-sm border border-emerald-900/20 transition-colors"
-                >
-                  <Handshake className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
-                  <span>Giám sát kết nối</span>
-                </Link>
-              </>
-            ) : (
-              <>
-                <Link
-                  to="/login?redirect=/farmer/output-support?tab=matches"
-                  data-testid="output-support-guest-farmer-cta"
-                  className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-[#087F5B] hover:bg-[#063D2C] text-white font-semibold text-sm transition-colors"
-                >
-                  <span>Tôi có nông sản</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                </Link>
-                <Link
-                  to="/login?redirect=/buyer/supply"
-                  data-testid="output-support-guest-buyer-cta"
-                  className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-white/95 hover:bg-white text-[#063D2C] font-semibold text-sm border border-emerald-900/20 transition-colors"
-                >
-                  <span>Tôi cần thu mua</span>
-                </Link>
-                <Link
-                  to="/register"
-                  data-testid="output-support-register-link"
-                  className="inline-flex items-center min-h-[42px] px-2 text-xs sm:text-sm font-semibold text-[#087F5B] hover:text-[#063D2C] underline underline-offset-2"
-                >
-                  Đăng ký
-                </Link>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-    </section>
-  )
-}
-
-/* ============================================================================
- * PART 2 — HONEST 8-PROVINCE REGIONAL STATUS GRID (NO FABRICATED GEOJSON)
- * ============================================================================ */
-
-function SouthernProvinceRegionalGrid({
-  disclosedByCode,
-  presenceByCode,
-  selectedProvinceCode,
-  onSelectProvince,
-}: {
-  disclosedByCode: Map<string, DisclosedProvinceSupplyItem>
-  presenceByCode: Map<string, PublicMapSupplyPresenceItem>
-  selectedProvinceCode: string
-  onSelectProvince: (provinceCode: string) => void
-}) {
-  return (
-    <div className="space-y-2" data-testid="output-support-province-grid">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-600">
-        <span className="font-semibold text-[#063D2C]">8 tỉnh/thành Nam Bộ (bấm để lọc)</span>
-        <span className="inline-flex flex-wrap items-center gap-2 text-[10px] text-stone-500">
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-[#087F5B]" aria-hidden="true" />
-            Đủ điều kiện công bố
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-teal-500" aria-hidden="true" />
-            Có nguồn cung
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-stone-300" aria-hidden="true" />
-            Chưa có thông tin công khai
-          </span>
-        </span>
-      </div>
-
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-        {SOUTHERN_PROVINCE_CODES.map((code) => {
-          const item = disclosedByCode.get(code)
-          const presence = !item ? presenceByCode.get(code) : undefined
-          const isSelected = selectedProvinceCode === code
-          const shortLabel =
-            SOUTHERN_PROVINCE_SHORT_LABELS[code] || normalizeSouthernProvinceDisplayName(code)
-          const fullName =
-            item?.provinceName ||
-            presence?.province_name ||
-            normalizeSouthernProvinceDisplayName(code)
-
-          return (
-            <button
-              key={code}
-              type="button"
-              data-testid={presence ? `province-tile-presence-${code}` : `province-tile-${code}`}
-              aria-pressed={isSelected}
-              title={
-                item
-                  ? `${fullName}: ${item.contributingFarmersCount} nhà vườn · ${formatKgValue(item.availableQuantityKg)} khả dụng`
-                  : presence
-                    ? `${fullName}: Có nguồn cung đã duyệt (số liệu tổng hợp hiển thị khi đủ điều kiện công bố)`
-                    : `${fullName}: Chưa có thông tin công khai`
-              }
-              onClick={() => onSelectProvince(isSelected ? '' : code)}
-              className={`rounded-xl px-2.5 py-2 text-left border transition-colors cursor-pointer ${
-                isSelected
-                  ? 'border-[#063D2C] bg-[#087F5B] text-white shadow-2xs'
-                  : item
-                    ? 'border-[#9AD4B4] bg-[#ECF8F1] hover:bg-[#DFF3E7] text-[#063D2C]'
-                    : presence
-                      ? 'border-teal-300/90 bg-teal-50/75 hover:bg-teal-100/70 text-teal-950'
-                      : 'border-stone-200/90 bg-[#FAFAF7] hover:bg-stone-100 text-stone-600'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-[11px] font-bold truncate">{shortLabel}</span>
-                <span
-                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                    isSelected
-                      ? 'bg-white'
-                      : item
-                        ? 'bg-[#087F5B]'
-                        : presence
-                          ? 'bg-teal-500'
-                          : 'bg-stone-300'
-                  }`}
-                  aria-hidden="true"
-                />
-              </div>
-              <div
-                className={`text-[10px] mt-0.5 truncate ${
-                  isSelected
-                    ? 'text-emerald-50'
-                    : item
-                      ? 'text-[#087F5B] font-semibold'
-                      : presence
-                        ? 'text-teal-700 font-semibold'
-                        : 'text-stone-400'
-                }`}
-              >
-                {item
-                  ? `${item.contributingFarmersCount} nhà vườn`
-                  : presence
-                    ? 'Có nguồn cung'
-                    : 'Chưa công khai'}
-              </div>
-            </button>
-          )
-        })}
-      </div>
-
-      <p className="text-[10px] text-stone-500 leading-snug">
-        Chưa tích hợp lớp ranh giới GeoJSON chính thức sau sáp nhập 2025 — hiển thị trung thực theo
-        danh mục 8 tỉnh/thành chuẩn hóa, không vẽ ranh giới giả.
-      </p>
-    </div>
-  )
-}
-
-/* ============================================================================
- * PART 3 — RIGHT COLUMN: PUBLIC REGIONAL SUPPLY STATS (GET /api/public/map/stats)
- * ============================================================================ */
-
-function RegionalSupplyStatsCard({
-  role,
-  filters,
-  statsStatus,
-  statsErrorMessage,
-  supplyData,
-  presenceProvinces,
-  isRefreshing,
-  onSelectProvince,
-  onResetFilters,
-  onForceRefresh,
-}: {
-  role: UserRole | null
-  filters: PublicSupplyFiltersState
-  statsStatus: StatsStatus
-  statsErrorMessage: string | null
-  supplyData: SafePublishedSupplyData | null
-  presenceProvinces: PublicMapSupplyPresenceItem[]
-  isRefreshing: boolean
-  onSelectProvince: (code: string) => void
-  onResetFilters: () => void
-  onForceRefresh: () => void
-}) {
-  const hasActiveFilters = Boolean(
-    filters.provinceCode || filters.category || filters.cropId || filters.harvestMonth,
-  )
-  const hasDetailFilters = Boolean(filters.category || filters.cropId || filters.harvestMonth)
-
-  const disclosedByCode = useMemo(() => {
-    const map = new Map<string, DisclosedProvinceSupplyItem>()
-    for (const item of supplyData?.disclosedProvinces ?? []) {
-      map.set(item.provinceCode, item)
-    }
-    return map
-  }, [supplyData])
-
-  const presenceByCode = useMemo(() => {
-    const map = new Map<string, PublicMapSupplyPresenceItem>()
-    for (const item of presenceProvinces) {
-      if (!disclosedByCode.has(item.province_code)) {
-        map.set(item.province_code, item)
-      }
-    }
-    return map
-  }, [presenceProvinces, disclosedByCode])
-
-  return (
-    <section
-      id="regional-supply-section"
-      aria-labelledby="regional-supply-heading"
-      data-testid="output-support-public-supply-card"
-      className="bg-white border border-stone-200/90 rounded-2xl shadow-2xs flex flex-col overflow-hidden"
-    >
-      <div className="px-5 py-4 border-b border-stone-100 flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
-        <div className="flex items-center gap-2 min-w-0">
-          <BarChart3 className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
-          <h2
-            id="regional-supply-heading"
-            className="font-heading font-bold text-base text-[#063D2C] truncate"
-          >
-            Nguồn cung theo khu vực
-          </h2>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            data-testid="output-support-refresh-stats-btn"
-            disabled={statsStatus === 'loading'}
-            onClick={onForceRefresh}
-            title="Tải lại thống kê mới nhất từ máy chủ (bỏ qua bộ nhớ đệm 30 giây)"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#063D2C] bg-[#F4FAF6] hover:bg-[#E9F7EE] border border-[#CBEAD5] transition-colors cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 text-[#087F5B] ${isRefreshing ? 'animate-spin' : ''}`}
-              aria-hidden="true"
-            />
-            <span>Làm mới</span>
-          </button>
-
-          <Link
-            to={buildMapLinkUrl(filters)}
-            data-testid="output-support-open-map-link"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-[#087F5B] hover:text-[#063D2C]"
-          >
-            <MapIcon className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Bản đồ</span>
-          </Link>
-        </div>
-      </div>
-
-      <div className="p-5 flex flex-col gap-4">
-        {statsStatus === 'loading' && (
-          <div data-testid="output-support-stats-loading" className="space-y-3">
-            <Skeleton variant="rectangular" height={110} className="rounded-xl" />
-            <Skeleton variant="rectangular" height={96} className="rounded-xl" />
-          </div>
-        )}
-
-        {statsStatus === 'error' && (
-          <div data-testid="output-support-stats-error">
-            <Alert variant="error">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-sm">
-                  {statsErrorMessage || 'Không thể tải thống kê nguồn cung lúc này.'}
-                </span>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={onForceRefresh}
-                  icon={<RefreshCw className="w-3.5 h-3.5" />}
-                >
-                  Thử lại
-                </Button>
-              </div>
-            </Alert>
-          </div>
-        )}
-
-        {statsStatus === 'presence' && presenceProvinces.length > 0 && (
-          <div data-testid="output-support-stats-presence" className="space-y-4">
-            <div className="rounded-xl border border-teal-200/90 bg-teal-50/60 p-4 space-y-2.5">
-              <div className="flex items-center gap-2 text-sm font-semibold text-teal-950">
-                <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0" aria-hidden="true" />
-                <span>Có nguồn cung đã duyệt</span>
-              </div>
-              <p className="text-xs text-teal-900/90 leading-relaxed">
-                Các tỉnh/thành dưới đây đã có nguồn cung được duyệt và đồng ý chia sẻ. Thống kê
-                nguồn cung chi tiết sẽ hiển thị khi địa phương đủ điều kiện công bố.
-              </p>
-
-              <div className="flex flex-wrap gap-1.5 pt-0.5">
-                {presenceProvinces.map((prov) => (
-                  <Link
-                    key={prov.province_code}
-                    to={buildMapLinkUrl(filters, prov.province_code)}
-                    data-testid={`public-supply-presence-${prov.province_code}`}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-teal-200 text-xs font-semibold text-teal-900 hover:border-teal-400 transition-colors"
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full bg-teal-500" aria-hidden="true" />
-                    <span>{prov.province_name}</span>
-                    <span className="text-[10px] font-medium text-teal-700">· Có nguồn cung</span>
-                  </Link>
-                ))}
-              </div>
-
-              <div className="pt-1 flex flex-wrap items-center gap-3">
-                {role === 'BUYER' ? (
-                  <Link
-                    to="/buyer/supply"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#087F5B] hover:text-[#063D2C]"
-                  >
-                    <span>Xem chi tiết tin nguồn cung</span>
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </Link>
-                ) : role === null ? (
-                  <Link
-                    to="/login?redirect=/buyer/supply"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#087F5B] hover:text-[#063D2C]"
-                  >
-                    <span>Thương nhân đăng nhập xem chi tiết</span>
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </Link>
-                ) : null}
-
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    onClick={onResetFilters}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600 hover:text-[#063D2C] cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Xem toàn Nam Bộ</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <SouthernProvinceRegionalGrid
-              disclosedByCode={disclosedByCode}
-              presenceByCode={presenceByCode}
-              selectedProvinceCode={filters.provinceCode}
-              onSelectProvince={onSelectProvince}
-            />
-          </div>
-        )}
-
-        {statsStatus === 'insufficient' && (
-          <div data-testid="output-support-stats-insufficient" className="space-y-4">
-            <div className="rounded-xl border border-stone-200 bg-[#FAFAF7] p-4 space-y-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#063D2C]">
-                <ShieldCheck className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
-                <span>
-                  {role === 'BUYER'
-                    ? 'Không có nguồn cung phù hợp bộ lọc'
-                    : 'Chưa có thông tin công khai'}
-                </span>
-              </div>
-              <p className="text-xs text-stone-600 leading-relaxed">
-                {role === 'BUYER'
-                  ? hasActiveFilters
-                    ? 'Hiện chưa có tin nguồn cung đã duyệt nào khớp với khu vực hoặc bộ lọc bạn đang chọn.'
-                    : 'Hiện chưa có tin nguồn cung đã duyệt đang mở thu mua trên toàn Nam Bộ.'
-                  : hasDetailFilters
-                    ? 'Chưa có thống kê nguồn cung đủ điều kiện công bố theo bộ lọc chi tiết hiện tại.'
-                    : hasActiveFilters
-                      ? 'Tỉnh/thành đang chọn chưa có thông tin nguồn cung công khai.'
-                      : 'Chưa có thông tin nguồn cung công khai. Trạng thái Có nguồn cung và thống kê nguồn cung hiển thị theo từng tỉnh/thành khi có dữ liệu đã duyệt và đồng ý chia sẻ.'}
-              </p>
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={onResetFilters}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#087F5B] hover:text-[#063D2C] cursor-pointer pt-1"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Xem toàn Nam Bộ</span>
-                </button>
-              )}
-            </div>
-
-            <SouthernProvinceRegionalGrid
-              disclosedByCode={disclosedByCode}
-              presenceByCode={presenceByCode}
-              selectedProvinceCode={filters.provinceCode}
-              onSelectProvince={onSelectProvince}
-            />
-          </div>
-        )}
-
-        {statsStatus === 'ready' && supplyData && (
-          <div data-testid="output-support-stats-ready" className="space-y-4">
-            {/* Compact KPI Strip */}
-            <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-xl bg-[#F4FAF6] border border-[#CBEAD5] px-3 py-2.5">
-                <div className="text-[11px] font-medium text-stone-600">Tin đã duyệt</div>
-                <div
-                  data-testid="public-supply-kpi-listings"
-                  className="font-heading font-extrabold text-base sm:text-lg text-[#063D2C] tabular-nums mt-0.5"
-                >
-                  {supplyData.approvedListingsCount}
-                </div>
-              </div>
-              <div className="rounded-xl bg-[#F4FAF6] border border-[#CBEAD5] px-3 py-2.5">
-                <div className="text-[11px] font-medium text-stone-600">Dự kiến</div>
-                <div
-                  data-testid="public-supply-kpi-expected"
-                  className="font-heading font-extrabold text-sm sm:text-base text-[#063D2C] tabular-nums truncate mt-0.5"
-                >
-                  {formatKgValue(supplyData.expectedQuantityKg)}
-                </div>
-              </div>
-              <div className="rounded-xl bg-[#F4FAF6] border border-[#CBEAD5] px-3 py-2.5">
-                <div className="text-[11px] font-medium text-stone-600">Khả dụng</div>
-                <div
-                  data-testid="public-supply-kpi-available"
-                  className="font-heading font-extrabold text-sm sm:text-base text-[#087F5B] tabular-nums truncate mt-0.5"
-                >
-                  {formatKgValue(supplyData.availableQuantityKg)}
-                </div>
-              </div>
-            </div>
-
-            {/* Disclosed Province Table (Full width inside card — clean, scannable) */}
-            <div className="overflow-x-auto rounded-xl border border-stone-200/80">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="bg-[#FAFAF7] border-b border-stone-200/80 text-stone-500 text-left">
-                    <th className="py-2 pl-3 pr-2 font-semibold">Tỉnh/Thành công bố</th>
-                    <th className="py-2 px-2 font-semibold text-right">Nhà vườn</th>
-                    <th className="py-2 pl-2 pr-3 font-semibold text-right">Khả dụng</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {supplyData.disclosedProvinces.map((prov) => (
-                    <tr
-                      key={prov.provinceCode}
-                      data-testid={`public-supply-province-${prov.provinceCode}`}
-                      className="hover:bg-[#F7FBF8] transition-colors"
-                    >
-                      <td className="py-2.5 pl-3 pr-2 font-semibold text-[#063D2C]">
-                        <Link
-                          to={buildMapLinkUrl(filters, prov.provinceCode)}
-                          className="hover:text-[#087F5B] hover:underline"
-                        >
-                          {prov.provinceName}
-                        </Link>
-                      </td>
-                      <td className="py-2.5 px-2 text-right text-stone-700 font-semibold tabular-nums">
-                        {prov.contributingFarmersCount}
-                      </td>
-                      <td className="py-2.5 pl-2 pr-3 text-right font-bold text-[#087F5B] tabular-nums whitespace-nowrap">
-                        {formatKgValue(prov.availableQuantityKg)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Additional Level 1 Presence provinces (1–2 consented farmers, zero numbers) */}
-            {presenceProvinces.length > 0 && (
-              <div
-                data-testid="output-support-extra-presence"
-                className="rounded-xl border border-teal-200/80 bg-teal-50/50 px-3 py-2.5 space-y-1.5"
-              >
-                <div className="text-[11px] font-semibold text-teal-900">
-                  Tỉnh/thành đã có nguồn cung (chưa hiển thị số liệu tổng hợp):
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {presenceProvinces.map((prov) => (
-                    <Link
-                      key={prov.province_code}
-                      to={buildMapLinkUrl(filters, prov.province_code)}
-                      data-testid={`public-supply-presence-${prov.province_code}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-teal-200 text-[11px] font-semibold text-teal-800 hover:border-teal-400"
-                    >
-                      <span className="w-1.5 h-1.5 rounded-full bg-teal-500" aria-hidden="true" />
-                      <span>{prov.province_name}</span>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Honest 8-Province Interactive Selector */}
-            <SouthernProvinceRegionalGrid
-              disclosedByCode={disclosedByCode}
-              presenceByCode={presenceByCode}
-              selectedProvinceCode={filters.provinceCode}
-              onSelectProvince={onSelectProvince}
-            />
-          </div>
-        )}
-
-        {/* Honest disclosure caption — plain Vietnamese, non-realtime behavior */}
-        <div className="pt-3 border-t border-stone-100 flex items-start gap-2 text-[11px] text-stone-500 leading-relaxed">
-          <ShieldCheck className="w-3.5 h-3.5 text-[#087F5B] shrink-0 mt-0.5" aria-hidden="true" />
-          <span>
-            Dữ liệu cập nhật theo lần tra cứu (không tự đẩy theo thời gian thực). Thống kê nguồn
-            cung tổng hợp chỉ hiển thị khi địa phương{' '}
-            <strong className="text-stone-700">đủ điều kiện công bố</strong>. Bấm{' '}
-            <strong className="text-stone-700">Làm mới</strong> để cập nhật.
-          </span>
-        </div>
-      </div>
-    </section>
-  )
-}
-
-/* ============================================================================
- * PART 4 — LEFT COLUMN: ROLE-SCOPED WORKSPACE (REAL DATA ONLY)
+ * PART 4 — ROLE-SCOPED WORKSPACE (REAL DATA ONLY)
  * ============================================================================ */
 
 function CropThumbIcon({ cropName }: { cropName?: string | null }) {
@@ -1282,8 +611,9 @@ function FarmerDemandsWorkspaceCard({
 
         {status === 'ready' && (
           <div className="space-y-3" data-testid="farmer-matches-list">
-            {showingMatches
-              ? matches.map((item) => {
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {showingMatches
+                ? matches.map((item) => {
                   const levelMeta = MATCH_LEVEL_BADGE[item.match_level]
                   const demand = item.buyer_demand
                   const provinceLabel = demand.province?.name || 'Toàn khu vực Nam Bộ'
@@ -1414,6 +744,7 @@ function FarmerDemandsWorkspaceCard({
                     </div>
                   )
                 })}
+            </div>
 
             {disclaimer && (
               <p className="text-[11px] text-stone-500 leading-relaxed pt-1">{disclaimer}</p>
@@ -1720,7 +1051,7 @@ function BuyerSuppliesWorkspaceCard({
         )}
 
         {status === 'ready' && (
-          <div className="space-y-3" data-testid="buyer-supplies-list">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3" data-testid="buyer-supplies-list">
             {supplies.map((item) => {
               const statusMeta = LISTING_STATUS_DISPLAY[item.status] ?? {
                 label: item.status,
@@ -1992,22 +1323,31 @@ function RoleSummaryStrip({
               <Sprout className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="font-heading font-bold text-base text-[#063D2C]">
-                Mùa vụ và kết nối của bạn
-              </h2>
-              <p className="text-xs sm:text-sm text-stone-600">
-                Số liệu thực tế từ cổng Nông dân giúp bạn theo dõi nhanh mùa vụ và đề nghị thu mua.
+              <h1 className="font-heading font-extrabold text-xl sm:text-2xl text-[#063D2C] tracking-tight">
+                Hỗ trợ đầu ra · Nhà vườn
+              </h1>
+              <p className="text-xs sm:text-sm text-stone-600 mt-0.5">
+                Theo dõi mùa vụ, xem nhu cầu thu mua đã duyệt và quản lý tin nguồn cung của bạn.
               </p>
             </div>
           </div>
 
-          <Link
-            to="/farmer/seasons"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl bg-[#087F5B] hover:bg-[#063D2C] text-white font-semibold text-sm transition-colors shrink-0"
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Quản lý mùa vụ</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 shrink-0" data-testid="output-support-hero-cta">
+            <Link
+              to="/farmer/output-support?tab=create"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-[#087F5B] hover:bg-[#063D2C] text-white font-semibold text-sm transition-colors"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Đăng nguồn cung</span>
+            </Link>
+            <Link
+              to="/farmer/output-support"
+              data-testid="output-support-role-cta"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-white hover:bg-[#E9F7EE] text-[#063D2C] font-semibold text-sm border border-[#CBEAD5] transition-colors"
+            >
+              <span>Quản lý nguồn cung</span>
+            </Link>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -2087,22 +1427,31 @@ function RoleSummaryStrip({
               <Store className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="font-heading font-bold text-base text-[#063D2C]">
-                Hoạt động thu mua của bạn
-              </h2>
-              <p className="text-xs sm:text-sm text-stone-600">
-                Tổng hợp nhanh nhu cầu thu mua đã duyệt, đề nghị đã gửi và thỏa thuận đang thực hiện.
+              <h1 className="font-heading font-extrabold text-xl sm:text-2xl text-[#063D2C] tracking-tight">
+                Hỗ trợ đầu ra · Thu mua
+              </h1>
+              <p className="text-xs sm:text-sm text-stone-600 mt-0.5">
+                Tra cứu nguồn cung đã duyệt theo tỉnh, cây trồng và theo dõi tiến độ thỏa thuận.
               </p>
             </div>
           </div>
 
-          <Link
-            to="/buyer/demands"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl bg-[#087F5B] hover:bg-[#063D2C] text-white font-semibold text-sm transition-colors shrink-0"
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Đăng nhu cầu mới</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 shrink-0" data-testid="output-support-hero-cta">
+            <Link
+              to="/buyer/demands"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-[#087F5B] hover:bg-[#063D2C] text-white font-semibold text-sm transition-colors"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Đăng nhu cầu mới</span>
+            </Link>
+            <Link
+              to="/buyer/supply"
+              data-testid="output-support-role-cta"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-white hover:bg-[#E9F7EE] text-[#063D2C] font-semibold text-sm border border-[#CBEAD5] transition-colors"
+            >
+              <span>Vào cổng Thu mua</span>
+            </Link>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -2229,75 +1578,6 @@ function RoleSummaryStrip({
   )
 }
 
-function CompactFaqBar({
-  expandedFaq,
-  onToggleFaq,
-}: {
-  expandedFaq: string | null
-  onToggleFaq: (id: string) => void
-}) {
-  return (
-    <section
-      id="output-support-faq-section"
-      aria-label="Câu hỏi thường gặp"
-      data-testid="output-support-faq"
-      className="bg-white border border-stone-200/90 rounded-2xl shadow-2xs overflow-hidden"
-    >
-      <div className="px-5 py-3.5 bg-stone-50/70 border-b border-stone-200/70 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <HelpCircle className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
-          <h2 className="font-heading font-bold text-sm text-[#063D2C]">Câu hỏi thường gặp</h2>
-        </div>
-        <Link
-          to="/guide"
-          className="text-xs font-semibold text-[#087F5B] hover:text-[#063D2C]"
-        >
-          Xem hướng dẫn →
-        </Link>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-stone-200/70">
-        {FAQ_ITEMS.map((item) => {
-          const isOpen = expandedFaq === item.id
-          return (
-            <div key={item.id} className="flex flex-col">
-              <button
-                type="button"
-                id={`faq-trigger-${item.id}`}
-                aria-expanded={isOpen}
-                aria-controls={`faq-panel-${item.id}`}
-                onClick={() => onToggleFaq(item.id)}
-                className="w-full min-h-[48px] px-4 py-3 text-left flex items-center justify-between gap-2.5 hover:bg-[#F7FBF8] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087F5B]"
-              >
-                <span className="font-semibold text-xs text-[#063D2C] leading-snug">
-                  {item.question}
-                </span>
-                <ChevronDown
-                  className={`w-4 h-4 text-stone-500 shrink-0 transition-transform ${
-                    isOpen ? 'rotate-180' : ''
-                  }`}
-                  aria-hidden="true"
-                />
-              </button>
-
-              {isOpen && (
-                <div
-                  id={`faq-panel-${item.id}`}
-                  role="region"
-                  aria-labelledby={`faq-trigger-${item.id}`}
-                  className="px-4 pb-3.5 text-xs text-stone-600 leading-relaxed bg-[#FAFAF7]"
-                >
-                  {item.answer}
-                </div>
-              )}
-            </div>
-          )
-        })}
-      </div>
-    </section>
-  )
-}
-
 /* ============================================================================
  * MAIN PAGE — /output-support
  * ============================================================================ */
@@ -2379,9 +1659,6 @@ export function OutputSupportPage() {
     proposalsTotal: null,
     activeAgreements: null,
   })
-
-  // FAQ defaults to all collapsed
-  const [expandedFaq, setExpandedFaq] = useState<string | null>(null)
 
   const statsReqSeqRef = useRef(0)
   const lastReloadTickRef = useRef(0)
@@ -2614,18 +1891,6 @@ export function OutputSupportPage() {
     setStatsReloadTick((n) => n + 1)
   }, [])
 
-  const handleSelectProvinceFromMap = useCallback((provinceCode: string) => {
-    setPublicFilters((prev) => ({ ...prev, provinceCode }))
-  }, [])
-
-  const handleToggleFaq = useCallback((id: string) => {
-    setExpandedFaq((prev) => (prev === id ? null : id))
-  }, [])
-
-  const scrollToSection = useCallback((id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [])
-
   // Curated editorial Landing Page view exclusively for Guests (unauthenticated visitors).
   // Authenticated FARMER / BUYER / ADMIN keep the full role-scoped workspace + filters below.
   if (!authLoading && !activeRole) {
@@ -2643,87 +1908,26 @@ export function OutputSupportPage() {
 
   return (
     <div className="bg-[#F6FAF7] min-h-[calc(100vh-80px)] pt-5 sm:pt-6 pb-12 sm:pb-16 text-stone-900">
-      <div className="max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 space-y-5 sm:space-y-6">
-        {/* Part 1 — Brand Horizontal Banner */}
-        <OutputSupportBanner
+      <div className="max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
+        {/* Part 1 — Compact Role Header & Real KPI Summary */}
+        <RoleSummaryStrip
           role={activeRole}
-          authLoading={authLoading}
-          onJumpToWorkspace={() => scrollToSection('role-workspace-section')}
+          farmerSummary={farmerSummary}
+          buyerSummary={buyerSummary}
         />
 
-        {/* Quick Section Nav + 4 Real Filters Bar */}
+        {/* Part 2 — Single-Row Filter Bar (100% Vietnamese Month Picker) */}
         <section
-          aria-label="Điều hướng nhanh và bộ lọc nguồn cung Nam Bộ"
-          className="bg-white border border-stone-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-4"
+          aria-label="Bộ lọc nhu cầu và nguồn cung Nam Bộ"
+          className="bg-white border border-stone-200/90 rounded-2xl p-4 shadow-2xs space-y-3"
         >
-          {/* Compact Quick-Jump Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => scrollToSection('role-workspace-section')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#087F5B] text-white cursor-pointer"
-              >
-                <Store className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>
-                  {activeRole === 'BUYER'
-                    ? 'Nguồn cung đã duyệt'
-                    : activeRole === 'ADMIN'
-                      ? 'Kiểm duyệt & điều phối'
-                      : 'Nhu cầu thu mua'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollToSection('regional-supply-section')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-stone-700 bg-stone-50 hover:bg-[#E9F7EE] hover:text-[#063D2C] border border-stone-200/80 transition-colors cursor-pointer"
-              >
-                <BarChart3 className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
-                <span>Nguồn cung khu vực</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollToSection('personal-summary-section')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-stone-700 bg-stone-50 hover:bg-[#E9F7EE] hover:text-[#063D2C] border border-stone-200/80 transition-colors cursor-pointer"
-              >
-                <Handshake className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
-                <span>
-                  {activeRole === 'FARMER' || activeRole === 'BUYER'
-                    ? 'Kết nối của tôi'
-                    : 'Quy trình 4 bước'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollToSection('output-support-faq-section')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-stone-700 bg-stone-50 hover:bg-[#E9F7EE] hover:text-[#063D2C] border border-stone-200/80 transition-colors cursor-pointer"
-              >
-                <HelpCircle className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
-                <span>Hướng dẫn & FAQ</span>
-              </button>
-            </div>
-
-            {hasActiveFilters && (
-              <button
-                type="button"
-                data-testid="output-support-reset-filters-btn"
-                onClick={handleResetPublicFilters}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#087F5B] hover:text-[#063D2C] cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Xóa bộ lọc</span>
-              </button>
-            )}
-          </div>
-
-          {/* 4 Real API-backed Filters + Force Refresh */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
             <div className="lg:col-span-3 space-y-1">
               <label
                 htmlFor="public-filter-province"
-                className="block text-[11px] font-semibold text-stone-600"
+                className="block text-xs font-semibold text-stone-600"
               >
-                Tỉnh/Thành (8 tỉnh Nam Bộ)
+                Tỉnh / Thành phố
               </label>
               <select
                 id="public-filter-province"
@@ -2734,7 +1938,7 @@ export function OutputSupportPage() {
                 }
                 className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-stone-300 bg-white text-sm text-stone-800 focus:outline-none focus:ring-2 focus:ring-[#087F5B]/25 focus:border-[#087F5B]"
               >
-                <option value="">Tất cả 8 tỉnh/thành Nam Bộ</option>
+                <option value="">Tất cả 8 tỉnh Nam Bộ</option>
                 {canonicalProvinces.map((p) => (
                   <option key={p.code} value={p.code}>
                     {p.name}
@@ -2746,7 +1950,7 @@ export function OutputSupportPage() {
             <div className="lg:col-span-2 space-y-1">
               <label
                 htmlFor="public-filter-category"
-                className="block text-[11px] font-semibold text-stone-600"
+                className="block text-xs font-semibold text-stone-600"
               >
                 Nhóm sản phẩm
               </label>
@@ -2790,7 +1994,7 @@ export function OutputSupportPage() {
             <div className="lg:col-span-3 space-y-1">
               <label
                 htmlFor="public-filter-crop"
-                className="block text-[11px] font-semibold text-stone-600"
+                className="block text-xs font-semibold text-stone-600"
               >
                 Cây trồng
               </label>
@@ -2820,22 +2024,22 @@ export function OutputSupportPage() {
             <div className="lg:col-span-2 space-y-1">
               <label
                 htmlFor="public-filter-harvest-month"
-                className="block text-[11px] font-semibold text-stone-600"
+                className="block text-xs font-semibold text-stone-600"
               >
                 Tháng thu hoạch
               </label>
-              <input
+              <VietnameseMonthPicker
                 id="public-filter-harvest-month"
                 data-testid="public-filter-harvest-month"
-                type="month"
                 value={publicFilters.harvestMonth}
-                onChange={(e) =>
+                onChange={(val) =>
                   setPublicFilters((prev) => ({
                     ...prev,
-                    harvestMonth: sanitizeMonthInput(e.target.value),
+                    harvestMonth: sanitizeMonthInput(val),
                   }))
                 }
-                className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-stone-300 bg-white text-sm text-stone-800 focus:outline-none focus:ring-2 focus:ring-[#087F5B]/25 focus:border-[#087F5B]"
+                placeholder="Chọn tháng / năm"
+                className="!rounded-xl !border-stone-300"
               />
             </div>
 
@@ -2889,83 +2093,83 @@ export function OutputSupportPage() {
           )}
 
           {hasActiveFilters && (
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-stone-600">
-              <span>Đang lọc:</span>
-              {publicFilters.provinceCode && (
-                <Badge variant="info" size="sm">
-                  {normalizeSouthernProvinceDisplayName(publicFilters.provinceCode)}
-                </Badge>
-              )}
-              {publicFilters.category && (
-                <Badge variant="info" size="sm">
-                  {categories.find((c) => c.key === publicFilters.category)?.name ||
-                    publicFilters.category}
-                </Badge>
-              )}
-              {publicFilters.cropId && (
-                <Badge variant="info" size="sm">
-                  {allCrops.find((c) => String(c.id) === publicFilters.cropId)?.common_name ||
-                    `Cây #${publicFilters.cropId}`}
-                </Badge>
-              )}
-              {publicFilters.harvestMonth && (
-                <Badge variant="info" size="sm">
-                  {formatHarvestMonthLabel(publicFilters.harvestMonth)}
-                </Badge>
-              )}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-stone-100 text-xs text-stone-600">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span>Đang lọc:</span>
+                {publicFilters.provinceCode && (
+                  <Badge variant="info" size="sm">
+                    {normalizeSouthernProvinceDisplayName(publicFilters.provinceCode)}
+                  </Badge>
+                )}
+                {publicFilters.category && (
+                  <Badge variant="info" size="sm">
+                    {categories.find((c) => c.key === publicFilters.category)?.name ||
+                      publicFilters.category}
+                  </Badge>
+                )}
+                {publicFilters.cropId && (
+                  <Badge variant="info" size="sm">
+                    {allCrops.find((c) => String(c.id) === publicFilters.cropId)?.common_name ||
+                      `Cây #${publicFilters.cropId}`}
+                  </Badge>
+                )}
+                {publicFilters.harvestMonth && (
+                  <Badge variant="info" size="sm">
+                    {formatHarvestMonthLabel(publicFilters.harvestMonth)}
+                  </Badge>
+                )}
+              </div>
+
+              <button
+                type="button"
+                data-testid="output-support-reset-filters-btn"
+                onClick={handleResetPublicFilters}
+                className="inline-flex items-center gap-1.5 font-semibold text-[#087F5B] hover:text-[#063D2C] cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Xóa bộ lọc</span>
+              </button>
             </div>
           )}
         </section>
 
-        {/* Part 2 — Main Two-Column Content (7:5 on Desktop, natural card height via items-start) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-7 flex flex-col">
-            {authLoading ? (
-              <Skeleton variant="rectangular" height={340} className="rounded-2xl" />
-            ) : activeRole === 'FARMER' && activeUserId ? (
-              <FarmerDemandsWorkspaceCard
-                key={`farmer-${activeUserId}`}
-                publicFilters={publicFilters}
-                onSummaryLoaded={setFarmerSummary}
-              />
-            ) : activeRole === 'BUYER' && activeUserId ? (
-              <BuyerSuppliesWorkspaceCard
-                key={`buyer-${activeUserId}`}
-                publicFilters={publicFilters}
-                onDashboardLoaded={setBuyerSummary}
-              />
-            ) : activeRole === 'ADMIN' && activeUserId ? (
-              <AdminWorkspaceCard key={`admin-${activeUserId}`} />
-            ) : (
-              <GuestConnectionCard />
-            )}
-          </div>
-
-          <div className="lg:col-span-5 flex flex-col">
-            <RegionalSupplyStatsCard
-              role={activeRole}
-              filters={publicFilters}
-              statsStatus={statsStatus}
-              statsErrorMessage={statsErrorMessage}
-              supplyData={supplyData}
-              presenceProvinces={presenceProvinces}
-              isRefreshing={isManualRefreshing}
-              onSelectProvince={handleSelectProvinceFromMap}
-              onResetFilters={handleResetPublicFilters}
-              onForceRefresh={handleForceRefreshStats}
+        {/* Part 3 — Full-Width Role Workspace */}
+        <div className="flex flex-col">
+          {authLoading ? (
+            <Skeleton variant="rectangular" height={340} className="rounded-2xl" />
+          ) : activeRole === 'FARMER' && activeUserId ? (
+            <FarmerDemandsWorkspaceCard
+              key={`farmer-${activeUserId}`}
+              publicFilters={publicFilters}
+              onSummaryLoaded={setFarmerSummary}
             />
-          </div>
+          ) : activeRole === 'BUYER' && activeUserId ? (
+            <BuyerSuppliesWorkspaceCard
+              key={`buyer-${activeUserId}`}
+              publicFilters={publicFilters}
+              onDashboardLoaded={setBuyerSummary}
+            />
+          ) : activeRole === 'ADMIN' && activeUserId ? (
+            <AdminWorkspaceCard key={`admin-${activeUserId}`} />
+          ) : (
+            <GuestConnectionCard />
+          )}
         </div>
 
-        {/* Part 3 — Role-Aware Summary Strip (or 4-Step Process for Guest/Admin) */}
-        <RoleSummaryStrip
-          role={activeRole}
-          farmerSummary={farmerSummary}
-          buyerSummary={buyerSummary}
-        />
-
-        {/* Part 4 — Compact Bottom FAQ */}
-        <CompactFaqBar expandedFaq={expandedFaq} onToggleFaq={handleToggleFaq} />
+        {/* Part 4 — Compact Guide Link */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200/80 bg-white/80 px-4 py-3 text-xs text-stone-600">
+          <span>
+            Cần xem lại quy trình kiểm duyệt, giữ chỗ sản lượng và quy định bảo mật liên hệ?
+          </span>
+          <Link
+            to="/guide"
+            className="inline-flex items-center gap-1.5 font-semibold text-[#087F5B] hover:text-[#063D2C]"
+          >
+            <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Xem hướng dẫn sử dụng</span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </Link>
+        </div>
       </div>
     </div>
   )

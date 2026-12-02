@@ -13,6 +13,7 @@ import {
 } from '../../components/ui'
 import { adminPortalService } from '../../services/api/adminPortalService'
 import { formatKgValue, parseApiValidationError } from '../../utils/apiError'
+import { formatViDate } from '../../features/farming/constants/farmerLabels'
 import { formatAdminDateTime } from '../../types/adminPortal'
 import type {
   AgreementStatus,
@@ -159,15 +160,14 @@ export function AdminConnectionsPage() {
   }
 
   return (
-    <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200/80">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold font-heading text-slate-900">
+          <h1 className="text-2xl sm:text-3xl font-bold font-heading text-[var(--color-text-primary)] tracking-tight">
             Giám sát kết nối
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
-            Theo dõi đề nghị thu mua và thỏa thuận cam kết giữa nông dân và thương nhân theo chế độ
-            chỉ xem.
+          <p className="text-sm text-[var(--color-text-secondary)] mt-1">
+            Chế độ chỉ xem — theo dõi đề nghị và thỏa thuận giữa nông dân và thương nhân (không mở SĐT riêng tư).
           </p>
         </div>
 
@@ -190,13 +190,6 @@ export function AdminConnectionsPage() {
           Tải lại
         </Button>
       </div>
-
-      <Alert variant="info">
-        <span className="text-xs">
-          Màn hình chỉ xem để giám sát tiến độ kết nối. Quản trị viên không chỉnh sửa thỏa thuận và
-          không xem thông tin liên hệ riêng tư của hai bên.
-        </span>
-      </Alert>
 
       {/* Tabs */}
       <div
@@ -365,16 +358,21 @@ export function AdminConnectionsPage() {
                         <strong className="text-slate-900">{p.buyer_summary.company_name}</strong>
                       </div>
                       <div>
-                        <span className="text-slate-500 block">Khối lượng &amp; giá đề nghị</span>
-                        <strong className="text-slate-900">
-                          {formatKgValue(p.proposed_quantity_kg)} • {p.proposed_price}
+                        <span className="text-slate-500 block">Khối lượng &amp; giá</span>
+                        <strong className="text-sm font-bold text-slate-900 tabular-nums">
+                          {formatKgValue(p.proposed_quantity_kg)}
                         </strong>
+                        <span className="text-slate-600"> • {p.proposed_price}</span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block">Dự kiến thu mua</span>
-                        <strong className="text-slate-900">
-                          {p.pickup_date} ({PICKUP_METHOD_LABEL[p.pickup_method] ?? p.pickup_method})
+                        <span className="text-slate-500 block">Dự kiến nhận hàng</span>
+                        <strong className="text-slate-900 tabular-nums">
+                          {formatViDate(p.pickup_date)}
                         </strong>
+                        <span className="text-slate-600">
+                          {' '}
+                          ({PICKUP_METHOD_LABEL[p.pickup_method] ?? p.pickup_method})
+                        </span>
                       </div>
                     </div>
 
@@ -477,63 +475,58 @@ export function AdminConnectionsPage() {
                         <strong className="text-slate-900">{a.buyer_summary.company_name}</strong>
                       </div>
                       <div>
-                        <span className="text-slate-500 block">Khối lượng &amp; đơn giá</span>
-                        <strong className="text-slate-900">
-                          {formatKgValue(a.agreed_quantity_kg)} • {a.agreed_price}
+                        <span className="text-slate-500 block">Khối lượng &amp; giá</span>
+                        <strong className="text-sm font-bold text-slate-900 tabular-nums">
+                          {formatKgValue(a.agreed_quantity_kg)}
                         </strong>
+                        <span className="text-slate-600"> • {a.agreed_price}</span>
                       </div>
                       <div>
                         <span className="text-slate-500 block">Ngày giao dự kiến</span>
-                        <strong className="text-slate-900">
-                          {a.agreed_pickup_date} (
-                          {PICKUP_METHOD_LABEL[a.agreed_pickup_method] ?? a.agreed_pickup_method})
+                        <strong className="text-slate-900 tabular-nums">
+                          {formatViDate(a.agreed_pickup_date)}
                         </strong>
+                        <span className="text-slate-600">
+                          {' '}
+                          ({PICKUP_METHOD_LABEL[a.agreed_pickup_method] ?? a.agreed_pickup_method})
+                        </span>
                       </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
                       <span>
-                        <strong>Nông dân xác nhận:</strong>{' '}
-                        {a.farmer_confirmed_at ? formatAdminDateTime(a.farmer_confirmed_at) : 'Chưa'}
+                        Xác nhận:{' '}
+                        <strong className="text-slate-800">
+                          NV {a.farmer_confirmed_at ? '✓' : '—'} · TN{' '}
+                          {a.buyer_confirmed_at ? '✓' : '—'}
+                        </strong>
+                        {a.confirmed_at && (
+                          <span className="text-slate-500">
+                            {' '}
+                            ({formatAdminDateTime(a.confirmed_at)})
+                          </span>
+                        )}
                       </span>
-                      <span>
-                        <strong>Thương nhân xác nhận:</strong>{' '}
-                        {a.buyer_confirmed_at ? formatAdminDateTime(a.buyer_confirmed_at) : 'Chưa'}
-                      </span>
-                      {a.confirmed_at && (
-                        <span>
-                          <strong>Xác nhận hai bên:</strong>{' '}
-                          {formatAdminDateTime(a.confirmed_at)}
+                      {(a.status === 'CONFIRMED' ||
+                        a.status === 'COMPLETED' ||
+                        a.farmer_completed_at ||
+                        a.buyer_completed_at ||
+                        a.completed_at) && (
+                        <span className="text-emerald-800">
+                          Hoàn tất:{' '}
+                          <strong>
+                            NV {a.farmer_completed_at ? '✓' : '—'} · TN{' '}
+                            {a.buyer_completed_at ? '✓' : '—'}
+                          </strong>
+                          {a.completed_at && (
+                            <span className="text-emerald-700/80">
+                              {' '}
+                              ({formatAdminDateTime(a.completed_at)})
+                            </span>
+                          )}
                         </span>
                       )}
                     </div>
-
-                    {(a.status === 'CONFIRMED' ||
-                      a.status === 'COMPLETED' ||
-                      a.farmer_completed_at ||
-                      a.buyer_completed_at ||
-                      a.completed_at) && (
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-emerald-800 bg-emerald-50/60 rounded-[var(--radius-md,8px)] border border-emerald-100 px-3 py-2">
-                        <span>
-                          <strong>Nông dân báo hoàn tất:</strong>{' '}
-                          {a.farmer_completed_at
-                            ? formatAdminDateTime(a.farmer_completed_at)
-                            : 'Chưa'}
-                        </span>
-                        <span>
-                          <strong>Thương nhân báo hoàn tất:</strong>{' '}
-                          {a.buyer_completed_at
-                            ? formatAdminDateTime(a.buyer_completed_at)
-                            : 'Chưa'}
-                        </span>
-                        {a.completed_at && (
-                          <span>
-                            <strong>Hoàn tất hai chiều:</strong>{' '}
-                            {formatAdminDateTime(a.completed_at)}
-                          </span>
-                        )}
-                      </div>
-                    )}
 
                     {a.cancellation_reason && (
                       <div className="text-xs text-red-700">

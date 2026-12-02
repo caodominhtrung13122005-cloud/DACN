@@ -6,16 +6,17 @@ import {
   Check,
   ChevronDown,
   Handshake,
-  Lock,
+  Leaf,
   Map as MapIcon,
   MapPin,
-  MessageSquare,
-  RefreshCw,
+  Package,
   ShieldCheck,
   Sprout,
-  Store,
+  Truck,
 } from 'lucide-react'
-import guestHeroImg from '../../../assets/output-support-guest-hero.jpg'
+import guestHeroImg from '../../../assets/output-support-hero-vn.jpg'
+import farmerNeedImg from '../../../assets/output-support-card-farmer.jpg'
+import buyerNeedImg from '../../../assets/output-support-card-buyer.jpg'
 import {
   normalizeSouthernProvinceDisplayName,
   SOUTHERN_PROVINCE_CODES,
@@ -39,8 +40,10 @@ export interface GuestPublishedSupplyData {
   availableQuantityKg: string
 }
 
-export interface OutputSupportGuestViewProps {
-  statsStatus: 'loading' | 'ready' | 'presence' | 'insufficient' | 'error'
+export type GuestStatsStatus = 'loading' | 'ready' | 'presence' | 'insufficient' | 'error'
+
+interface OutputSupportGuestViewProps {
+  statsStatus: GuestStatsStatus
   statsErrorMessage: string | null
   supplyData: GuestPublishedSupplyData | null
   presenceProvinces: PublicMapSupplyPresenceItem[]
@@ -48,72 +51,64 @@ export interface OutputSupportGuestViewProps {
   onForceRefresh: () => void
 }
 
+const SHORT_PROVINCE_NAMES: Readonly<Record<string, string>> = {
+  '75': 'Đồng Nai',
+  '79': 'TP.HCM',
+  '80': 'Tây Ninh',
+  '82': 'Đồng Tháp',
+  '86': 'Vĩnh Long',
+  '91': 'An Giang',
+  '92': 'Cần Thơ',
+  '96': 'Cà Mau',
+}
+
 const PROCESS_STEPS = [
   {
-    number: '01',
-    icon: Sprout,
-    title: 'Đăng nguồn cung / nhu cầu',
-    copy: 'Nhà vườn khai báo sản lượng dự kiến theo mùa vụ; đơn vị thu mua đăng nhu cầu cần tìm.',
+    step: 'Bước 1',
+    title: 'Đăng thông tin',
+    copy: 'Nguồn cung hoặc nhu cầu',
   },
   {
-    number: '02',
-    icon: ShieldCheck,
-    title: 'Quản trị kiểm duyệt',
-    copy: 'Tin nguồn cung và nhu cầu được kiểm tra trước khi hiển thị cho đúng vai trò.',
+    step: 'Bước 2',
+    title: 'Kiểm duyệt',
+    copy: 'Quản trị kiểm tra tin',
   },
   {
-    number: '03',
-    icon: MessageSquare,
-    title: 'Đề nghị & phản hồi',
-    copy: 'Đơn vị thu mua gửi đề nghị; nhà vườn chủ động chấp nhận hoặc từ chối.',
+    step: 'Bước 3',
+    title: 'Gửi đề nghị',
+    copy: 'Hai bên trao đổi đề nghị',
   },
   {
-    number: '04',
-    icon: Handshake,
-    title: 'Xác nhận kết nối',
-    copy: 'Hai bên xác nhận thỏa thuận trên hệ thống trước khi mở thông tin liên hệ.',
-  },
-] as const
-
-const PRIVACY_NOTES = [
-  {
-    icon: MapPin,
-    text: 'Tọa độ GPS vườn mặc định riêng tư; xác nhận thỏa thuận không tự công khai GPS.',
-  },
-  {
-    icon: Lock,
-    text: 'Số điện thoại chỉ mở sau khi hai bên xác nhận thỏa thuận và có ghi nhật ký truy cập.',
-  },
-  {
-    icon: ShieldCheck,
-    text: 'Kết nối cung — cầu có kiểm soát; không có giỏ hàng hay thanh toán trung gian.',
+    step: 'Bước 4',
+    title: 'Kết nối',
+    copy: 'Xác nhận và mở liên hệ',
   },
 ] as const
 
 const GUEST_FAQS = [
   {
     id: 'contact-unlock',
-    question: 'Khi nào hai bên xem được số điện thoại của nhau?',
+    question: 'Khi nào tôi có thể liên hệ với đối tác?',
     answer:
-      'Thông tin liên hệ chỉ được mở sau khi cả nhà vườn và đơn vị thu mua cùng xác nhận thỏa thuận hợp lệ trên hệ thống. Mỗi lượt mở liên hệ đều được ghi nhận lịch sử truy cập.',
+      'Số điện thoại và Zalo chỉ được mở sau khi cả nhà vườn và thương nhân cùng xác nhận thỏa thuận trên hệ thống. Mỗi lượt mở liên hệ đều được ghi lịch sử truy cập.',
   },
   {
     id: 'gps-privacy',
-    question: 'Tọa độ vườn riêng tư có bị hiển thị công khai không?',
+    question: 'Thông tin vùng trồng có được bảo mật không?',
     answer:
-      'Không. Tọa độ GPS chính xác luôn tuân theo cài đặt riêng tư của chủ vườn. Trang công khai chỉ hiển thị trạng thái "Có nguồn cung" hoặc thống kê nguồn cung tổng hợp theo cấp tỉnh/thành khi đủ điều kiện công bố.',
+      'Có. Tọa độ GPS và thông tin vườn mặc định ở chế độ riêng tư. Trang công khai chỉ tổng hợp số liệu cấp tỉnh/thành từ những tin đã duyệt và được nhà vườn đồng ý công bố.',
   },
   {
     id: 'proposal-reserve',
-    question: 'Gửi đề nghị thu mua có giữ chỗ sản lượng ngay không?',
+    question: 'Gửi đề nghị có giữ chỗ sản lượng ngay không?',
     answer:
-      'Chưa. Đề nghị đang chờ phản hồi không trừ khối lượng khả dụng. Sản lượng chỉ được giữ chỗ khi nhà vườn bấm chấp nhận đề nghị.',
+      'Chưa. Đề nghị đang chờ phản hồi không trừ khối lượng nguồn cung; sản lượng chỉ được giữ chỗ khi nhà vườn bấm chấp nhận đề nghị.',
   },
   {
     id: 'agreement-scope',
-    question: 'Thỏa thuận trên MEKAGREEN có thay thế hợp đồng mua bán không?',
+    question: 'Thỏa thuận có thay thế hợp đồng mua bán không?',
     answer:
-      'Không. Thỏa thuận chỉ ghi nhận kết nối thông tin giữa hai bên. Hợp đồng pháp lý, giao nhận thực tế và thanh toán do hai bên trực tiếp thực hiện.',
+      'Không. MEKAGREEN hỗ trợ kết nối thông tin cung — cầu có kiểm soát. Việc ký hợp đồng pháp lý, giao nhận và thanh toán do hai bên tự thực hiện.',
   },
 ] as const
 
@@ -122,12 +117,9 @@ export function OutputSupportGuestView({
   statsErrorMessage,
   supplyData,
   presenceProvinces,
-  isRefreshing,
   onForceRefresh,
 }: OutputSupportGuestViewProps) {
-  const [openFaqId, setOpenFaqId] = useState<string | null>(null)
-  const [selectedProvinceCode, setSelectedProvinceCode] = useState<string | null>(null)
-  const [showAllCoverage, setShowAllCoverage] = useState(false)
+  const [openFaqId, setOpenFaqId] = useState<string | null>(GUEST_FAQS[0].id)
 
   const disclosedMap = useMemo(() => {
     const map = new Map<string, GuestDisclosedProvinceItem>()
@@ -147,59 +139,33 @@ export function OutputSupportGuestView({
     return map
   }, [presenceProvinces, disclosedMap])
 
-  const allProvinceItems = useMemo(
+  const provinceItems = useMemo(
     () =>
       SOUTHERN_PROVINCE_CODES.map((code) => {
         const disclosed = disclosedMap.get(code) ?? null
         const presence = presenceMap.get(code) ?? null
-        const name = normalizeSouthernProvinceDisplayName(
+        const fullName = normalizeSouthernProvinceDisplayName(
           code,
           disclosed?.provinceName ?? presence?.province_name ?? null,
         )
+        const shortName = SHORT_PROVINCE_NAMES[code] ?? fullName
         const level: 'aggregate' | 'presence' | 'none' = disclosed
           ? 'aggregate'
           : presence
             ? 'presence'
             : 'none'
-        return { code, name, level, disclosed, presence }
+        return { code, shortName, fullName, level, disclosed, presence }
       }),
     [disclosedMap, presenceMap],
   )
 
-  const publishedProvinces = useMemo(
-    () => [
-      ...allProvinceItems.filter((item) => item.level === 'aggregate'),
-      ...allProvinceItems.filter((item) => item.level === 'presence'),
-    ],
-    [allProvinceItems],
+  const publishedCount = useMemo(
+    () => provinceItems.filter((p) => p.level !== 'none').length,
+    [provinceItems],
   )
 
-  const undisclosedProvinces = useMemo(
-    () => allProvinceItems.filter((item) => item.level === 'none'),
-    [allProvinceItems],
-  )
-
-  const aggregateCount = disclosedMap.size
-  const presenceCount = presenceMap.size
-  const hasPublishedData = publishedProvinces.length > 0
-
-  const activeSelectedCode =
-    selectedProvinceCode && publishedProvinces.some((p) => p.code === selectedProvinceCode)
-      ? selectedProvinceCode
-      : null
-
-  const selectedProvince = useMemo(
-    () => publishedProvinces.find((item) => item.code === activeSelectedCode) ?? null,
-    [publishedProvinces, activeSelectedCode],
-  )
-
-  const mapLinkHref = activeSelectedCode ? `/map?province=${activeSelectedCode}` : '/map'
-
-  const scrollToRoles = () => {
-    document.getElementById('guest-roles-section')?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'start',
-    })
+  const scrollToSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   return (
@@ -208,659 +174,556 @@ export function OutputSupportGuestView({
       className="bg-[var(--color-bg-page)] text-[var(--color-text-primary)] overflow-x-clip"
     >
       {/* =================================================================== */}
-      {/* SECTION 1 — HERO (12-COL GRID, CLEAR PHOTO, TIGHT 8PX RHYTHM)       */}
+      {/* SECTION 1 — FULL-BLEED EDITORIAL HERO WITH ORGANIC WAVE TRANSITION  */}
       {/* =================================================================== */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6">
-        <div className="relative overflow-hidden rounded-2xl border border-[var(--color-border-subtle)] bg-[#EEF3EC] shadow-[var(--shadow-subtle)]">
-          {/* Mobile: Crisp un-fogged 16:9 photo matching native aspect ratio (zero gap strip) */}
-          <div className="sm:hidden aspect-video w-full overflow-hidden bg-[#E5ECE3]">
-            <img
-              src={guestHeroImg}
-              alt="Nhà vườn và chuyên viên MEKAGREEN trao đổi tại vườn xoài Nam Bộ"
-              className="w-full !h-full object-cover object-[58%_25%]"
-            />
-          </div>
-
-          {/* Tablet & Desktop: Background photo with refined left-focused veil keeping faces & mangoes vivid */}
+      <section className="relative w-full overflow-hidden bg-[#F5F9F4]">
+        {/* Mobile: Clean 16:9 photo header */}
+        <div className="sm:hidden aspect-video w-full overflow-hidden bg-[#E9F2EC]">
           <img
             src={guestHeroImg}
-            alt=""
-            aria-hidden="true"
-            className="hidden sm:block absolute inset-0 w-full h-full object-cover object-[68%_center] lg:object-[72%_center]"
+            alt="Nhà vườn và chuyên viên nông nghiệp trao đổi tại vườn xoài Nam Bộ"
+            className="w-full h-full object-cover object-[72%_25%]"
           />
-          <div
-            aria-hidden="true"
-            className="hidden sm:block lg:hidden absolute inset-0"
-            style={{
-              background:
-                'linear-gradient(90deg, rgba(250,250,247,0.97) 0%, rgba(250,250,247,0.90) 44%, rgba(250,250,247,0.28) 68%, rgba(250,250,247,0.0) 88%)',
-            }}
-          />
-          <div
-            aria-hidden="true"
-            className="hidden lg:block absolute inset-0"
-            style={{
-              background:
-                'linear-gradient(90deg, rgba(250,250,247,0.97) 0%, rgba(250,250,247,0.88) 36%, rgba(250,250,247,0.16) 54%, rgba(250,250,247,0.0) 70%)',
-            }}
-          />
+        </div>
 
-          <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 items-center sm:min-h-[420px] lg:min-h-[472px] p-6 sm:p-10 lg:px-12 lg:py-12">
-            <div className="lg:col-span-6 max-w-[540px] space-y-4">
-              <div className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-white/95 border border-[var(--color-border-subtle)] text-[#087F5B] text-xs font-semibold shadow-[var(--shadow-subtle)]">
-                <span className="w-6 h-6 rounded-full bg-[#087F5B] text-white inline-flex items-center justify-center shrink-0">
-                  <Handshake className="w-3.5 h-3.5" aria-hidden="true" />
-                </span>
-                <span>MEKAGREEN · Hỗ trợ đầu ra</span>
-              </div>
+        {/* Tablet & Desktop: Right-anchored photo sized to hero height so mangoes & tablet stay fully visible */}
+        <div className="hidden sm:block absolute inset-0 pointer-events-none select-none bg-[#F6FAF5]">
+          <div className="absolute inset-y-0 right-0 w-[76%] md:w-[70%] lg:w-[64%] xl:w-[60%] max-w-[960px]">
+            <img
+              src={guestHeroImg}
+              alt=""
+              aria-hidden="true"
+              className="w-full h-full object-cover object-[72%_52%]"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0"
+              style={{
+                background:
+                  'linear-gradient(90deg, #F6FAF5 0%, rgba(246,250,245,0.92) 14%, rgba(246,250,245,0.45) 30%, rgba(246,250,245,0.0) 48%)',
+              }}
+            />
+          </div>
+        </div>
 
-              <h1 className="font-heading text-3xl sm:text-4xl lg:text-[44px] font-extrabold leading-[1.12] tracking-[-0.025em] text-[#063D2C]">
-                Nông sản có đầu ra.
-                <span className="block text-[#087F5B] mt-1">Thu mua có nguồn hàng.</span>
-              </h1>
+        <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-7 pb-14 sm:pt-12 sm:pb-20 lg:pt-14 lg:pb-24">
+          <div className="max-w-[540px] space-y-5">
+            <span className="inline-block text-xs font-bold uppercase tracking-[0.12em] text-[#087F5B]">
+              Hỗ trợ đầu ra · Nông sản Nam Bộ
+            </span>
 
-              <p className="text-sm sm:text-base text-[var(--color-text-secondary)] leading-relaxed max-w-[460px]">
-                Kết nối cung — cầu nông sản Nam Bộ có kiểm duyệt, rõ ràng sản lượng và mở liên hệ có
-                kiểm soát giữa nhà vườn với đơn vị thu mua.
-              </p>
-
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={scrollToRoles}
-                  data-testid="guest-hero-farmer-cta"
-                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 rounded-[var(--radius-md)] bg-[#087F5B] hover:bg-[#063D2C] text-white text-sm font-semibold shadow-[var(--shadow-subtle)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087F5B]"
+            <h1 className="font-heading text-3xl sm:text-[42px] lg:text-[48px] font-extrabold leading-[1.12] tracking-[-0.025em] text-[#063D2C]">
+              Kết nối đầu ra cho{' '}
+              <span className="relative inline-block">
+                <span>nông sản Nam Bộ</span>
+                <svg
+                  viewBox="0 0 260 12"
+                  fill="none"
+                  aria-hidden="true"
+                  className="w-full h-2.5 -mt-1 text-[#7BC47F]/70"
+                  preserveAspectRatio="none"
                 >
-                  <Sprout className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Tôi là nông dân</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                </button>
+                  <path
+                    d="M3 8.5C65 2.5 180 2 257 7.5"
+                    stroke="currentColor"
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </span>
+            </h1>
 
-                <button
-                  type="button"
-                  onClick={scrollToRoles}
-                  data-testid="guest-hero-buyer-cta"
-                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 rounded-[var(--radius-md)] bg-white hover:bg-[#F4F8F4] border border-[var(--color-border-default)] text-[#063D2C] text-sm font-semibold shadow-[var(--shadow-subtle)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087F5B]"
-                >
-                  <Store className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Tôi là đơn vị thu mua</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                </button>
+            <p className="text-[15px] sm:text-base text-slate-600 leading-relaxed max-w-[460px]">
+              Giúp nhà vườn tìm đầu ra ổn định, và giúp thương nhân tiếp cận nguồn cung phù hợp, rõ
+              ràng từ mùa vụ.
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => scrollToSection('guest-roles-section')}
+                data-testid="guest-hero-farmer-cta"
+                className="min-h-[48px] inline-flex items-center justify-center gap-2 px-7 rounded-full bg-[#087F5B] hover:bg-[#063D2C] text-white text-[15px] font-semibold shadow-[0_6px_18px_rgba(8,127,91,0.24)] transition-all cursor-pointer"
+              >
+                <span>Bắt đầu kết nối</span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => scrollToSection('guest-process-section')}
+                data-testid="guest-hero-buyer-cta"
+                className="min-h-[48px] inline-flex items-center justify-center gap-2 px-6 rounded-full bg-white/95 hover:bg-white border border-emerald-900/20 text-[#063D2C] text-[15px] font-semibold shadow-2xs transition-colors cursor-pointer"
+              >
+                <span>Xem cách hoạt động</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 pt-3 max-w-[480px]">
+              <div className="flex items-center gap-2 text-xs text-[#063D2C]/85 font-medium leading-snug">
+                <span className="w-8 h-8 rounded-full bg-white/90 border border-emerald-900/10 text-[#087F5B] inline-flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <span>Kiểm duyệt rõ ràng</span>
               </div>
-
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs font-medium text-[var(--color-text-muted)]">
-                <span className="inline-flex items-center gap-1.5">
-                  <Check className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
-                  Nguồn cung kiểm duyệt
+              <div className="flex items-center gap-2 text-xs text-[#063D2C]/85 font-medium leading-snug">
+                <span className="w-8 h-8 rounded-full bg-white/90 border border-emerald-900/10 text-[#087F5B] inline-flex items-center justify-center shrink-0">
+                  <Package className="w-4 h-4" aria-hidden="true" />
                 </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Check className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
-                  Nhu cầu rõ ràng
+                <span>Nguồn cung từ mùa vụ</span>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-[#063D2C]/85 font-medium leading-snug">
+                <span className="w-8 h-8 rounded-full bg-white/90 border border-emerald-900/10 text-[#087F5B] inline-flex items-center justify-center shrink-0">
+                  <Handshake className="w-4 h-4" aria-hidden="true" />
                 </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Check className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
-                  Liên hệ bảo mật
-                </span>
+                <span>Bảo mật liên hệ</span>
               </div>
             </div>
           </div>
         </div>
+
+        {/* Soft Organic Botanical Wave Transition into Page Canvas */}
+        <div className="relative z-10 w-full leading-none -mt-6 sm:-mt-10 pointer-events-none select-none">
+          <svg
+            viewBox="0 0 1440 76"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+            className="w-full h-10 sm:h-14 lg:h-16 block"
+            preserveAspectRatio="none"
+          >
+            <path
+              d="M0 44C260 72 560 12 920 34C1160 48 1320 26 1440 14V76H0V44Z"
+              fill="#4FA962"
+              fillOpacity="0.22"
+            />
+            <path
+              d="M0 54C320 20 680 68 1060 42C1240 30 1360 36 1440 40V76H0V54Z"
+              fill="var(--color-bg-page, #FAFAF7)"
+            />
+          </svg>
+        </div>
       </section>
 
       {/* =================================================================== */}
-      {/* SECTION 2 — CHỌN VAI TRÒ (12-COL BALANCED CARDS, CONCISE COPY)      */}
+      {/* SECTION 2 — BẠN ĐANG CẦN HỖ TRỢ GÌ? (2 CURVED-WAVE PHOTO CARDS)     */}
       {/* =================================================================== */}
       <section
         id="guest-roles-section"
         data-testid="output-support-role-guest"
-        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16"
+        className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 sm:pt-8 sm:pb-16"
       >
-        <div className="max-w-2xl mx-auto text-center space-y-2 mb-8">
-          <span className="inline-block text-xs font-semibold tracking-[0.1em] text-[#087F5B] uppercase">
-            Chọn đúng vai trò
-          </span>
-          <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#063D2C] tracking-[-0.02em]">
-            Bắt đầu theo nhu cầu của bạn
+        <div className="max-w-xl mx-auto text-center space-y-2 mb-8 sm:mb-10">
+          <div className="inline-flex items-center justify-center text-[#4FA962]">
+            <Leaf className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <h2 className="font-heading text-[28px] sm:text-[34px] font-extrabold text-[#063D2C] tracking-[-0.02em] leading-tight">
+            Bạn đang cần hỗ trợ gì?
           </h2>
-          <p className="text-sm text-[var(--color-text-secondary)]">
-            Danh sách nguồn cung và nhu cầu thu mua chi tiết được mở sau khi đăng nhập đúng vai trò.
+          <p className="text-[15px] sm:text-base text-slate-600">
+            Chọn nhu cầu phù hợp với bạn để bắt đầu.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-          {/* Farmer Card */}
-          <article className="md:col-span-6 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-card)] p-6 sm:p-8 shadow-[var(--shadow-subtle)] hover:shadow-[var(--shadow-elevated)] transition-shadow flex flex-col justify-between gap-6">
-            <div className="space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-[var(--radius-md)] bg-[#E9F7EE] text-[#087F5B] inline-flex items-center justify-center shrink-0">
-                  <Sprout className="w-5 h-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-[#087F5B]">
-                    Dành cho nhà vườn
-                  </span>
-                  <h3 className="font-heading text-lg sm:text-xl font-bold text-[#063D2C]">
-                    Tìm đầu ra cho mùa vụ
-                  </h3>
-                </div>
-              </div>
-
-              <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">
-                Đăng sản lượng dự kiến gắn mùa vụ, xem nhu cầu thu mua đã duyệt và phản hồi đề nghị
-                trực tiếp.
-              </p>
-
-              <ul className="space-y-2 text-sm text-[var(--color-text-primary)]">
-                <li className="flex items-start gap-2">
-                  <Check className="w-4 h-4 text-[#087F5B] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>Đăng tin nguồn cung liên kết mùa vụ &amp; nhật ký canh tác</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-4 h-4 text-[#087F5B] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>Nhận gợi ý nhu cầu phù hợp và chủ động duyệt đề nghị</span>
-                </li>
-              </ul>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-7">
+          {/* Card 1: Farmer Need */}
+          <article className="group overflow-hidden rounded-[24px] border border-emerald-900/10 bg-white shadow-[0_8px_28px_rgba(6,61,44,0.06)] hover:shadow-[0_14px_36px_rgba(6,61,44,0.10)] hover:border-emerald-300 transition-all flex flex-col">
+            <div className="relative h-60 sm:h-[270px] w-full overflow-hidden bg-[#E9F2EC]">
+              <img
+                src={farmerNeedImg}
+                alt="Nông dân Nam Bộ thu hoạch sọt xoài tươi tại vườn"
+                className="w-full h-full object-cover object-[56%_36%] group-hover:scale-[1.03] transition-transform duration-500"
+              />
+              <svg
+                viewBox="0 0 600 48"
+                fill="none"
+                aria-hidden="true"
+                className="absolute bottom-0 left-0 right-0 w-full h-9 sm:h-11 block pointer-events-none"
+                preserveAspectRatio="none"
+              >
+                <path
+                  d="M0 18C140 46 420 46 600 10V48H0V18Z"
+                  fill="#E8F5EC"
+                  fillOpacity="0.65"
+                />
+                <path d="M0 28C170 48 430 48 600 18V48H0V28Z" fill="#FFFFFF" />
+              </svg>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 pt-4 border-t border-[var(--color-border-subtle)]">
+            <div className="px-6 pt-2 pb-7 sm:px-8 sm:pb-8 flex-1 flex flex-col justify-between gap-6">
+              <div className="space-y-4">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E8F5EC] text-[#063D2C] text-[11px] font-bold uppercase tracking-[0.06em]">
+                  <Sprout className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
+                  <span>Dành cho nông dân</span>
+                </span>
+
+                <h3 className="font-heading text-xl sm:text-[26px] font-extrabold text-[#063D2C] leading-snug">
+                  Tìm đầu ra cho mùa vụ
+                </h3>
+
+                <ul className="space-y-2.5 text-[15px] text-slate-700">
+                  <li className="flex items-center gap-2.5">
+                    <span className="w-5 h-5 rounded-full bg-[#E8F5EC] text-[#087F5B] inline-flex items-center justify-center shrink-0">
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                    <span>Đăng sản lượng dự kiến</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <span className="w-5 h-5 rounded-full bg-[#E8F5EC] text-[#087F5B] inline-flex items-center justify-center shrink-0">
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                    <span>Tìm nhu cầu thu mua</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <span className="w-5 h-5 rounded-full bg-[#E8F5EC] text-[#087F5B] inline-flex items-center justify-center shrink-0">
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                    <span>Kết nối với thương nhân</span>
+                  </li>
+                </ul>
+              </div>
+
               <Link
                 to="/login?redirect=/farmer/output-support"
                 data-testid="guest-login-farmer-btn"
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 rounded-[var(--radius-md)] bg-[#087F5B] hover:bg-[#063D2C] text-white text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087F5B]"
+                className="min-h-[48px] w-full inline-flex items-center justify-center gap-2 px-6 rounded-full bg-[#087F5B] hover:bg-[#063D2C] text-white text-[15px] font-semibold shadow-[0_6px_16px_rgba(8,127,91,0.22)] transition-all"
               >
-                <span>Đăng nhập Nông dân</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </Link>
-              <Link
-                to="/register"
-                className="min-h-[44px] inline-flex items-center text-sm font-semibold text-[#087F5B] hover:text-[#063D2C] underline-offset-4 hover:underline"
-              >
-                Đăng ký tài khoản
+                <span>Tôi muốn tìm đầu ra</span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </Link>
             </div>
           </article>
 
-          {/* Buyer Card */}
-          <article className="md:col-span-6 rounded-[var(--radius-lg)] border border-[#D4E6D8] bg-[#F4F8F4] p-6 sm:p-8 shadow-[var(--shadow-subtle)] hover:shadow-[var(--shadow-elevated)] transition-shadow flex flex-col justify-between gap-6">
-            <div className="space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-[var(--radius-md)] bg-white border border-[#D4E6D8] text-[#087F5B] inline-flex items-center justify-center shrink-0">
-                  <Store className="w-5 h-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-[#087F5B]">
-                    Dành cho đơn vị thu mua
-                  </span>
-                  <h3 className="font-heading text-lg sm:text-xl font-bold text-[#063D2C]">
-                    Tìm nguồn hàng đã kiểm duyệt
-                  </h3>
-                </div>
-              </div>
-
-              <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">
-                Lọc nguồn cung theo 6 nhóm cây chuẩn, tỉnh/thành và lịch thu hoạch; gửi đề nghị trực
-                tiếp đến nhà vườn.
-              </p>
-
-              <ul className="space-y-2 text-sm text-[var(--color-text-primary)]">
-                <li className="flex items-start gap-2">
-                  <Check className="w-4 h-4 text-[#087F5B] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>Đăng nhu cầu thu mua để hệ thống gợi ý tới nhà vườn</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-4 h-4 text-[#087F5B] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>Xác nhận thỏa thuận hai bên trước khi mở liên hệ</span>
-                </li>
-              </ul>
+          {/* Card 2: Buyer Need */}
+          <article className="group overflow-hidden rounded-[24px] border border-emerald-900/10 bg-white shadow-[0_8px_28px_rgba(6,61,44,0.06)] hover:shadow-[0_14px_36px_rgba(6,61,44,0.10)] hover:border-emerald-300 transition-all flex flex-col">
+            <div className="relative h-60 sm:h-[270px] w-full overflow-hidden bg-[#E9F2EC]">
+              <img
+                src={buyerNeedImg}
+                alt="Thương nhân kiểm tra nông sản tại điểm thu mua Nam Bộ"
+                className="w-full h-full object-cover object-[54%_28%] group-hover:scale-[1.03] transition-transform duration-500"
+              />
+              <svg
+                viewBox="0 0 600 48"
+                fill="none"
+                aria-hidden="true"
+                className="absolute bottom-0 left-0 right-0 w-full h-9 sm:h-11 block pointer-events-none"
+                preserveAspectRatio="none"
+              >
+                <path
+                  d="M0 18C140 46 420 46 600 10V48H0V18Z"
+                  fill="#E8F5EC"
+                  fillOpacity="0.65"
+                />
+                <path d="M0 28C170 48 430 48 600 18V48H0V28Z" fill="#FFFFFF" />
+              </svg>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 pt-4 border-t border-[#D4E6D8]">
+            <div className="px-6 pt-2 pb-7 sm:px-8 sm:pb-8 flex-1 flex flex-col justify-between gap-6">
+              <div className="space-y-4">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E8F5EC] text-[#063D2C] text-[11px] font-bold uppercase tracking-[0.06em]">
+                  <Truck className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
+                  <span>Dành cho thương nhân</span>
+                </span>
+
+                <h3 className="font-heading text-xl sm:text-[26px] font-extrabold text-[#063D2C] leading-snug">
+                  Tìm nguồn nông sản
+                </h3>
+
+                <ul className="space-y-2.5 text-[15px] text-slate-700">
+                  <li className="flex items-center gap-2.5">
+                    <span className="w-5 h-5 rounded-full bg-[#E8F5EC] text-[#087F5B] inline-flex items-center justify-center shrink-0">
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                    <span>Tìm nguồn cung đã duyệt</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <span className="w-5 h-5 rounded-full bg-[#E8F5EC] text-[#087F5B] inline-flex items-center justify-center shrink-0">
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                    <span>Đăng nhu cầu thu mua</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <span className="w-5 h-5 rounded-full bg-[#E8F5EC] text-[#087F5B] inline-flex items-center justify-center shrink-0">
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                    <span>Gửi đề nghị đến nhà vườn</span>
+                  </li>
+                </ul>
+              </div>
+
               <Link
                 to="/login?redirect=/buyer/supply"
                 data-testid="guest-login-buyer-btn"
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 rounded-[var(--radius-md)] bg-[#063D2C] hover:bg-[#087F5B] text-white text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087F5B]"
+                className="min-h-[48px] w-full inline-flex items-center justify-center gap-2 px-6 rounded-full bg-[#063D2C] hover:bg-[#087F5B] text-white text-[15px] font-semibold shadow-[0_6px_16px_rgba(6,61,44,0.20)] transition-all"
               >
-                <span>Đăng nhập Thương nhân</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </Link>
-              <Link
-                to="/register"
-                className="min-h-[44px] inline-flex items-center text-sm font-semibold text-[#063D2C] hover:text-[#087F5B] underline-offset-4 hover:underline"
-              >
-                Đăng ký tài khoản
+                <span>Tôi muốn tìm nguồn hàng</span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </Link>
             </div>
           </article>
         </div>
+
+        <p className="text-center text-sm text-slate-600 mt-7">
+          Chưa có tài khoản?{' '}
+          <Link
+            to="/register"
+            className="font-semibold text-[#087F5B] hover:text-[#063D2C] underline-offset-4 hover:underline"
+          >
+            Đăng ký tài khoản mới
+          </Link>
+        </p>
       </section>
 
       {/* =================================================================== */}
-      {/* SECTION 3 — QUY TRÌNH 4 BƯỚC (COMPACT DARK GREEN BAND, 12-COL)      */}
-      {/* =================================================================== */}
-      <section
-        id="guest-process-section"
-        data-header-dark-zone
-        className="bg-[#063D2C] text-white"
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14 space-y-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-4 space-y-4">
-              <span className="inline-block text-xs font-semibold tracking-[0.1em] text-[#B9DE6D] uppercase">
-                Quy trình kết nối
-              </span>
-              <h2 className="font-heading text-2xl sm:text-3xl font-bold text-white leading-[1.2] tracking-[-0.02em]">
-                Từ nhu cầu đến kết nối trong 4 bước
-              </h2>
-              <p className="text-sm text-white/75 leading-relaxed">
-                Mọi tin đăng đều qua kiểm duyệt và hai bên chỉ mở liên hệ sau khi cùng xác nhận thỏa
-                thuận.
-              </p>
-              <Link
-                to="/guide"
-                className="min-h-[44px] inline-flex items-center gap-2 px-4 rounded-[var(--radius-md)] bg-[#E9F7EE] hover:bg-white text-[#063D2C] text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B9DE6D]"
-              >
-                <span>Xem hướng dẫn chi tiết</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </Link>
-            </div>
-
-            <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {PROCESS_STEPS.map((step) => {
-                const StepIcon = step.icon
-                return (
-                  <article
-                    key={step.number}
-                    className="relative p-5 rounded-[var(--radius-lg)] border border-white/12 bg-white/[0.06] space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="w-9 h-9 rounded-[var(--radius-md)] bg-[#B9DE6D]/15 text-[#B9DE6D] inline-flex items-center justify-center">
-                        <StepIcon className="w-4 h-4" aria-hidden="true" />
-                      </div>
-                      <span className="text-xs font-bold tracking-[0.08em] text-[#B9DE6D]/90">
-                        BƯỚC {step.number}
-                      </span>
-                    </div>
-                    <h3 className="font-heading text-base font-bold text-white">{step.title}</h3>
-                    <p className="text-xs sm:text-sm text-white/75 leading-relaxed">{step.copy}</p>
-                  </article>
-                )
-              })}
-            </div>
-          </div>
-
-          <div className="pt-6 border-t border-white/12 grid grid-cols-1 md:grid-cols-3 gap-4">
-            {PRIVACY_NOTES.map((item) => {
-              const NoteIcon = item.icon
-              return (
-                <div
-                  key={item.text}
-                  className="flex items-start gap-2.5 text-xs text-white/80 leading-relaxed"
-                >
-                  <NoteIcon className="w-4 h-4 text-[#B9DE6D] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{item.text}</span>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* =================================================================== */}
-      {/* SECTION 4 — NGUỒN CUNG THEO KHU VỰC (ADAPTIVE TO REAL DATA ONLY)    */}
+      {/* SECTION 3 — KHÁM PHÁ NGUỒN CUNG NAM BỘ (5:7 EDITORIAL MAP BLOCK)    */}
       {/* =================================================================== */}
       <section
         id="regional-supply-section"
         data-testid="output-support-regional-supply"
-        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16"
+        className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pb-12 lg:pb-16"
       >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Column: Context & Map CTA */}
-          <div className="lg:col-span-4 space-y-4">
-            <span className="inline-block text-xs font-semibold tracking-[0.1em] text-[#087F5B] uppercase">
-              Nguồn cung theo khu vực
-            </span>
-            <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#063D2C] leading-[1.2] tracking-[-0.02em]">
-              Phân bổ nguồn cung Nam Bộ
-            </h2>
-            <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">
-              Hiển thị thông tin nguồn cung công khai theo cấp tỉnh/thành. Danh sách chi tiết từng
-              nhà vườn chỉ mở sau khi đăng nhập tài khoản Thương nhân.
-            </p>
+        <div className="rounded-[24px] border border-emerald-900/10 bg-white p-6 sm:p-8 lg:p-10 shadow-[0_6px_24px_rgba(6,61,44,0.05)]">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+            {/* Left: Heading, Honest Status & Map CTA */}
+            <div className="lg:col-span-5 space-y-4">
+              <span className="inline-block text-xs font-bold uppercase tracking-[0.12em] text-[#087F5B]">
+                Bản đồ nông nghiệp
+              </span>
+              <h2 className="font-heading text-[26px] sm:text-[32px] font-extrabold text-[#063D2C] tracking-[-0.02em] leading-tight">
+                Khám phá nguồn cung Nam Bộ
+              </h2>
+              <p className="text-[15px] text-slate-600 leading-relaxed">
+                Theo dõi phân bổ nguồn cung nông sản theo 8 tỉnh, thành phố khu vực Nam Bộ.
+              </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Link
-                to={mapLinkHref}
-                data-testid="guest-open-map-btn"
-                className="min-h-[44px] inline-flex items-center gap-2 px-5 rounded-[var(--radius-md)] bg-[#087F5B] hover:bg-[#063D2C] text-white text-sm font-semibold shadow-[var(--shadow-subtle)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087F5B]"
+              <div className="inline-flex items-center gap-2 text-xs sm:text-sm text-slate-600">
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    publishedCount > 0 ? 'bg-[#087F5B]' : 'bg-slate-300'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {statsStatus === 'loading'
+                    ? 'Đang tải dữ liệu nguồn cung...'
+                    : publishedCount > 0
+                      ? `${publishedCount} tỉnh/thành đang có nguồn cung công khai.`
+                      : 'Chưa có dữ liệu nguồn cung công khai.'}
+                </span>
+              </div>
+
+              <div className="pt-2">
+                <Link
+                  to="/map"
+                  data-testid="guest-open-map-btn"
+                  className="min-h-[46px] inline-flex items-center justify-center gap-2 px-6 rounded-full bg-[#087F5B] hover:bg-[#063D2C] text-white text-sm sm:text-[15px] font-semibold shadow-[0_6px_16px_rgba(8,127,91,0.20)] transition-all"
+                >
+                  <MapIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Khám phá bản đồ nông nghiệp</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+
+            {/* Right: Clean 8-Province Interactive Grid */}
+            <div className="lg:col-span-7">
+              {statsStatus === 'error' ? (
+                <div className="rounded-2xl border border-red-200 bg-red-50/70 p-5 flex flex-wrap items-center justify-between gap-3 text-sm text-red-900">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0" aria-hidden="true" />
+                    <span>{statsErrorMessage || 'Chưa tải được dữ liệu nguồn cung khu vực.'}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onForceRefresh}
+                    className="font-semibold underline cursor-pointer"
+                  >
+                    Thử lại
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {provinceItems.map((item) => {
+                    const hasData = item.level !== 'none'
+                    return (
+                      <Link
+                        key={item.code}
+                        to={`/map?province=${item.code}`}
+                        className={`group rounded-2xl border px-4 py-3.5 flex items-center justify-between gap-3 transition-all ${
+                          item.level === 'aggregate'
+                            ? 'border-emerald-300 bg-[#F2FAF5] hover:border-[#087F5B] hover:shadow-xs'
+                            : item.level === 'presence'
+                              ? 'border-emerald-200/80 bg-[#F8FCF9] hover:border-[#087F5B]'
+                              : 'border-slate-200/90 bg-[#FAFAF7] hover:border-emerald-300 hover:bg-white hover:shadow-2xs'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={`w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0 transition-colors ${
+                              hasData
+                                ? 'bg-[#087F5B] text-white'
+                                : 'bg-white border border-slate-200/90 text-slate-400 group-hover:text-[#087F5B] group-hover:border-emerald-200'
+                            }`}
+                          >
+                            <MapPin className="w-4 h-4" aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="font-heading text-[15px] font-bold text-[#063D2C] truncate">
+                              {item.shortName}
+                            </div>
+                            {statsStatus === 'loading' ? (
+                              <div className="h-3.5 w-20 mt-1 rounded bg-slate-200/70 animate-pulse" />
+                            ) : item.disclosed ? (
+                              <div className="text-xs text-emerald-900 font-semibold tabular-nums mt-0.5">
+                                {formatKgValue(item.disclosed.availableQuantityKg)} ·{' '}
+                                {item.disclosed.approvedListingsCount} tin
+                              </div>
+                            ) : item.level === 'presence' ? (
+                              <div className="text-xs text-[#087F5B] font-medium mt-0.5">
+                                Có nguồn cung
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        <ArrowRight
+                          className={`w-4 h-4 shrink-0 transition-all group-hover:translate-x-0.5 ${
+                            hasData
+                              ? 'text-[#087F5B]'
+                              : 'text-slate-300 group-hover:text-[#087F5B]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =================================================================== */}
+      {/* SECTION 4 — KẾT NỐI NHƯ THẾ NÀO? (LIGHT HORIZONTAL 4-STEP FLOW)     */}
+      {/* =================================================================== */}
+      <section
+        id="guest-process-section"
+        className="bg-[#F2F8F4] border-y border-emerald-900/8"
+      >
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16 space-y-8">
+          <div className="max-w-xl mx-auto text-center space-y-1.5">
+            <h2 className="font-heading text-[28px] sm:text-[32px] font-bold text-[#063D2C] tracking-[-0.02em]">
+              Kết nối như thế nào?
+            </h2>
+            <p className="text-[15px] sm:text-base text-slate-600">Chỉ với 4 bước đơn giản.</p>
+          </div>
+
+          <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {PROCESS_STEPS.map((item, idx) => (
+              <li
+                key={item.step}
+                className="relative rounded-2xl border border-emerald-900/10 bg-white p-5 sm:p-6 shadow-[0_2px_8px_rgba(15,23,42,0.03)] space-y-2"
               >
-                <MapIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Xem bản đồ nông nghiệp</span>
+                <div className="flex items-center gap-2.5">
+                  <span className="w-7 h-7 rounded-full bg-[#087F5B] text-white font-heading text-xs font-bold inline-flex items-center justify-center shrink-0 tabular-nums">
+                    {idx + 1}
+                  </span>
+                  <span className="text-xs font-bold uppercase tracking-[0.06em] text-[#087F5B]">
+                    {item.step}
+                  </span>
+                </div>
+                <h3 className="font-heading text-base sm:text-lg font-bold text-[#063D2C] pt-1">
+                  {item.title}
+                </h3>
+                <p className="text-sm text-slate-600">{item.copy}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* =================================================================== */}
+      {/* SECTION 5 — CÂU HỎI THƯỜNG GẶP (BALANCED 12-COL EDITORIAL LAYOUT)   */}
+      {/* =================================================================== */}
+      <section
+        id="output-support-faq-section"
+        className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20"
+      >
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          {/* Left Context & Guide CTA */}
+          <div className="lg:col-span-4 space-y-4">
+            <span className="inline-block text-xs font-bold uppercase tracking-[0.12em] text-[#087F5B]">
+              Hỗ trợ &amp; Giải đáp
+            </span>
+            <h2 className="font-heading text-[28px] sm:text-[32px] font-extrabold text-[#063D2C] tracking-[-0.02em] leading-tight">
+              Câu hỏi thường gặp
+            </h2>
+            <p className="text-[15px] text-slate-600 leading-relaxed">
+              Giải đáp nhanh về bảo mật thông tin vườn, cách giữ chỗ sản lượng và phạm vi thỏa thuận
+              trên MEKAGREEN.
+            </p>
+            <div className="pt-1">
+              <Link
+                to="/guide"
+                className="min-h-[44px] inline-flex items-center gap-2 px-5 rounded-full border border-emerald-900/20 bg-white hover:bg-[#F2F8F4] text-[#063D2C] text-sm font-semibold shadow-2xs transition-colors"
+              >
+                <span>Xem hướng dẫn chi tiết</span>
                 <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </Link>
             </div>
           </div>
 
-          {/* Right Column: Adaptive Data-Driven Panel */}
-          <div className="lg:col-span-8 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-card)] p-6 shadow-[var(--shadow-subtle)] space-y-4">
-            {/* Panel Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--color-border-subtle)]">
-              <div>
-                <h3 className="font-heading text-lg font-bold text-[#063D2C]">
-                  Thống kê nguồn cung tại 8 tỉnh/thành Nam Bộ
-                </h3>
-                <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-                  {statsStatus === 'loading'
-                    ? 'Đang tải thống kê nguồn cung...'
-                    : statsStatus === 'error'
-                      ? 'Không tải được dữ liệu thống kê lúc này.'
-                      : hasPublishedData
-                        ? `${aggregateCount} tỉnh đủ điều kiện công bố số liệu · ${presenceCount} tỉnh có nguồn cung`
-                        : 'Chưa có thông tin công khai ở thời điểm hiện tại.'}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={onForceRefresh}
-                disabled={statsStatus === 'loading' || isRefreshing}
-                data-testid="output-support-refresh-stats-btn"
-                className="min-h-[38px] self-start sm:self-auto inline-flex items-center gap-1.5 px-3 rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-bg-page)] hover:bg-[#E9F7EE] text-[var(--color-text-primary)] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087F5B]"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 text-[#087F5B] ${isRefreshing ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-                <span>Làm mới</span>
-              </button>
-            </div>
-
-            {/* State 1: Error */}
-            {statsStatus === 'error' && (
-              <div
-                data-testid="output-support-stats-error"
-                className="rounded-[var(--radius-md)] border border-[var(--color-error-border)] bg-[var(--color-error-bg)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-[var(--color-error-text)]"
-              >
-                <div className="flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{statsErrorMessage || 'Không thể tải thống kê nguồn cung công khai.'}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={onForceRefresh}
-                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3 rounded-[var(--radius-md)] bg-white border border-[var(--color-error-border)] text-xs font-semibold text-[var(--color-error-text)] hover:bg-red-50 shrink-0 cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Thử lại</span>
-                </button>
-              </div>
-            )}
-
-            {/* State 2: Loading (compact 2-card skeleton, not 8 empty tiles) */}
-            {statsStatus === 'loading' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4" aria-label="Đang tải thống kê">
-                <div className="h-[72px] rounded-[var(--radius-md)] bg-[var(--color-surface-muted)] animate-pulse" />
-                <div className="h-[72px] rounded-[var(--radius-md)] bg-[var(--color-surface-muted)] animate-pulse" />
-              </div>
-            )}
-
-            {/* State 3: Real Published Data Present (show ONLY active provinces, never clutter with empty tiles) */}
-            {(statsStatus === 'ready' || statsStatus === 'presence') && hasPublishedData && (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-[var(--color-text-muted)]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <i className="w-2.5 h-2.5 rounded-full bg-[#2E7D32] inline-block" />
-                    Thống kê nguồn cung
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <i className="w-2.5 h-2.5 rounded-full bg-[#087F5B] inline-block" />
-                    Có nguồn cung
-                  </span>
-                </div>
-
-                <div
-                  data-testid="guest-published-provinces-grid"
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-4"
-                >
-                  {publishedProvinces.map((item) => {
-                    const isSelected = activeSelectedCode === item.code
-                    const testId =
-                      item.level === 'aggregate'
-                        ? `public-supply-province-${item.code}`
-                        : `public-supply-presence-${item.code}`
-
-                    const cardStyle =
-                      item.level === 'aggregate'
-                        ? 'bg-[#EEF7EA] border-[#B7D9AB] hover:border-[#2E7D32]'
-                        : 'bg-[#E9F7EE] border-[#B4DEC6] hover:border-[#087F5B]'
-
-                    return (
-                      <button
-                        key={item.code}
-                        type="button"
-                        data-testid={testId}
-                        onClick={() =>
-                          setSelectedProvinceCode((prev) => (prev === item.code ? null : item.code))
-                        }
-                        className={`w-full text-left min-h-[72px] p-4 rounded-[var(--radius-md)] border flex items-center gap-3 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087F5B] ${cardStyle} ${
-                          isSelected ? 'ring-2 ring-[#087F5B] ring-offset-1' : ''
-                        }`}
-                      >
-                        <span
-                          className={`w-9 h-9 rounded-full bg-white inline-flex items-center justify-center shrink-0 shadow-[var(--shadow-subtle)] ${
-                            item.level === 'aggregate' ? 'text-[#2E7D32]' : 'text-[#087F5B]'
-                          }`}
-                        >
-                          {item.level === 'aggregate' ? (
-                            <Check className="w-4 h-4" aria-hidden="true" />
-                          ) : (
-                            <Sprout className="w-4 h-4" aria-hidden="true" />
-                          )}
-                        </span>
-
-                        <span className="min-w-0 flex-1">
-                          <strong className="block text-sm font-bold text-[#063D2C] truncate">
-                            {item.name}
-                          </strong>
-                          <span
-                            data-testid={
-                              item.level === 'presence'
-                                ? `province-tile-presence-${item.code}`
-                                : undefined
-                            }
-                            className="block text-xs text-[var(--color-text-secondary)] mt-0.5 truncate"
-                          >
-                            {item.level === 'aggregate' && item.disclosed
-                              ? `${item.disclosed.contributingFarmersCount} nhà vườn · Khả dụng ${formatKgValue(item.disclosed.availableQuantityKg)}`
-                              : 'Có nguồn cung'}
-                          </span>
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-
-                {/* Selected published province detail */}
-                {selectedProvince && (
-                  <div
-                    data-testid={
-                      selectedProvince.level === 'presence'
-                        ? 'output-support-stats-presence'
-                        : 'output-support-stats-aggregate-detail'
-                    }
-                    className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-page)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-                  >
-                    <div className="space-y-1">
-                      <div className="font-bold text-sm text-[#063D2C]">{selectedProvince.name}</div>
-                      {selectedProvince.level === 'aggregate' && selectedProvince.disclosed ? (
-                        <p className="text-[var(--color-text-secondary)] leading-relaxed">
-                          Thống kê nguồn cung (đủ điều kiện công bố):{' '}
-                          <strong>
-                            {selectedProvince.disclosed.contributingFarmersCount} nhà vườn
-                          </strong>{' '}
-                          ·{' '}
-                          <strong>
-                            {selectedProvince.disclosed.approvedListingsCount} tin đã duyệt
-                          </strong>{' '}
-                          · Dự kiến{' '}
-                          <strong>
-                            {formatKgValue(selectedProvince.disclosed.expectedQuantityKg)}
-                          </strong>{' '}
-                          · Khả dụng{' '}
-                          <strong>
-                            {formatKgValue(selectedProvince.disclosed.availableQuantityKg)}
-                          </strong>
-                          .
-                        </p>
-                      ) : (
-                        <p className="text-[var(--color-text-secondary)] leading-relaxed">
-                          <strong>Có nguồn cung:</strong> Địa phương đã có nguồn cung được duyệt và
-                          đồng ý chia sẻ. Số liệu tổng hợp chỉ hiển thị khi địa phương đủ điều kiện
-                          công bố.
-                        </p>
-                      )}
-                    </div>
-
-                    <Link
-                      to={`/map?province=${selectedProvince.code}`}
-                      className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 rounded-[var(--radius-md)] bg-[#087F5B] hover:bg-[#063D2C] text-white font-semibold shrink-0 transition-colors"
-                    >
-                      <span>Xem trên bản đồ</span>
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </Link>
-                  </div>
-                )}
-
-                {/* Compact collapsible note for remaining provinces without published data */}
-                {undisclosedProvinces.length > 0 && (
-                  <div className="pt-2 border-t border-[var(--color-border-subtle)] text-xs text-[var(--color-text-muted)] space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span>
-                        {undisclosedProvinces.length} tỉnh/thành Nam Bộ khác hiện chưa có thông tin
-                        công khai.
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setShowAllCoverage((prev) => !prev)}
-                        aria-expanded={showAllCoverage}
-                        className="font-semibold text-[#087F5B] hover:text-[#063D2C] cursor-pointer underline-offset-2 hover:underline"
-                      >
-                        {showAllCoverage ? 'Thu gọn' : 'Xem phạm vi 8 tỉnh'}
-                      </button>
-                    </div>
-                    {showAllCoverage && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {undisclosedProvinces.map((p) => (
-                          <span
-                            key={p.code}
-                            className="px-2.5 py-1 rounded-[var(--radius-sm)] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"
-                          >
-                            {p.name}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* State 4: Honest Empty State when NO province has published data (NO 8 empty boxes!) */}
-            {statsStatus === 'insufficient' && (
-              <div
-                data-testid="guest-supply-empty-state"
-                className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-page)] p-5 space-y-3"
-              >
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-[var(--radius-md)] bg-[#E9F7EE] text-[#087F5B] inline-flex items-center justify-center shrink-0">
-                    <ShieldCheck className="w-5 h-5" aria-hidden="true" />
-                  </div>
-                  <div className="space-y-1">
-                    <h4 className="font-heading text-sm sm:text-base font-bold text-[#063D2C]">
-                      Chưa có thông tin công khai
-                    </h4>
-                    <p className="text-xs sm:text-sm text-[var(--color-text-secondary)] leading-relaxed">
-                      Thông tin nguồn cung tại 8 tỉnh/thành Nam Bộ sẽ hiển thị khi có tin đã duyệt
-                      và nhà vườn đồng ý chia sẻ vào thống kê công khai.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 pl-0 sm:pl-[52px]">
-                  <Link
-                    to="/login?redirect=/buyer/supply"
-                    className="min-h-[40px] inline-flex items-center gap-1.5 px-4 rounded-[var(--radius-md)] bg-[#087F5B] hover:bg-[#063D2C] text-white text-xs font-semibold transition-colors"
-                  >
-                    <span>Đăng nhập Thương nhân xem tin đã duyệt</span>
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </Link>
-                  <Link
-                    to="/map"
-                    className="min-h-[40px] inline-flex items-center gap-1.5 px-4 rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-white hover:bg-[#F4F8F4] text-[#063D2C] text-xs font-semibold transition-colors"
-                  >
-                    <span>Mở bản đồ nông nghiệp</span>
-                  </Link>
-                </div>
-              </div>
-            )}
-
-            <p className="text-xs text-[var(--color-text-muted)] leading-relaxed pt-2 border-t border-[var(--color-border-subtle)]">
-              Dữ liệu cập nhật theo từng lần tra cứu (không tự đẩy theo thời gian thực). Bấm{' '}
-              <strong>Làm mới</strong> để cập nhật số liệu mới nhất từ hệ thống.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* =================================================================== */}
-      {/* SECTION 5 — COMPACT FAQ (12-COL, NO REDUNDANT BOTTOM CTA BANNER)    */}
-      {/* =================================================================== */}
-      <section
-        id="output-support-faq-section"
-        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-14 border-t border-[var(--color-border-subtle)]"
-      >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-4 space-y-2">
-            <span className="inline-block text-xs font-semibold tracking-[0.1em] text-[#087F5B] uppercase">
-              Câu hỏi thường gặp
-            </span>
-            <h2 className="font-heading text-2xl font-bold text-[#063D2C] tracking-[-0.02em]">
-              Giải đáp nhanh
-            </h2>
-            <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">
-              Quyền riêng tư, giữ chỗ sản lượng và phạm vi thỏa thuận trên MEKAGREEN.
-            </p>
-            <div className="pt-2">
-              <Link
-                to="/guide"
-                className="min-h-[40px] inline-flex items-center gap-1.5 text-sm font-semibold text-[#087F5B] hover:text-[#063D2C] underline-offset-4 hover:underline"
-              >
-                <span>Xem hướng dẫn chi tiết</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
-
-          <div className="lg:col-span-8 border-t border-[var(--color-border-subtle)]">
-            {GUEST_FAQS.map((faq) => {
+          {/* Right Elevated Accordion Cards */}
+          <div className="lg:col-span-8 space-y-3">
+            {GUEST_FAQS.map((faq, idx) => {
               const isOpen = openFaqId === faq.id
               return (
-                <div key={faq.id} className="border-b border-[var(--color-border-subtle)]">
+                <div
+                  key={faq.id}
+                  className={`rounded-2xl border bg-white transition-all overflow-hidden ${
+                    isOpen
+                      ? 'border-emerald-300 shadow-[0_8px_24px_rgba(6,61,44,0.06)]'
+                      : 'border-slate-200/90 shadow-[0_1px_4px_rgba(15,23,42,0.03)] hover:border-emerald-200'
+                  }`}
+                >
                   <button
                     type="button"
                     onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
                     aria-expanded={isOpen}
-                    className="w-full min-h-[52px] py-3.5 px-1 flex items-center justify-between gap-4 text-left text-sm font-semibold text-[var(--color-text-primary)] hover:text-[#087F5B] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087F5B]"
+                    className="w-full min-h-[60px] px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-left transition-colors cursor-pointer"
                   >
-                    <span>{faq.question}</span>
-                    <ChevronDown
-                      className={`w-4 h-4 text-[var(--color-text-muted)] shrink-0 transition-transform duration-200 ${
-                        isOpen ? 'rotate-180 text-[#087F5B]' : ''
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span
+                        className={`w-7 h-7 rounded-full text-xs font-bold font-heading inline-flex items-center justify-center shrink-0 tabular-nums transition-colors ${
+                          isOpen
+                            ? 'bg-[#087F5B] text-white'
+                            : 'bg-[#E8F5EC] text-[#063D2C]'
+                        }`}
+                      >
+                        0{idx + 1}
+                      </span>
+                      <span
+                        className={`text-[15px] sm:text-base font-bold leading-snug ${
+                          isOpen ? 'text-[#063D2C]' : 'text-slate-900'
+                        }`}
+                      >
+                        {faq.question}
+                      </span>
+                    </div>
+                    <span
+                      className={`w-8 h-8 rounded-full inline-flex items-center justify-center shrink-0 transition-all ${
+                        isOpen
+                          ? 'bg-[#E8F5EC] text-[#087F5B] rotate-180'
+                          : 'bg-slate-100 text-slate-500'
                       }`}
                       aria-hidden="true"
-                    />
+                    >
+                      <ChevronDown className="w-4 h-4" />
+                    </span>
                   </button>
                   {isOpen && (
-                    <div className="pb-4 pr-6 pl-1 text-sm text-[var(--color-text-secondary)] leading-relaxed">
+                    <div className="px-5 sm:px-6 pb-5 pl-[54px] sm:pl-[66px] text-sm sm:text-[15px] text-slate-600 leading-relaxed">
                       {faq.answer}
                     </div>
                   )}

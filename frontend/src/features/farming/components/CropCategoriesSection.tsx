@@ -59,7 +59,7 @@ export function CropCategoriesSection({
   return (
     <div id="crop-categories">
       <div
-        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5"
+        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3"
         role="tablist"
         aria-label="Chọn nhóm cây trồng Nam Bộ"
       >
@@ -76,17 +76,17 @@ export function CropCategoriesSection({
               aria-selected={isSelected}
               aria-pressed={isSelected}
               onClick={() => onSelectCategory?.(cat.key)}
-              className={`group flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-left transition-all duration-150 border cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] focus-visible:ring-offset-1 ${
+              className={`group min-h-[54px] flex items-center justify-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left transition-all duration-150 border cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] focus-visible:ring-offset-1 ${
                 isSelected
-                  ? 'bg-[#E9F7EE] border-[#087F5B] ring-1 ring-[#087F5B] shadow-2xs'
+                  ? 'bg-[#E8F5EC] border-[#087F5B] ring-1 ring-[#087F5B] shadow-[0_3px_10px_rgba(8,127,91,0.10)]'
                   : 'bg-white border-stone-200/90 hover:border-[#087F5B]/60 hover:bg-[#F5FBF7]'
               }`}
             >
-              <div className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center shrink-0">
-                <Illustration className="w-7 h-7 sm:w-8 sm:h-8 drop-shadow-2xs transition-transform duration-150 group-hover:scale-105" />
+              <div className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center shrink-0">
+                <Illustration className="w-8 h-8 sm:w-9 sm:h-9 drop-shadow-2xs transition-transform duration-150 group-hover:scale-105" />
               </div>
               <span
-                className={`font-heading font-bold text-xs sm:text-[13px] leading-snug ${
+                className={`font-heading font-semibold text-[13px] sm:text-sm leading-snug ${
                   isSelected
                     ? 'text-[#063D2C]'
                     : 'text-stone-700 group-hover:text-[#063D2C]'

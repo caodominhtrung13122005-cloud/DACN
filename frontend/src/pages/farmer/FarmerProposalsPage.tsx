@@ -15,7 +15,6 @@ import {
   Package,
   Phone,
   RefreshCw,
-  ShieldCheck,
   XCircle,
 } from 'lucide-react'
 import {
@@ -921,37 +920,41 @@ export function FarmerProposalsPage() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-[var(--color-border-subtle)] text-sm">
                         <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-[var(--color-border-subtle)]">
                           <div className="text-xs text-[var(--color-text-muted)]">Khối lượng đề nghị</div>
-                          <div className="font-semibold text-[var(--color-text-primary)] mt-0.5">
+                          <div className="font-heading text-base font-bold text-[var(--color-text-primary)] tabular-nums mt-0.5">
                             {formatKgValue(proposal.proposed_quantity_kg)}
                           </div>
                         </div>
 
                         <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-[var(--color-border-subtle)]">
-                          <div className="text-xs text-[var(--color-text-muted)]">Mức giá đề xuất</div>
-                          <div className="font-semibold text-[var(--color-text-primary)] mt-0.5">
+                          <div className="text-xs text-[var(--color-text-muted)]">Giá đề xuất</div>
+                          <div className="font-heading text-base font-bold text-[var(--color-text-primary)] mt-0.5">
                             {proposal.proposed_price}
                           </div>
                         </div>
 
                         <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-[var(--color-border-subtle)]">
-                          <div className="text-xs text-[var(--color-text-muted)]">Ngày &amp; hình thức nhận</div>
-                          <div className="font-medium text-[var(--color-text-primary)] mt-0.5">
-                            {formatViDate(proposal.pickup_date)} · {getPickupMethodLabel(proposal.pickup_method)}
+                          <div className="text-xs text-[var(--color-text-muted)]">Ngày nhận hàng</div>
+                          <div className="font-semibold text-[var(--color-text-primary)] tabular-nums mt-0.5">
+                            {formatViDate(proposal.pickup_date)}
+                          </div>
+                          <div className="text-xs text-[var(--color-text-muted)] mt-0.5">
+                            {getPickupMethodLabel(proposal.pickup_method)}
                           </div>
                         </div>
 
                         {listing && (
                           <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-[var(--color-border-subtle)]">
-                            <div className="text-xs text-[var(--color-text-muted)]">
-                              Nguồn cung hiện còn khả dụng
-                            </div>
-                            <div className="font-semibold text-emerald-800 mt-0.5">
+                            <div className="text-xs text-[var(--color-text-muted)]">Còn khả dụng</div>
+                            <div className="font-heading text-base font-bold text-emerald-800 tabular-nums mt-0.5">
                               {formatKgValue(listing.available_quantity_kg)}
                             </div>
-                            <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
-                              Giữ chỗ: {formatKgValue(listing.reserved_quantity_kg)} · Cam kết:{' '}
-                              {formatKgValue(listing.committed_quantity_kg)}
-                            </div>
+                            {(Number(listing.reserved_quantity_kg || 0) > 0 ||
+                              Number(listing.committed_quantity_kg || 0) > 0) && (
+                              <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5 tabular-nums">
+                                Giữ chỗ: {formatKgValue(listing.reserved_quantity_kg)} · Cam kết:{' '}
+                                {formatKgValue(listing.committed_quantity_kg)}
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1233,216 +1236,66 @@ export function FarmerProposalsPage() {
                         </div>
                       </div>
 
-                      {/* Dual-Party Confirmation Progress */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)] text-xs">
-                        <div className="flex items-center gap-2">
-                          <CheckCircle2
-                            className={`w-4 h-4 shrink-0 ${
-                              agreement.farmer_confirmed_at
-                                ? 'text-emerald-600'
-                                : 'text-slate-300'
-                            }`}
-                            aria-hidden="true"
-                          />
-                          <div>
-                            <span className="font-semibold text-[var(--color-text-primary)]">
-                              Nhà vườn xác nhận:{' '}
-                            </span>
-                            <span
-                              className={
-                                agreement.farmer_confirmed_at
-                                  ? 'text-emerald-800 font-medium'
-                                  : 'text-[var(--color-text-muted)]'
-                              }
-                            >
-                              {agreement.farmer_confirmed_at
-                                ? formatViDateTime(agreement.farmer_confirmed_at)
-                                : 'Chưa xác nhận'}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <CheckCircle2
-                            className={`w-4 h-4 shrink-0 ${
-                              agreement.buyer_confirmed_at
-                                ? 'text-emerald-600'
-                                : 'text-slate-300'
-                            }`}
-                            aria-hidden="true"
-                          />
-                          <div>
-                            <span className="font-semibold text-[var(--color-text-primary)]">
-                              Thương nhân xác nhận:{' '}
-                            </span>
-                            <span
-                              className={
-                                agreement.buyer_confirmed_at
-                                  ? 'text-emerald-800 font-medium'
-                                  : 'text-[var(--color-text-muted)]'
-                              }
-                            >
-                              {agreement.buyer_confirmed_at
-                                ? formatViDateTime(agreement.buyer_confirmed_at)
-                                : 'Chưa xác nhận'}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Dual-Party Completion Progress (shown once CONFIRMED or COMPLETED) */}
-                      {(agreement.status === 'CONFIRMED' || agreement.status === 'COMPLETED') && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-[var(--radius-md,8px)] bg-emerald-50/40 border border-emerald-200/70 text-xs">
-                          <div className="flex items-center gap-2">
-                            <FileCheck2
-                              className={`w-4 h-4 shrink-0 ${
-                                agreement.farmer_completed_at
-                                  ? 'text-emerald-600'
-                                  : 'text-slate-300'
-                              }`}
-                              aria-hidden="true"
-                            />
-                            <div>
-                              <span className="font-semibold text-[var(--color-text-primary)]">
-                                Nhà vườn xác nhận hoàn tất:{' '}
-                              </span>
-                              <span
-                                className={
-                                  agreement.farmer_completed_at
-                                    ? 'text-emerald-800 font-medium'
-                                    : 'text-[var(--color-text-muted)]'
-                                }
-                              >
-                                {agreement.farmer_completed_at
-                                  ? formatViDateTime(agreement.farmer_completed_at)
-                                  : 'Chưa xác nhận'}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            <FileCheck2
-                              className={`w-4 h-4 shrink-0 ${
-                                agreement.buyer_completed_at
-                                  ? 'text-emerald-600'
-                                  : 'text-slate-300'
-                              }`}
-                              aria-hidden="true"
-                            />
-                            <div>
-                              <span className="font-semibold text-[var(--color-text-primary)]">
-                                Thương nhân xác nhận hoàn tất:{' '}
-                              </span>
-                              <span
-                                className={
-                                  agreement.buyer_completed_at
-                                    ? 'text-emerald-800 font-medium'
-                                    : 'text-[var(--color-text-muted)]'
-                                }
-                              >
-                                {agreement.buyer_completed_at
-                                  ? formatViDateTime(agreement.buyer_completed_at)
-                                  : 'Chưa xác nhận'}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Agreement Terms & Server Accounting */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
-                        <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-subtle)]">
-                          <div className="text-xs text-[var(--color-text-muted)]">
-                            Khối lượng thỏa thuận
-                          </div>
-                          <div className="font-semibold text-[var(--color-text-primary)] mt-0.5">
-                            {formatKgValue(agreement.agreed_quantity_kg)}
-                          </div>
-                          <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
-                            {getAgreementQuantityNote(agreement.status)}
-                          </div>
-                        </div>
-
-                        <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-subtle)]">
-                          <div className="text-xs text-[var(--color-text-muted)]">Mức giá thống nhất</div>
-                          <div className="font-semibold text-[var(--color-text-primary)] mt-0.5">
-                            {agreement.agreed_price}
-                          </div>
-                          <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5 truncate">
-                            Đóng gói: {agreement.agreed_packaging}
-                          </div>
-                        </div>
-
-                        <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-subtle)]">
-                          <div className="text-xs text-[var(--color-text-muted)]">
-                            Ngày &amp; hình thức nhận
-                          </div>
-                          <div className="font-medium text-[var(--color-text-primary)] mt-0.5">
-                            {formatViDate(agreement.agreed_pickup_date)}
-                          </div>
-                          <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
-                            {getPickupMethodLabel(agreement.agreed_pickup_method)}
-                          </div>
-                        </div>
-
-                        {listing && (
-                          <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-subtle)]">
-                            <div className="text-xs text-[var(--color-text-muted)]">
-                              Tình trạng nguồn cung
-                            </div>
-                            <div className="font-medium text-emerald-800 mt-0.5">
-                              Khả dụng: {formatKgValue(listing.available_quantity_kg)}
-                            </div>
-                            <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
-                              Giữ chỗ: {formatKgValue(listing.reserved_quantity_kg)} · Cam kết:{' '}
-                              {formatKgValue(listing.committed_quantity_kg)}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Contact Gate Info when not yet dual-confirmed */}
-                      {agreement.status === 'PENDING_CONFIRMATION' && (
-                        <div className="flex items-center gap-2 text-xs text-[var(--color-text-muted)] bg-slate-50/70 px-3.5 py-2.5 rounded-[var(--radius-md,8px)] border border-[var(--color-border-subtle)]">
-                          <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-                          <span>
-                            {agreement.farmer_confirmed_at
-                              ? 'Bạn đã xác nhận. Thông tin liên hệ của thương nhân sẽ mở ngay khi thương nhân hoàn tất xác nhận.'
-                              : 'Thông tin liên hệ của thương nhân chỉ được mở sau khi cả Nhà vườn và Thương nhân đều xác nhận thỏa thuận.'}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Completion Timestamp */}
-                      {agreement.status === 'COMPLETED' && agreement.completed_at && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-sky-900 bg-sky-50 border border-sky-200 rounded-[var(--radius-md,8px)] px-3.5 py-2.5">
-                          <span>
-                            Thỏa thuận đã được ghi nhận hoàn tất lúc{' '}
-                            <strong>{formatViDateTime(agreement.completed_at)}</strong>. Khối lượng
-                            cam kết được giữ nguyên theo hồ sơ nguồn cung.
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => void handleOpenContactModal(agreement, false)}
-                            className="inline-flex items-center gap-1 font-semibold text-sky-800 hover:underline cursor-pointer"
-                          >
-                            <History className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Lịch sử mở liên hệ</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {/* Confirmed quick link to access logs */}
-                      {agreement.status === 'CONFIRMED' && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-900 bg-emerald-50/70 border border-emerald-200 rounded-[var(--radius-md,8px)] px-3.5 py-2.5">
+                      {/* Compact Dual-Party Progress Strip */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-[var(--radius-md,8px)] bg-slate-50/90 border border-slate-200/70 text-xs">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                           <span className="inline-flex items-center gap-1.5">
-                            <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
-                            <span>
-                              Hai bên đã xác nhận cam kết lúc{' '}
-                              <strong>{formatViDateTime(agreement.confirmed_at)}</strong>. Đã mở
-                              quyền xem liên hệ thương nhân.
+                            <CheckCircle2
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                agreement.farmer_confirmed_at ? 'text-emerald-600' : 'text-slate-300'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span className="text-slate-700">
+                              Nhà vườn:{' '}
+                              <strong className={agreement.farmer_confirmed_at ? 'text-emerald-800' : 'text-slate-500 font-medium'}>
+                                {agreement.farmer_confirmed_at ? 'Đã xác nhận' : 'Chưa xác nhận'}
+                              </strong>
                             </span>
                           </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <CheckCircle2
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                agreement.buyer_confirmed_at ? 'text-emerald-600' : 'text-slate-300'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span className="text-slate-700">
+                              Thương nhân:{' '}
+                              <strong className={agreement.buyer_confirmed_at ? 'text-emerald-800' : 'text-slate-500 font-medium'}>
+                                {agreement.buyer_confirmed_at ? 'Đã xác nhận' : 'Chưa xác nhận'}
+                              </strong>
+                            </span>
+                          </span>
+                          {(agreement.status === 'CONFIRMED' || agreement.status === 'COMPLETED') && (
+                            <span className="inline-flex items-center gap-1.5">
+                              <FileCheck2
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  agreement.farmer_completed_at && agreement.buyer_completed_at
+                                    ? 'text-emerald-600'
+                                    : 'text-slate-400'
+                                }`}
+                                aria-hidden="true"
+                              />
+                              <span className="text-slate-700">
+                                Hoàn tất:{' '}
+                                <strong className="text-slate-900">
+                                  NV {agreement.farmer_completed_at ? '✓' : '—'} · TN{' '}
+                                  {agreement.buyer_completed_at ? '✓' : '—'}
+                                </strong>
+                              </span>
+                            </span>
+                          )}
+                        </div>
+
+                        {agreement.status === 'PENDING_CONFIRMATION' && (
+                          <span className="inline-flex items-center gap-1 text-slate-500">
+                            <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>Liên hệ mở sau khi 2 bên xác nhận</span>
+                          </span>
+                        )}
+
+                        {(agreement.status === 'CONFIRMED' || agreement.status === 'COMPLETED') && (
                           <button
                             type="button"
                             onClick={() => void handleOpenContactModal(agreement, false)}
@@ -1450,10 +1303,53 @@ export function FarmerProposalsPage() {
                             data-testid={`contact-logs-btn-${agreement.id}`}
                           >
                             <History className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Lịch sử truy cập liên hệ</span>
+                            <span>Lịch sử mở liên hệ</span>
                           </button>
+                        )}
+                      </div>
+
+                      {/* Agreement Terms */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+                        <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-subtle)]">
+                          <div className="text-xs text-[var(--color-text-muted)]">Khối lượng</div>
+                          <div className="font-heading text-base font-bold text-[var(--color-text-primary)] tabular-nums mt-0.5">
+                            {formatKgValue(agreement.agreed_quantity_kg)}
+                          </div>
                         </div>
-                      )}
+
+                        <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-subtle)]">
+                          <div className="text-xs text-[var(--color-text-muted)]">Giá thống nhất</div>
+                          <div className="font-heading text-base font-bold text-[var(--color-text-primary)] mt-0.5">
+                            {agreement.agreed_price}
+                          </div>
+                          <div className="text-xs text-[var(--color-text-muted)] mt-0.5 truncate" title={agreement.agreed_packaging}>
+                            {agreement.agreed_packaging}
+                          </div>
+                        </div>
+
+                        <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-subtle)]">
+                          <div className="text-xs text-[var(--color-text-muted)]">Nhận hàng</div>
+                          <div className="font-semibold text-[var(--color-text-primary)] tabular-nums mt-0.5">
+                            {formatViDate(agreement.agreed_pickup_date)}
+                          </div>
+                          <div className="text-xs text-[var(--color-text-muted)] mt-0.5">
+                            {getPickupMethodLabel(agreement.agreed_pickup_method)}
+                          </div>
+                        </div>
+
+                        {listing && (
+                          <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-subtle)]">
+                            <div className="text-xs text-[var(--color-text-muted)]">Còn khả dụng</div>
+                            <div className="font-heading text-base font-bold text-emerald-800 tabular-nums mt-0.5">
+                              {formatKgValue(listing.available_quantity_kg)}
+                            </div>
+                            <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5 tabular-nums">
+                              Giữ chỗ {formatKgValue(listing.reserved_quantity_kg)} · Cam kết{' '}
+                              {formatKgValue(listing.committed_quantity_kg)}
+                            </div>
+                          </div>
+                        )}
+                      </div>
 
                       {/* Cancellation Details */}
                       {agreement.status === 'CANCELLED' && (

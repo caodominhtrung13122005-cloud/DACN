@@ -149,7 +149,7 @@ export function BuyerPlaceholderPage() {
         <Link
           to="/buyer/demands"
           data-testid="buyer-summary-demands"
-          className="group flex items-center justify-between gap-3 p-4 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-default)] hover:border-emerald-300 shadow-[var(--shadow-subtle)] transition-colors"
+          className="group flex items-center justify-between gap-3 p-4 rounded-[var(--radius-lg,12px)] bg-white border border-slate-200/90 hover:border-emerald-300 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_2px_6px_rgba(15,23,42,0.025)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)] transition-all duration-150"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-[var(--radius-md,8px)] bg-emerald-50 border border-emerald-100 text-[var(--color-brand-primary)] flex items-center justify-center shrink-0">
@@ -163,13 +163,13 @@ export function BuyerPlaceholderPage() {
                 {loading ? (
                   <Skeleton variant="text" className="h-5 w-20" />
                 ) : (
-                  <span className="font-heading text-lg font-bold text-[var(--color-text-primary)] leading-tight">
+                  <span className="font-heading text-lg font-bold text-[var(--color-text-primary)] leading-tight tabular-nums">
                     {dashboard?.demands.total ?? 0} nhu cầu
                   </span>
                 )}
               </div>
               {!loading && dashboard && (
-                <div className="text-[11px] text-[var(--color-text-muted)]">
+                <div className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
                   {dashboard.demands.approved_open} đang mở · {dashboard.demands.pending_moderation}{' '}
                   chờ duyệt
                 </div>
@@ -177,7 +177,7 @@ export function BuyerPlaceholderPage() {
             </div>
           </div>
           <ChevronRight
-            className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] shrink-0"
+            className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] group-hover:translate-x-0.5 transition-all shrink-0"
             aria-hidden="true"
           />
         </Link>
@@ -185,7 +185,11 @@ export function BuyerPlaceholderPage() {
         <Link
           to="/buyer/proposals"
           data-testid="buyer-summary-proposals"
-          className="group flex items-center justify-between gap-3 p-4 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-default)] hover:border-emerald-300 shadow-[var(--shadow-subtle)] transition-colors"
+          className={`group flex items-center justify-between gap-3 p-4 rounded-[var(--radius-lg,12px)] bg-white border shadow-[0_1px_2px_rgba(15,23,42,0.04),0_2px_6px_rgba(15,23,42,0.025)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)] transition-all duration-150 ${
+            (dashboard?.proposals.pending ?? 0) > 0
+              ? 'border-amber-200/90 hover:border-amber-300'
+              : 'border-slate-200/90 hover:border-emerald-300'
+          }`}
         >
           <div className="flex items-center gap-3 min-w-0">
             <div
@@ -205,13 +209,13 @@ export function BuyerPlaceholderPage() {
                 {loading ? (
                   <Skeleton variant="text" className="h-5 w-20" />
                 ) : (
-                  <span className="font-heading text-lg font-bold text-[var(--color-text-primary)] leading-tight">
+                  <span className="font-heading text-lg font-bold text-[var(--color-text-primary)] leading-tight tabular-nums">
                     {dashboard?.proposals.pending ?? 0} đề nghị
                   </span>
                 )}
               </div>
               {!loading && dashboard && (
-                <div className="text-[11px] text-[var(--color-text-muted)]">
+                <div className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
                   Tổng {dashboard.proposals.total} đã gửi · {dashboard.proposals.accepted} được chấp
                   nhận
                 </div>
@@ -219,7 +223,7 @@ export function BuyerPlaceholderPage() {
             </div>
           </div>
           <ChevronRight
-            className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] shrink-0"
+            className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] group-hover:translate-x-0.5 transition-all shrink-0"
             aria-hidden="true"
           />
         </Link>
@@ -227,7 +231,11 @@ export function BuyerPlaceholderPage() {
         <Link
           to="/buyer/agreements"
           data-testid="buyer-summary-agreements"
-          className="group flex items-center justify-between gap-3 p-4 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-default)] hover:border-emerald-300 shadow-[var(--shadow-subtle)] transition-colors"
+          className={`group flex items-center justify-between gap-3 p-4 rounded-[var(--radius-lg,12px)] bg-white border shadow-[0_1px_2px_rgba(15,23,42,0.04),0_2px_6px_rgba(15,23,42,0.025)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)] transition-all duration-150 ${
+            (dashboard?.agreements.pending_confirmation ?? 0) > 0
+              ? 'border-amber-200/90 hover:border-amber-300'
+              : 'border-slate-200/90 hover:border-emerald-300'
+          }`}
         >
           <div className="flex items-center gap-3 min-w-0">
             <div
@@ -247,13 +255,13 @@ export function BuyerPlaceholderPage() {
                 {loading ? (
                   <Skeleton variant="text" className="h-5 w-20" />
                 ) : (
-                  <span className="font-heading text-lg font-bold text-[var(--color-text-primary)] leading-tight">
+                  <span className="font-heading text-lg font-bold text-[var(--color-text-primary)] leading-tight tabular-nums">
                     {dashboard?.agreements.active_count ?? 0} thỏa thuận
                   </span>
                 )}
               </div>
               {!loading && dashboard && (
-                <div className="text-[11px] text-[var(--color-text-muted)]">
+                <div className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
                   {dashboard.agreements.pending_confirmation} chờ xác nhận ·{' '}
                   {dashboard.agreements.confirmed} đã cam kết
                 </div>
@@ -261,7 +269,7 @@ export function BuyerPlaceholderPage() {
             </div>
           </div>
           <ChevronRight
-            className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] shrink-0"
+            className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] group-hover:translate-x-0.5 transition-all shrink-0"
             aria-hidden="true"
           />
         </Link>
@@ -269,7 +277,7 @@ export function BuyerPlaceholderPage() {
         <Link
           to="/buyer/agreements"
           data-testid="buyer-summary-committed"
-          className="group flex items-center justify-between gap-3 p-4 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-default)] hover:border-emerald-300 shadow-[var(--shadow-subtle)] transition-colors"
+          className="group flex items-center justify-between gap-3 p-4 rounded-[var(--radius-lg,12px)] bg-white border border-slate-200/90 hover:border-emerald-300 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_2px_6px_rgba(15,23,42,0.025)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)] transition-all duration-150"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-[var(--radius-md,8px)] bg-emerald-50 border border-emerald-100 text-[var(--color-brand-primary)] flex items-center justify-center shrink-0">
@@ -283,20 +291,20 @@ export function BuyerPlaceholderPage() {
                 {loading ? (
                   <Skeleton variant="text" className="h-5 w-24" />
                 ) : (
-                  <span className="font-heading text-lg font-bold text-[var(--color-text-primary)] leading-tight">
+                  <span className="font-heading text-lg font-bold text-[var(--color-text-primary)] leading-tight tabular-nums">
                     {formatKgValue(dashboard?.agreements.total_committed_quantity_kg ?? '0')}
                   </span>
                 )}
               </div>
               {!loading && dashboard && (
-                <div className="text-[11px] text-[var(--color-text-muted)]">
+                <div className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
                   Đang giữ chỗ: {formatKgValue(dashboard.agreements.total_reserved_quantity_kg)}
                 </div>
               )}
             </div>
           </div>
           <ChevronRight
-            className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] shrink-0"
+            className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] group-hover:translate-x-0.5 transition-all shrink-0"
             aria-hidden="true"
           />
         </Link>

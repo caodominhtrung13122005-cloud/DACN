@@ -620,8 +620,8 @@ export function FarmerSeasonsPage() {
               <div className="font-heading text-xl font-bold text-[var(--color-text-primary)]">
                 {formatKg(yieldStats.season_expected_yield_total_kg)}
               </div>
-              <div className="text-xs text-[var(--color-text-muted)]">
-                Ước tính trên {yieldStats.seasons_with_expected_yield_count} mùa vụ (không tính vụ đã hủy)
+              <div className="text-xs text-[var(--color-text-muted)] tabular-nums">
+                Trên {yieldStats.seasons_with_expected_yield_count} mùa vụ
               </div>
             </div>
             <div className="w-10 h-10 rounded-[var(--radius-md,8px)] bg-emerald-50 border border-emerald-100 text-[var(--color-brand-primary)] flex items-center justify-center shrink-0">
@@ -634,11 +634,11 @@ export function FarmerSeasonsPage() {
               <div className="text-xs font-medium text-[var(--color-text-muted)]">
                 Khối lượng đã đăng nguồn cung
               </div>
-              <div className="font-heading text-xl font-bold text-[var(--color-text-primary)]">
+              <div className="font-heading text-xl font-bold text-[var(--color-text-primary)] tabular-nums">
                 {formatKg(yieldStats.listed_harvest_quantity_total_kg)}
               </div>
-              <div className="text-xs text-[var(--color-text-muted)]">
-                Từ {yieldStats.active_harvest_listings_count} tin đang mở — theo dõi riêng, không cộng gộp với ước tính cả vụ
+              <div className="text-xs text-[var(--color-text-muted)] tabular-nums">
+                Từ {yieldStats.active_harvest_listings_count} tin đang mở
               </div>
             </div>
             <div className="w-10 h-10 rounded-[var(--radius-md,8px)] bg-sky-50 border border-sky-100 text-sky-700 flex items-center justify-center shrink-0">
@@ -721,9 +721,11 @@ export function FarmerSeasonsPage() {
                       <Badge variant={statusMeta.variant} size="sm">
                         {statusMeta.label}
                       </Badge>
-                      <Badge variant={season.is_stats_public ? 'success' : 'neutral'} size="sm">
-                        {season.is_stats_public ? 'Chia sẻ thống kê' : 'Thống kê riêng tư'}
-                      </Badge>
+                      {season.is_stats_public && (
+                        <Badge variant="success" size="sm">
+                          Chia sẻ thống kê
+                        </Badge>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[var(--color-text-secondary)]">
@@ -1242,11 +1244,7 @@ export function FarmerSeasonsPage() {
                   Cho phép đóng góp mùa vụ này vào thống kê công khai cấp tỉnh/thành
                 </span>
                 <span className="block text-[var(--color-text-muted)]">
-                  Mặc định <strong>tắt (riêng tư)</strong>. Khi bật đồng ý, mùa vụ này mới được cộng
-                  gộp vào <strong>thống kê mùa vụ cấp tỉnh/thành</strong> trên Bản đồ nông nghiệp
-                  (không lộ tên vườn, SĐT hay GPS). Việc công bố tin nguồn cung lên bản đồ được chọn
-                  riêng trên từng tin nguồn cung và không ảnh hưởng đến việc thương nhân xem tin đã
-                  duyệt trong Cổng Thương nhân.
+                  Mặc định tắt (riêng tư). Khi bật, mùa vụ được cộng gộp vào thống kê cấp tỉnh trên Bản đồ nông nghiệp (không lộ tên vườn, SĐT hay GPS).
                 </span>
               </span>
             </label>

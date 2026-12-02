@@ -37,7 +37,7 @@ export function Badge({
 }: BadgeProps) {
   return (
     <span
-      className={`inline-flex items-center font-medium border rounded-[var(--radius-full,9999px)] leading-none select-none ${variantStyles[variant]} ${sizeStyles[size]} ${className}`}
+      className={`inline-flex items-center font-semibold border rounded-[var(--radius-full,9999px)] leading-none tracking-[0.01em] select-none ${variantStyles[variant]} ${sizeStyles[size]} ${className}`}
       {...props}
     >
       {icon && <span className="shrink-0 flex items-center justify-center">{icon}</span>}

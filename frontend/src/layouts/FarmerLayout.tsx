@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Calendar,
   ChevronDown,
@@ -19,9 +19,31 @@ import { ChangePasswordModal } from '../components/auth/ChangePasswordModal'
 import { Drawer } from '../components/ui'
 import { useAuth } from '../features/auth'
 
+function getFarmerPageTitle(pathname: string): string {
+  if (pathname === '/farmer' || pathname === '/farmer/') return 'Tổng quan'
+  if (pathname.startsWith('/farmer/profile')) return 'Hồ sơ nông hộ'
+  if (pathname.startsWith('/farmer/production-areas/new')) return 'Thêm vùng trồng mới'
+  if (pathname.startsWith('/farmer/production-areas/')) return 'Chi tiết vùng trồng'
+  if (pathname.startsWith('/farmer/production-areas')) return 'Vùng trồng của tôi'
+  if (pathname.startsWith('/farmer/seasons')) return 'Mùa vụ canh tác'
+  if (pathname.startsWith('/farmer/logs')) return 'Nhật ký canh tác'
+  if (pathname.startsWith('/farmer/output-support')) return 'Hỗ trợ đầu ra'
+  if (pathname.startsWith('/farmer/proposals')) return 'Đề nghị & Cam kết'
+  return 'Cổng Nông dân'
+}
+
+function getUserInitials(name?: string | null): string {
+  if (!name?.trim()) return 'ND'
+  const parts = name.trim().split(/\s+/)
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase()
+}
+
 export function FarmerLayout() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const { user, logout } = useAuth()
+  const currentPageTitle = getFarmerPageTitle(pathname)
 
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
@@ -59,10 +81,10 @@ export function FarmerLayout() {
   }
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-2.5 px-3 py-2 rounded-[var(--radius-md,8px)] text-sm font-medium transition-colors ${
+    `flex items-center gap-2.5 px-3 py-2.5 rounded-[var(--radius-md,8px)] text-sm transition-all ${
       isActive
-        ? 'bg-emerald-50 text-[var(--color-brand-dark)] font-semibold'
-        : 'text-[var(--color-text-secondary)] hover:bg-slate-100 hover:text-[var(--color-text-primary)]'
+        ? 'bg-emerald-50 text-[#14532D] font-semibold ring-1 ring-emerald-200/80 border-l-[3px] border-[var(--color-brand-primary)] shadow-[0_1px_2px_rgba(20,83,45,0.06)]'
+        : 'font-medium text-[var(--color-text-secondary)] hover:bg-slate-100/80 hover:text-[var(--color-text-primary)] border-l-[3px] border-transparent'
     }`
 
   const renderSidebarNavigation = (onNavigate?: () => void) => (
@@ -131,7 +153,7 @@ export function FarmerLayout() {
       {/* Desktop Sidebar */}
       <aside
         data-testid="farmer-desktop-sidebar"
-        className="hidden md:flex md:w-64 border-r border-[var(--color-border-subtle)] bg-white p-4 flex-col shrink-0"
+        className="hidden md:flex md:w-64 md:sticky md:top-0 md:h-screen md:overflow-y-auto border-r border-slate-200/90 bg-white p-4 flex-col shrink-0"
       >
         <div className="flex items-center gap-2.5 px-2 pb-5 mb-4 border-b border-[var(--color-border-subtle)]">
           <div className="w-8 h-8 rounded-[var(--radius-md,8px)] bg-[var(--color-brand-primary)] text-white flex items-center justify-center shrink-0">
@@ -168,7 +190,7 @@ export function FarmerLayout() {
 
       {/* Main Column: Topbar + Page Outlet */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-14 bg-white border-b border-[var(--color-border-subtle)] px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
+        <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-xs border-b border-slate-200/85 px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
           {/* Mobile menu trigger */}
           <div className="flex items-center gap-2.5 md:hidden">
             <button
@@ -176,7 +198,7 @@ export function FarmerLayout() {
               id="farmer-mobile-menu-btn"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label="Mở menu điều hướng"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-md,8px)] border border-slate-200 bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
             >
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
@@ -190,23 +212,32 @@ export function FarmerLayout() {
             </div>
           </div>
 
-          <div className="hidden md:block" />
+          {/* Desktop Page Context Breadcrumb */}
+          <div className="hidden md:flex items-center gap-2 text-sm min-w-0">
+            <span className="text-xs font-medium text-[var(--color-text-muted)] shrink-0">
+              Cổng Nông dân
+            </span>
+            <span className="text-slate-300 select-none" aria-hidden="true">/</span>
+            <span className="font-heading font-semibold text-[var(--color-text-primary)] truncate">
+              {currentPageTitle}
+            </span>
+          </div>
 
-          {/* Topbar Right: Globe | User ChevronDown */}
+          {/* Topbar Right: Globe | User Profile Pill */}
           <div className="flex items-center gap-2.5 ml-auto">
             <Link
               to="/"
               id="farmer-topbar-globe-btn"
               title="Về website"
               aria-label="Về website"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:text-[var(--color-text-primary)] transition-colors"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-md,8px)] border border-slate-200 bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:text-[var(--color-brand-primary)] transition-colors"
             >
               <Globe className="w-4 h-4" aria-hidden="true" />
             </Link>
 
             <div
               data-testid="farmer-topbar-divider"
-              className="h-5 w-px bg-[var(--color-border-default)]"
+              className="h-5 w-px bg-slate-200"
               aria-hidden="true"
             />
 
@@ -219,9 +250,16 @@ export function FarmerLayout() {
                 aria-haspopup="menu"
                 aria-expanded={userMenuOpen}
                 onClick={() => setUserMenuOpen((prev) => !prev)}
-                className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 h-9 px-2 sm:px-2.5 rounded-[var(--radius-md,8px)] border border-slate-200 bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:border-slate-300 hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
               >
-                <User className="w-4 h-4" aria-hidden="true" />
+                <span className="w-6 h-6 rounded-full bg-emerald-100 text-[#14532D] text-[11px] font-bold inline-flex items-center justify-center shrink-0">
+                  {getUserInitials(user?.full_name)}
+                </span>
+                {user?.full_name && (
+                  <span className="hidden sm:inline text-xs font-semibold text-[var(--color-text-primary)] max-w-[140px] truncate">
+                    {user.full_name}
+                  </span>
+                )}
                 <ChevronDown
                   className={`w-3.5 h-3.5 text-[var(--color-text-muted)] transition-transform ${
                     userMenuOpen ? 'rotate-180' : ''

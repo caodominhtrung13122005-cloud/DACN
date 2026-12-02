@@ -1,5 +1,12 @@
-import { forwardRef, useId, type InputHTMLAttributes, type ReactNode } from 'react'
+import {
+  forwardRef,
+  useId,
+  type ChangeEvent,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from 'react'
 import { AlertCircle } from 'lucide-react'
+import { VietnameseDatePicker, VietnameseMonthPicker } from './VietnameseDatePickers'
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: ReactNode
@@ -40,6 +47,27 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
       .filter(Boolean)
       .join(' ') || undefined
 
+    const isVietnameseDate = props.type === 'date'
+    const isVietnameseMonth = props.type === 'month'
+    const stringValue = typeof props.value === 'string' ? props.value : ''
+
+    const emitSyntheticChange = (nextVal: string) => {
+      if (!props.onChange) return
+      const synthetic = {
+        target: {
+          value: nextVal,
+          name: props.name ?? '',
+          id: inputId,
+        },
+        currentTarget: {
+          value: nextVal,
+          name: props.name ?? '',
+          id: inputId,
+        },
+      } as ChangeEvent<HTMLInputElement>
+      props.onChange(synthetic)
+    }
+
     return (
       <div className={`w-full ${containerClassName}`}>
         {label && (
@@ -56,27 +84,55 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           </label>
         )}
         <div className="relative">
-          {icon && (
-            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-[var(--color-text-muted)]">
-              {icon}
-            </div>
+          {isVietnameseDate ? (
+            <VietnameseDatePicker
+              id={inputId}
+              value={stringValue}
+              onChange={emitSyntheticChange}
+              placeholder={props.placeholder || 'Ngày / Tháng / Năm'}
+              disabled={disabled}
+              error={Boolean(error)}
+              className={className}
+              aria-label={props['aria-label']}
+              aria-describedby={describedBy}
+            />
+          ) : isVietnameseMonth ? (
+            <VietnameseMonthPicker
+              id={inputId}
+              value={stringValue}
+              onChange={emitSyntheticChange}
+              placeholder={props.placeholder || 'Chọn tháng / năm'}
+              disabled={disabled}
+              error={Boolean(error)}
+              className={className}
+              aria-label={props['aria-label']}
+              aria-describedby={describedBy}
+            />
+          ) : (
+            <>
+              {icon && (
+                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-[var(--color-text-muted)]">
+                  {icon}
+                </div>
+              )}
+              <input
+                ref={ref}
+                id={inputId}
+                disabled={disabled}
+                required={required}
+                aria-invalid={Boolean(error)}
+                aria-describedby={describedBy}
+                className={`w-full rounded-[var(--radius-md,8px)] bg-white text-[var(--color-text-primary)] placeholder:text-[var(--color-text-disabled)] transition-all text-base md:text-sm ${
+                  icon ? 'pl-10 pr-3.5' : 'px-3.5'
+                } py-2 min-h-[44px] md:min-h-[40px] ${
+                  error
+                    ? 'border-2 border-red-600 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-100'
+                    : 'border border-slate-300 hover:border-slate-400 focus:border-[var(--color-brand-primary)] focus:outline-none focus:ring-2 focus:ring-emerald-600/20'
+                } disabled:bg-[var(--color-surface-muted)] disabled:border-[var(--color-border-default)] disabled:text-[var(--color-text-disabled)] disabled:cursor-not-allowed ${className}`}
+                {...props}
+              />
+            </>
           )}
-          <input
-            ref={ref}
-            id={inputId}
-            disabled={disabled}
-            required={required}
-            aria-invalid={Boolean(error)}
-            aria-describedby={describedBy}
-            className={`w-full rounded-[var(--radius-md,8px)] bg-white text-[var(--color-text-primary)] placeholder:text-[var(--color-text-disabled)] transition-colors text-base md:text-sm ${
-              icon ? 'pl-10 pr-3.5' : 'px-3.5'
-            } py-2 min-h-[44px] md:min-h-[40px] ${
-              error
-                ? 'border-2 border-red-600 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-100'
-                : 'border border-[var(--color-border-control)] focus:border-2 focus:border-[var(--color-brand-primary)] focus:outline-none focus:ring-2 focus:ring-green-100'
-            } disabled:bg-[var(--color-surface-muted)] disabled:border-[var(--color-border-default)] disabled:text-[var(--color-text-disabled)] disabled:cursor-not-allowed ${className}`}
-            {...props}
-          />
         </div>
         {error && (
           <p

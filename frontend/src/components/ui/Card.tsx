@@ -9,9 +9,9 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(
     return (
       <div
         ref={ref}
-        className={`bg-white rounded-[var(--radius-md,8px)] ${
-          bordered ? 'border border-[var(--color-border-default)]' : ''
-        } shadow-[var(--shadow-subtle)] ${className}`}
+        className={`bg-white rounded-[var(--radius-lg,12px)] ${
+          bordered ? 'border border-slate-200/90' : ''
+        } shadow-[0_1px_3px_rgba(15,23,42,0.05),0_1px_2px_rgba(15,23,42,0.03)] ${className}`}
         {...props}
       >
         {children}

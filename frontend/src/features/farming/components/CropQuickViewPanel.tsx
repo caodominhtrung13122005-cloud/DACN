@@ -90,12 +90,12 @@ export function CropQuickViewPanel({
             {isPublished ? (
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#E3F5EA] text-[#087F5B] border border-[#B2E2C4]">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Đã có hướng dẫn</span>
+                <span>Tài liệu đã công bố</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FEF5DF] text-[#B4690E] border border-[#F5DC9C]">
-                <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                <span>Hồ sơ kỹ thuật: Đang cập nhật</span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-white text-stone-600 border border-stone-200">
+                <Clock className="w-3 h-3 shrink-0 text-stone-400" aria-hidden="true" />
+                <span>Chưa có tài liệu · Hỏi Meka AI tham khảo</span>
               </span>
             )}
           </div>
@@ -194,7 +194,7 @@ export function CropQuickViewPanel({
             data-selected-topic={aiContract.selectedTopic}
             data-target-url={aiContract.targetUrl}
             onClick={() => onAskAiClick(aiContract)}
-            className="inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold text-white bg-[#13794B] hover:bg-[#0E623C] shadow-2xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] focus-visible:ring-offset-2"
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold text-white bg-[#13794B] hover:bg-[#0E623C] shadow-2xs transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] focus-visible:ring-offset-2"
           >
             <MessageSquareText className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Hỏi Meka AI về cây {crop.name}</span>
@@ -205,9 +205,9 @@ export function CropQuickViewPanel({
             <Link
               id="view-crop-knowledge-btn"
               to={`/farming-solutions/crops/${crop.slug}`}
-              className="inline-flex items-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold text-[#087F5B] bg-white hover:bg-[#E9F7EE] border border-[#087F5B]/50 shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B]"
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold text-[#087F5B] bg-white hover:bg-[#E9F7EE] border border-[#087F5B]/50 shadow-2xs transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B]"
             >
-              <span>Xem kiến thức</span>
+              <span>Xem hướng dẫn</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
           )}

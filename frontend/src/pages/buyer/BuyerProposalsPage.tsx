@@ -170,8 +170,7 @@ export function BuyerProposalsPage() {
             Đề nghị thu mua đã gửi
           </h1>
           <p className="text-sm text-[var(--color-text-muted)] mt-1">
-            Theo dõi phản hồi từ nhà vườn, rút đề nghị khi chưa được xử lý hoặc chuyển sang xác nhận
-            thỏa thuận ngay khi nhà vườn chấp nhận.
+            Theo dõi phản hồi từ nhà vườn và chuyển sang xác nhận thỏa thuận khi được chấp nhận.
           </p>
         </div>
 
@@ -392,37 +391,41 @@ export function BuyerProposalsPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-[var(--color-border-subtle)] text-sm">
                     <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-[var(--color-border-subtle)]">
                       <div className="text-xs text-[var(--color-text-muted)]">Khối lượng đề nghị</div>
-                      <div className="font-semibold text-[var(--color-text-primary)] mt-0.5">
+                      <div className="font-heading text-base font-bold text-[var(--color-text-primary)] tabular-nums mt-0.5">
                         {formatKgValue(proposal.proposed_quantity_kg)}
                       </div>
                     </div>
 
                     <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-[var(--color-border-subtle)]">
-                      <div className="text-xs text-[var(--color-text-muted)]">Mức giá đề xuất</div>
-                      <div className="font-semibold text-[var(--color-text-primary)] mt-0.5">
+                      <div className="text-xs text-[var(--color-text-muted)]">Giá đề xuất</div>
+                      <div className="font-heading text-base font-bold text-[var(--color-text-primary)] mt-0.5">
                         {proposal.proposed_price}
                       </div>
                     </div>
 
                     <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-[var(--color-border-subtle)]">
-                      <div className="text-xs text-[var(--color-text-muted)]">Ngày &amp; hình thức nhận</div>
-                      <div className="font-medium text-[var(--color-text-primary)] mt-0.5">
-                        {formatViDate(proposal.pickup_date)} · {getPickupMethodLabel(proposal.pickup_method)}
+                      <div className="text-xs text-[var(--color-text-muted)]">Ngày nhận hàng</div>
+                      <div className="font-semibold text-[var(--color-text-primary)] tabular-nums mt-0.5">
+                        {formatViDate(proposal.pickup_date)}
+                      </div>
+                      <div className="text-xs text-[var(--color-text-muted)] mt-0.5">
+                        {getPickupMethodLabel(proposal.pickup_method)}
                       </div>
                     </div>
 
                     {listing && (
                       <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-[var(--color-border-subtle)]">
-                        <div className="text-xs text-[var(--color-text-muted)]">
-                          Khả dụng hiện tại của tin
-                        </div>
-                        <div className="font-semibold text-emerald-800 mt-0.5">
+                        <div className="text-xs text-[var(--color-text-muted)]">Còn khả dụng</div>
+                        <div className="font-heading text-base font-bold text-emerald-800 tabular-nums mt-0.5">
                           {formatKgValue(listing.available_quantity_kg)}
                         </div>
-                        <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
-                          Giữ chỗ: {formatKgValue(listing.reserved_quantity_kg)} · Cam kết:{' '}
-                          {formatKgValue(listing.committed_quantity_kg)}
-                        </div>
+                        {(Number(listing.reserved_quantity_kg || 0) > 0 ||
+                          Number(listing.committed_quantity_kg || 0) > 0) && (
+                          <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5 tabular-nums">
+                            Giữ chỗ {formatKgValue(listing.reserved_quantity_kg)} · Cam kết{' '}
+                            {formatKgValue(listing.committed_quantity_kg)}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

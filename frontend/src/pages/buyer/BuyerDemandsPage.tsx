@@ -372,8 +372,7 @@ export function BuyerDemandsPage() {
             Nhu cầu thu mua của tôi
           </h1>
           <p className="text-sm text-[var(--color-text-muted)] mt-1">
-            Đăng nhu cầu theo cây trồng, sản lượng, khu vực và thời gian nhận hàng để hệ thống đối
-            chiếu với mùa vụ của nhà vườn sau khi kiểm duyệt.
+            Đăng nhu cầu thu mua để hệ thống gợi ý đối chiếu với mùa vụ phù hợp sau khi duyệt.
           </p>
         </div>
 
@@ -611,7 +610,7 @@ export function BuyerDemandsPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-[var(--color-border-subtle)] text-sm">
                     <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-[var(--color-border-subtle)]">
                       <div className="text-xs text-[var(--color-text-muted)]">Sản lượng cần mua</div>
-                      <div className="font-semibold text-[var(--color-text-primary)] mt-0.5">
+                      <div className="font-heading text-base font-bold text-[var(--color-text-primary)] tabular-nums mt-0.5">
                         {formatKgValue(demand.required_quantity_kg)}
                       </div>
                     </div>

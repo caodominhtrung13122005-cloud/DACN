@@ -730,20 +730,21 @@ export function BuyerSupplyPage() {
                     {/* Server Quantities */}
                     <div className="grid grid-cols-2 gap-2.5 p-3 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)] text-xs">
                       <div>
-                        <div className="text-[var(--color-text-muted)]">Khả dụng hiện tại</div>
-                        <div className="font-bold text-sm text-emerald-800 mt-0.5">
+                        <div className="text-[var(--color-text-muted)]">Còn khả dụng</div>
+                        <div className="font-heading font-bold text-base text-emerald-800 tabular-nums mt-0.5">
                           {formatKgValue(supply.available_quantity_kg)}
                         </div>
                       </div>
                       <div>
-                        <div className="text-[var(--color-text-muted)]">Dự kiến cung ứng</div>
-                        <div className="font-semibold text-sm text-[var(--color-text-primary)] mt-0.5">
+                        <div className="text-[var(--color-text-muted)]">Tổng đăng bán</div>
+                        <div className="font-heading font-semibold text-base text-[var(--color-text-primary)] tabular-nums mt-0.5">
                           {formatKgValue(supply.expected_quantity_kg)}
                         </div>
                       </div>
-                      {supply.reserved_quantity_kg !== undefined && (
-                        <div className="col-span-2 pt-1.5 border-t border-[var(--color-border-subtle)] text-[11px] text-[var(--color-text-muted)]">
-                          Đang giữ chỗ: {formatKgValue(supply.reserved_quantity_kg)} · Đã cam kết:{' '}
+                      {(Number(supply.reserved_quantity_kg || 0) > 0 ||
+                        Number(supply.committed_quantity_kg || 0) > 0) && (
+                        <div className="col-span-2 pt-1.5 border-t border-[var(--color-border-subtle)] text-[11px] text-[var(--color-text-muted)] tabular-nums">
+                          Giữ chỗ: {formatKgValue(supply.reserved_quantity_kg ?? '0')} · Cam kết:{' '}
                           {formatKgValue(supply.committed_quantity_kg ?? '0')}
                         </div>
                       )}

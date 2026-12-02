@@ -17,7 +17,7 @@ export const TableContainer = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivE
     return (
       <div
         ref={ref}
-        className={`w-full overflow-x-auto rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white shadow-[var(--shadow-subtle)] ${className}`}
+        className={`w-full overflow-x-auto rounded-[var(--radius-lg,12px)] border border-slate-200/90 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05),0_1px_2px_rgba(15,23,42,0.03)] ${className}`}
         {...props}
       >
         {children}
@@ -94,8 +94,8 @@ export const TableRow = forwardRef<HTMLTableRowElement, TableRowProps>(
         aria-selected={selected}
         className={`transition-colors ${
           selected
-            ? 'bg-green-50/60 hover:bg-green-50/80'
-            : 'hover:bg-slate-50/75'
+            ? 'bg-emerald-50/70 hover:bg-emerald-50'
+            : 'hover:bg-emerald-50/35'
         } ${className}`}
         {...props}
       >

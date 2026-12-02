@@ -391,7 +391,6 @@ export function FarmerProfilePage() {
                     {availableCommunes.map((c) => (
                       <option key={c.code} value={c.code}>
                         {c.name}
-                        {c.historical_names ? ` (${c.historical_names})` : ''}
                       </option>
                     ))}
                   </Select>

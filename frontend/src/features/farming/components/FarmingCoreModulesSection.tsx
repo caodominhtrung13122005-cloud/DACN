@@ -27,15 +27,15 @@ export function FarmingCoreModulesSection({
     <section
       id="farming-tools"
       aria-labelledby="farmer-portal-banner-heading"
-      className="h-full relative overflow-hidden rounded-2xl border border-[#0B5D3B] bg-gradient-to-r from-[#0C5E3B] via-[#127448] to-[#1A8A56] px-5 py-4 sm:px-6 sm:py-5 shadow-2xs flex items-center gap-4 sm:gap-6 text-white"
+      className="h-full min-h-[156px] sm:min-h-[168px] relative overflow-hidden rounded-2xl border border-[#0B5D3B] bg-gradient-to-r from-[#0C5E3B] via-[#127448] to-[#1A8A56] px-5 py-5 sm:px-6 sm:py-6 shadow-2xs flex items-center gap-4 sm:gap-6 text-white"
     >
-      {/* Left: 3D GPS Orchard Illustration */}
-      <div className="w-24 h-24 sm:w-32 sm:h-28 shrink-0 flex items-center justify-center">
+      {/* Left: 3D GPS Orchard Illustration (Preserved) */}
+      <div className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 flex items-center justify-center">
         <OrchardGpsIllustration className="w-full h-full drop-shadow-sm" />
       </div>
 
-      {/* Right: Title, 1-Line Subtitle, and White Pill CTA */}
-      <div className="relative z-10 space-y-2.5 min-w-0">
+      {/* Right: Title, Clear Subtitle, and 44px White Pill CTA */}
+      <div className="relative z-10 space-y-3 min-w-0">
         <div className="space-y-1">
           <h2
             id="farmer-portal-banner-heading"
@@ -43,8 +43,8 @@ export function FarmingCoreModulesSection({
           >
             Cổng Nông dân
           </h2>
-          <p className="text-xs sm:text-sm text-emerald-50/95 leading-snug font-medium">
-            Quản lý mùa vụ và ghi chép canh tác.
+          <p className="text-sm sm:text-[15px] text-emerald-50/95 leading-snug font-medium">
+            Quản lý vùng trồng và mùa vụ.
           </p>
         </div>
 
@@ -52,7 +52,7 @@ export function FarmingCoreModulesSection({
           <Link
             id="open-farmer-portal-btn"
             to={farmerPortalPath}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-full text-xs sm:text-sm font-bold text-[#063D2C] bg-white hover:bg-[#EAF8EF] shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0C5E3B]"
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold text-[#063D2C] bg-white hover:bg-[#EAF8EF] shadow-xs transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0C5E3B]"
           >
             <span>Vào Cổng Nông dân</span>
             <ArrowRight

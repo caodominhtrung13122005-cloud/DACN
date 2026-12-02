@@ -484,7 +484,7 @@ export function FarmerPlaceholderPage() {
           <Link
             to="/farmer/production-areas"
             data-testid="overview-summary-areas"
-            className="group flex items-center justify-between gap-2 p-3.5 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-default)] hover:border-emerald-300 shadow-[var(--shadow-subtle)] transition-colors"
+            className="group flex items-center justify-between gap-2 p-3.5 rounded-[var(--radius-lg,12px)] bg-white border border-slate-200/90 hover:border-emerald-300 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_2px_6px_rgba(15,23,42,0.025)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)] transition-all duration-150"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-[var(--radius-md,8px)] bg-emerald-50 border border-emerald-100 text-[var(--color-brand-primary)] flex items-center justify-center shrink-0">
@@ -500,7 +500,7 @@ export function FarmerPlaceholderPage() {
                   ) : areasError || areasTotal === null ? (
                     <span className="text-xs font-medium text-amber-800">Chưa tải được</span>
                   ) : (
-                    <span className="font-heading text-base font-bold text-[var(--color-text-primary)] leading-tight">
+                    <span className="font-heading text-base font-bold text-[var(--color-text-primary)] leading-tight tabular-nums">
                       {areasTotal} khu vườn
                     </span>
                   )}
@@ -508,7 +508,7 @@ export function FarmerPlaceholderPage() {
               </div>
             </div>
             <ChevronRight
-              className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] shrink-0"
+              className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] group-hover:translate-x-0.5 transition-all shrink-0"
               aria-hidden="true"
             />
           </Link>
@@ -516,7 +516,7 @@ export function FarmerPlaceholderPage() {
           <Link
             to="/farmer/seasons"
             data-testid="overview-summary-seasons"
-            className="group flex items-center justify-between gap-2 p-3.5 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-default)] hover:border-emerald-300 shadow-[var(--shadow-subtle)] transition-colors"
+            className="group flex items-center justify-between gap-2 p-3.5 rounded-[var(--radius-lg,12px)] bg-white border border-slate-200/90 hover:border-emerald-300 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_2px_6px_rgba(15,23,42,0.025)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)] transition-all duration-150"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-[var(--radius-md,8px)] bg-emerald-50 border border-emerald-100 text-[var(--color-brand-primary)] flex items-center justify-center shrink-0">
@@ -532,7 +532,7 @@ export function FarmerPlaceholderPage() {
                   ) : seasonsError || seasonsTotal === null ? (
                     <span className="text-xs font-medium text-amber-800">Chưa tải được</span>
                   ) : (
-                    <span className="font-heading text-base font-bold text-[var(--color-text-primary)] leading-tight">
+                    <span className="font-heading text-base font-bold text-[var(--color-text-primary)] leading-tight tabular-nums">
                       {seasonsTotal} mùa vụ
                     </span>
                   )}
@@ -540,7 +540,7 @@ export function FarmerPlaceholderPage() {
               </div>
             </div>
             <ChevronRight
-              className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] shrink-0"
+              className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] group-hover:translate-x-0.5 transition-all shrink-0"
               aria-hidden="true"
             />
           </Link>
@@ -548,7 +548,7 @@ export function FarmerPlaceholderPage() {
           <Link
             to="/farmer/output-support"
             data-testid="overview-summary-listings"
-            className="group flex items-center justify-between gap-2 p-3.5 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-default)] hover:border-emerald-300 shadow-[var(--shadow-subtle)] transition-colors"
+            className="group flex items-center justify-between gap-2 p-3.5 rounded-[var(--radius-lg,12px)] bg-white border border-slate-200/90 hover:border-emerald-300 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_2px_6px_rgba(15,23,42,0.025)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)] transition-all duration-150"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-[var(--radius-md,8px)] bg-emerald-50 border border-emerald-100 text-[var(--color-brand-primary)] flex items-center justify-center shrink-0">
@@ -564,7 +564,7 @@ export function FarmerPlaceholderPage() {
                   ) : listingsError || listingsTotal === null ? (
                     <span className="text-xs font-medium text-amber-800">Chưa tải được</span>
                   ) : (
-                    <span className="font-heading text-base font-bold text-[var(--color-text-primary)] leading-tight">
+                    <span className="font-heading text-base font-bold text-[var(--color-text-primary)] leading-tight tabular-nums">
                       {listingsTotal} tin
                     </span>
                   )}
@@ -572,7 +572,7 @@ export function FarmerPlaceholderPage() {
               </div>
             </div>
             <ChevronRight
-              className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] shrink-0"
+              className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] group-hover:translate-x-0.5 transition-all shrink-0"
               aria-hidden="true"
             />
           </Link>
@@ -580,7 +580,11 @@ export function FarmerPlaceholderPage() {
           <Link
             to="/farmer/proposals"
             data-testid="overview-summary-proposals"
-            className="group flex items-center justify-between gap-2 p-3.5 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-default)] hover:border-emerald-300 shadow-[var(--shadow-subtle)] transition-colors"
+            className={`group flex items-center justify-between gap-2 p-3.5 rounded-[var(--radius-lg,12px)] bg-white border shadow-[0_1px_2px_rgba(15,23,42,0.04),0_2px_6px_rgba(15,23,42,0.025)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)] transition-all duration-150 ${
+              (pendingProposalsTotal ?? 0) > 0
+                ? 'border-amber-200/90 hover:border-amber-300'
+                : 'border-slate-200/90 hover:border-emerald-300'
+            }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div
@@ -602,7 +606,7 @@ export function FarmerPlaceholderPage() {
                   ) : pendingProposalsError || pendingProposalsTotal === null ? (
                     <span className="text-xs font-medium text-amber-800">Chưa tải được</span>
                   ) : (
-                    <span className="font-heading text-base font-bold text-[var(--color-text-primary)] leading-tight">
+                    <span className="font-heading text-base font-bold text-[var(--color-text-primary)] leading-tight tabular-nums">
                       {pendingProposalsTotal} đề nghị
                     </span>
                   )}
@@ -610,7 +614,7 @@ export function FarmerPlaceholderPage() {
               </div>
             </div>
             <ChevronRight
-              className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] shrink-0"
+              className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] group-hover:translate-x-0.5 transition-all shrink-0"
               aria-hidden="true"
             />
           </Link>
@@ -618,7 +622,7 @@ export function FarmerPlaceholderPage() {
           <Link
             to="/farmer/output-support?tab=matches"
             data-testid="overview-summary-demands"
-            className="group flex items-center justify-between gap-2 p-3.5 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-default)] hover:border-emerald-300 shadow-[var(--shadow-subtle)] transition-colors"
+            className="group flex items-center justify-between gap-2 p-3.5 rounded-[var(--radius-lg,12px)] bg-white border border-slate-200/90 hover:border-emerald-300 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_2px_6px_rgba(15,23,42,0.025)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)] transition-all duration-150"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-[var(--radius-md,8px)] bg-emerald-50 border border-emerald-100 text-[var(--color-brand-primary)] flex items-center justify-center shrink-0">
@@ -634,7 +638,7 @@ export function FarmerPlaceholderPage() {
                   ) : demandsError || demandsTotal === null ? (
                     <span className="text-xs font-medium text-amber-800">Chưa tải được</span>
                   ) : (
-                    <span className="font-heading text-base font-bold text-[var(--color-text-primary)] leading-tight">
+                    <span className="font-heading text-base font-bold text-[var(--color-text-primary)] leading-tight tabular-nums">
                       {demandsTotal} nhu cầu
                     </span>
                   )}
@@ -642,7 +646,7 @@ export function FarmerPlaceholderPage() {
               </div>
             </div>
             <ChevronRight
-              className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] shrink-0"
+              className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] group-hover:translate-x-0.5 transition-all shrink-0"
               aria-hidden="true"
             />
           </Link>

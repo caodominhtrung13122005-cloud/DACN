@@ -1,11 +1,12 @@
 import { useMemo, useState, type RefObject } from 'react'
 import {
-  CheckCircle2,
+  BookOpen,
   ChevronDown,
   ChevronRight,
   ChevronUp,
   Layers,
   Leaf,
+  MessageSquareText,
   RotateCcw,
   Search,
   X,
@@ -44,6 +45,7 @@ const INITIAL_VISIBLE_COUNT = 6
 const LOAD_MORE_STEP = 6
 const EMPTY_PUBLIC_CROPS: PublicCrop[] = []
 const AI_NAVIGATION_STORAGE_KEY = 'mekagreen_ai_navigation_contract'
+const QUICK_SEARCH_CROPS = ['Xoài', 'Sầu riêng', 'Bưởi'] as const
 
 /**
  * Section 2: Thư viện cây trồng (Task FARMING-UI-REFINEMENT-011)
@@ -256,7 +258,7 @@ export function KnowledgeSearchSection({
     <section
       id="knowledge-search"
       aria-labelledby="library-section-heading"
-      className="space-y-3.5"
+      className="space-y-4 scroll-mt-24"
     >
       {/* 1. Section Header + Dynamic Total Group & Crop Counts */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -275,7 +277,7 @@ export function KnowledgeSearchSection({
 
         <div
           id="library-total-stats"
-          className="inline-flex items-center gap-2.5 text-xs sm:text-sm font-bold text-[#063D2C]"
+          className="inline-flex items-center flex-wrap gap-2 text-xs sm:text-sm font-semibold text-[#063D2C]"
         >
           <span className="inline-flex items-center gap-1.5">
             <Layers className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
@@ -291,48 +293,90 @@ export function KnowledgeSearchSection({
                 |
               </span>
               <span className="text-[#087F5B]">
-                {safePublicCrops.length} hồ sơ đã công bố
+                {safePublicCrops.length} có hướng dẫn
               </span>
             </>
           )}
         </div>
       </div>
 
-      {/* 2. Search Bar Placed Immediately Below Library Heading */}
-      <div className="relative flex items-center">
-        <label htmlFor="library-crop-search-input" className="sr-only">
-          Tìm cây trồng trong thư viện
-        </label>
-        <Search
-          className="z-10 w-4 h-4 text-stone-400 absolute left-4 pointer-events-none"
-          aria-hidden="true"
-        />
-        <input
-          ref={searchInputRef}
-          id="library-crop-search-input"
-          type="search"
-          value={searchQuery}
-          onChange={(e) => handleSearchQueryChange(e.target.value)}
-          placeholder="Tìm cây trồng (ví dụ: xoài, sầu riêng, lúa...)"
-          className="w-full pl-10 pr-10 py-2.5 sm:py-3 text-xs sm:text-sm text-stone-900 bg-white border border-stone-200/90 rounded-full shadow-2xs placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-[#087F5B] focus:border-[#087F5B] transition-colors"
-        />
-        {searchQuery.trim().length > 0 && (
-          <button
-            id="library-search-clear-btn"
-            type="button"
-            onClick={() => {
-              handleSearchQueryChange('')
-              searchInputRef?.current?.focus()
-            }}
-            aria-label="Xóa nội dung tìm kiếm"
-            className="z-10 absolute right-3.5 p-1 rounded-full text-stone-400 hover:text-stone-700 hover:bg-stone-100 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </button>
-        )}
+      {/* 2. Prominent Search Bar (48–52px) + Quick Search Chips (Xoài, Sầu riêng, Bưởi) */}
+      <div className="space-y-2.5">
+        <div className="relative flex items-center">
+          <label htmlFor="library-crop-search-input" className="sr-only">
+            Tìm cây trồng trong thư viện
+          </label>
+          <Search
+            className="z-10 w-[18px] h-[18px] text-[#087F5B] absolute left-4 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            ref={searchInputRef}
+            id="library-crop-search-input"
+            type="search"
+            value={searchQuery}
+            onChange={(e) => handleSearchQueryChange(e.target.value)}
+            placeholder="Tìm cây trồng không dấu hoặc theo tên giống (ví dụ: xoai, sau rieng, buoi...)"
+            className="w-full h-12 sm:h-[52px] pl-11 pr-20 text-sm sm:text-[15px] text-stone-900 bg-white border border-stone-200/95 rounded-2xl shadow-[0_2px_10px_rgba(6,61,44,0.04)] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#087F5B]/25 focus:border-[#087F5B] transition-all duration-150"
+          />
+          {searchQuery.trim().length > 0 && (
+            <button
+              id="library-search-clear-btn"
+              type="button"
+              onClick={() => {
+                handleSearchQueryChange('')
+                searchInputRef?.current?.focus()
+              }}
+              aria-label="Xóa nội dung tìm kiếm"
+              className="z-10 absolute right-2.5 inline-flex items-center gap-1 min-h-[34px] px-3 rounded-xl text-xs font-semibold text-stone-600 hover:text-stone-900 bg-stone-100 hover:bg-stone-200/80 transition-colors duration-150 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Xóa</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center flex-wrap gap-2">
+            <span className="text-xs sm:text-[13px] font-medium text-stone-500">
+              Tìm nhanh:
+            </span>
+            {QUICK_SEARCH_CROPS.map((cropLabel) => {
+              const isChipActive =
+                normalizeVietnameseSearch(searchQuery) ===
+                normalizeVietnameseSearch(cropLabel)
+              return (
+                <button
+                  key={cropLabel}
+                  type="button"
+                  onClick={() =>
+                    handleSearchQueryChange(isChipActive ? '' : cropLabel)
+                  }
+                  className={`min-h-[32px] px-3.5 py-1 rounded-full text-xs sm:text-[13px] font-semibold border transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] ${
+                    isChipActive
+                      ? 'bg-[#087F5B] text-white border-[#087F5B]'
+                      : 'bg-white text-[#063D2C] border-stone-200 hover:border-[#087F5B]/60 hover:bg-[#F3FAF6]'
+                  }`}
+                >
+                  {cropLabel}
+                </button>
+              )
+            })}
+          </div>
+
+          {hasSearchQuery && (
+            <p className="text-xs sm:text-[13px] font-medium text-[#063D2C]">
+              Tìm thấy{' '}
+              <span className="font-bold text-[#087F5B]">
+                {totalMatchingCount}
+              </span>{' '}
+              cây trong toàn bộ {combinedCatalog.length} loại cây
+            </p>
+          )}
+        </div>
       </div>
 
-      {/* 3. Six Horizontal Crop Category Tabs */}
+      {/* 3. Six Horizontal Crop Category Tabs (Preserving all 6 BotanicalIllustrations) */}
       <CropCategoriesSection
         categories={safeCategories}
         selectedCategory={selectedCategory}
@@ -340,12 +384,12 @@ export function KnowledgeSearchSection({
         onSelectCategory={handleCategorySelect}
       />
 
-      {/* 4. Clean 3-Column Crop Cards Grid (No outer wrapper clutter) */}
+      {/* 4. Clean 3-Column Crop Cards Grid (72–80px height, 40–44px icons, 16px semibold name, 52 icons preserved) */}
       {displayedCrops.length > 0 ? (
-        <div className="space-y-3">
+        <div className="space-y-3.5">
           <div
             id="crop-text-cards-grid"
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4"
           >
             {displayedCrops.map((crop) => {
               const isPublished = publishedCropSlugs.has(crop.slug)
@@ -358,45 +402,56 @@ export function KnowledgeSearchSection({
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => handleSelectCrop(crop)}
-                  className={`group flex items-center justify-between gap-2.5 rounded-2xl border px-4 py-3 text-left transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] ${
+                  className={`group min-h-[72px] sm:min-h-[76px] flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] ${
                     isSelected
-                      ? 'bg-[#EAF8EF] border-[#087F5B] ring-1 ring-[#087F5B] shadow-2xs'
-                      : 'bg-white border-stone-200/90 hover:border-[#087F5B]/65 hover:bg-[#F5FBF7] shadow-2xs'
+                      ? 'bg-[#EAF8EF] border-[#087F5B] ring-1 ring-[#087F5B] shadow-[0_4px_14px_rgba(8,127,91,0.10)]'
+                      : 'bg-white border-stone-200/90 hover:border-[#087F5B]/65 hover:bg-[#F5FBF7] shadow-[0_1px_4px_rgba(15,23,42,0.03)]'
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-3.5 min-w-0">
                     <CropCatalogIcon
                       slug={crop.slug}
-                      className="w-8 h-8 shrink-0 transition-transform duration-150 group-hover:scale-105"
+                      className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 transition-transform duration-150 group-hover:scale-105"
                     />
-                    <span
-                      className={`font-heading font-bold text-sm sm:text-[15px] leading-snug ${
-                        isSelected
-                          ? 'text-[#063D2C]'
-                          : 'text-stone-900 group-hover:text-[#063D2C]'
-                      }`}
-                    >
-                      {crop.name}
-                    </span>
+                    <div className="min-w-0">
+                      <span
+                        className={`block font-heading font-semibold text-base leading-snug truncate ${
+                          isSelected
+                            ? 'text-[#063D2C]'
+                            : 'text-stone-900 group-hover:text-[#063D2C]'
+                        }`}
+                      >
+                        {crop.name}
+                      </span>
+                      {hasSearchQuery && (
+                        <span className="block text-xs text-stone-500 truncate mt-0.5">
+                          {categoryNameMap.get(crop.categoryKey) || ''}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
                     {isPublished ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E3F5EA] text-[#087F5B] border border-[#B2E2C4]">
-                        <CheckCircle2
-                          className="w-3 h-3 shrink-0"
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#E3F5EA] text-[#087F5B] border border-[#B2E2C4]">
+                        <BookOpen
+                          className="w-3.5 h-3.5 shrink-0"
                           aria-hidden="true"
                         />
-                        <span>Đã có hướng dẫn</span>
+                        <span>Xem hướng dẫn</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FEF5DF] text-[#B4690E]">
-                        Đang cập nhật
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-stone-100/90 text-stone-600 border border-stone-200/80 group-hover:bg-[#EEF7F2] group-hover:text-[#063D2C] group-hover:border-[#CBEAD5] transition-colors duration-150">
+                        <MessageSquareText
+                          className="w-3.5 h-3.5 shrink-0 text-[#087F5B]"
+                          aria-hidden="true"
+                        />
+                        <span>Hỏi Meka AI</span>
                       </span>
                     )}
 
                     <ChevronRight
-                      className={`w-4 h-4 transition-transform ${
+                      className={`w-4 h-4 transition-transform duration-150 ${
                         isSelected
                           ? 'text-[#087F5B] rotate-90'
                           : 'text-stone-400 group-hover:text-[#087F5B] group-hover:translate-x-0.5'
@@ -432,18 +487,18 @@ export function KnowledgeSearchSection({
             />
           )}
 
-          {/* Single Compact "Xem thêm / Thu gọn" Control */}
+          {/* Single Compact "Xem thêm / Thu gọn" Control (min 44px touch target) */}
           {!hasSearchQuery && totalMatchingCount > INITIAL_VISIBLE_COUNT && (
             <button
               id="toggle-more-crops-btn"
               type="button"
               onClick={handleExpandOrCollapse}
-              className="w-full py-2 px-4 rounded-xl border border-stone-200/90 bg-white hover:bg-[#F5FBF7] hover:border-[#087F5B]/50 text-xs sm:text-sm font-bold text-[#087F5B] flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B]"
+              className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl border border-stone-200/90 bg-white hover:bg-[#F5FBF7] hover:border-[#087F5B]/50 text-sm font-semibold text-[#087F5B] flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B]"
             >
               {remainingCount > 0 ? (
                 <>
                   <span>
-                    Xem thêm {Math.min(LOAD_MORE_STEP, remainingCount)} cây
+                    Xem thêm {Math.min(LOAD_MORE_STEP, remainingCount)} cây trồng
                   </span>
                   <ChevronDown className="w-4 h-4" aria-hidden="true" />
                 </>

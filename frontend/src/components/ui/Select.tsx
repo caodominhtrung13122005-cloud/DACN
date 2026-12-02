@@ -68,10 +68,10 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             {...(value === undefined ? { defaultValue } : {})}
             aria-invalid={Boolean(error)}
             aria-describedby={describedBy}
-            className={`w-full appearance-none rounded-[var(--radius-md,8px)] bg-white text-[var(--color-text-primary)] transition-colors text-base md:text-sm pl-3.5 pr-10 py-2 min-h-[44px] md:min-h-[40px] ${
+            className={`w-full appearance-none rounded-[var(--radius-md,8px)] bg-white text-[var(--color-text-primary)] transition-all text-base md:text-sm pl-3.5 pr-10 py-2 min-h-[44px] md:min-h-[40px] ${
               error
                 ? 'border-2 border-red-600 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-100'
-                : 'border border-[var(--color-border-control)] focus:border-2 focus:border-[var(--color-brand-primary)] focus:outline-none focus:ring-2 focus:ring-green-100'
+                : 'border border-slate-300 hover:border-slate-400 focus:border-[var(--color-brand-primary)] focus:outline-none focus:ring-2 focus:ring-emerald-600/20'
             } disabled:bg-[var(--color-surface-muted)] disabled:border-[var(--color-border-default)] disabled:text-[var(--color-text-disabled)] disabled:cursor-not-allowed ${className}`}
             {...props}
           >

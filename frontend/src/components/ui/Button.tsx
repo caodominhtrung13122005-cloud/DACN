@@ -25,7 +25,7 @@ const variantStyles: Record<ButtonVariant, string> = {
 }
 
 const sizeStyles: Record<ButtonSize, string> = {
-  sm: 'h-8 px-3 text-xs gap-1.5 rounded-[var(--radius-sm,4px)]',
+  sm: 'h-8 px-3 text-xs gap-1.5 rounded-[var(--radius-md,8px)]',
   md: 'h-10 px-4 text-sm gap-2 rounded-[var(--radius-md,8px)]',
   lg: 'h-12 px-6 text-base gap-2.5 rounded-[var(--radius-md,8px)]',
 }
@@ -55,7 +55,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         type={type}
         disabled={isDisabled}
         aria-busy={loading}
-        className={`inline-flex items-center justify-center font-medium transition-colors cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 ${variantStyles[variant]} ${sizeStyles[size]} ${className}`}
+        className={`inline-flex items-center justify-center font-semibold transition-all duration-150 active:scale-[0.985] cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 ${variantStyles[variant]} ${sizeStyles[size]} ${className}`}
         {...props}
       >
         {loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />}

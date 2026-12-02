@@ -95,13 +95,27 @@ export function FarmingSolutionsPage() {
     }
   }, [])
 
+  const handleFocusLibrarySearch = () => {
+    const searchEl = searchInputRef.current
+    if (searchEl) {
+      searchEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      window.setTimeout(() => {
+        searchEl.focus({ preventScroll: true })
+      }, 220)
+    } else if (typeof document !== 'undefined') {
+      document
+        .getElementById('knowledge-search')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }
+
   return (
     <div className="bg-[#FAFAF7] min-h-[calc(100vh-80px)] py-5 sm:py-6 text-stone-900">
-      <div className="max-w-7xl xl:max-w-[1380px] 2xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 2xl:px-10 space-y-5 sm:space-y-6">
-        {/* 1. Hero Banner: Crisp landscape artwork on right, introductory breadcrumb/title/subtitle on left */}
+      <div className="max-w-7xl xl:max-w-[1380px] 2xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 2xl:px-10 space-y-6 sm:space-y-7">
+        {/* 1. Hero Banner: 160–180px horizontal Mekong Delta landscape banner */}
         <FarmingHubHeader />
 
-        {/* 2. Thư viện cây trồng Nam Bộ: MySQL published crops synced with 52-crop Southern reference catalog */}
+        {/* 2. Thư viện cây trồng Nam Bộ: MySQL published crops synced with 52-crop Southern reference catalog (58 SVG icons preserved) */}
         <KnowledgeSearchSection
           categories={categories}
           publicCrops={publicCrops}
@@ -113,14 +127,14 @@ export function FarmingSolutionsPage() {
           searchInputRef={searchInputRef}
         />
 
-        {/* 3 & 4. Side-by-Side Differentiated Action Cards: Meka AI (Technical Q&A) vs. Farmer Portal (Orchard & Season Management) */}
+        {/* 3 & 4. Side-by-Side Differentiated Action Cards: Meka AI vs. Cổng Nông dân */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 items-stretch">
           <FarmingAiAssistantSection />
           <FarmingCoreModulesSection user={user} isAuthenticated={isAuthenticated} />
         </div>
 
-        {/* 5. Streamlined Bottom 3-Column Row: Hướng dẫn sử dụng nhanh | Bạn có thể tìm hiểu | Câu hỏi thường gặp */}
-        <FarmingGuideAndFaqSection />
+        {/* 5. Balanced Bottom 3-Column Row with real actions only */}
+        <FarmingGuideAndFaqSection onFocusLibrarySearch={handleFocusLibrarySearch} />
       </div>
     </div>
   )

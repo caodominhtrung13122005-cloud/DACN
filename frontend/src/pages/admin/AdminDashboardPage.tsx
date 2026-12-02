@@ -56,13 +56,13 @@ export function AdminDashboardPage() {
     : 0
 
   return (
-    <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200/80">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold font-heading text-slate-900">
+          <h1 className="text-2xl sm:text-3xl font-bold font-heading text-[var(--color-text-primary)] tracking-tight">
             Tổng quan quản trị
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
+          <p className="text-sm text-[var(--color-text-secondary)] mt-1">
             Theo dõi tài khoản, hàng đợi kiểm duyệt và tình hình kết nối đầu ra trên toàn hệ thống.
           </p>
         </div>
@@ -93,116 +93,190 @@ export function AdminDashboardPage() {
       {loading && !data ? (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Skeleton variant="rectangular" height={116} />
-            <Skeleton variant="rectangular" height={116} />
-            <Skeleton variant="rectangular" height={116} />
-            <Skeleton variant="rectangular" height={116} />
+            <Skeleton variant="rectangular" height={132} />
+            <Skeleton variant="rectangular" height={132} />
+            <Skeleton variant="rectangular" height={132} />
+            <Skeleton variant="rectangular" height={132} />
           </div>
           <Skeleton variant="rectangular" height={220} />
         </div>
       ) : data ? (
         <>
-          {/* 4 KPI Summary Cards */}
+          {/* 4 Interactive KPI Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card className="border border-slate-200 bg-white">
-              <CardContent className="p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                  <span>Tài khoản vận hành</span>
-                  <Users className="w-4 h-4 text-[var(--color-brand-primary)]" aria-hidden="true" />
+            <Link
+              to="/admin/users"
+              data-testid="admin-summary-users"
+              className="group block rounded-[var(--radius-lg,12px)] bg-white border border-slate-200/90 hover:border-emerald-300 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_2px_6px_rgba(15,23,42,0.025)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)] transition-all duration-150 p-4 space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--color-text-muted)]">
+                  Tài khoản vận hành
+                </span>
+                <span className="w-8 h-8 rounded-[var(--radius-md,8px)] bg-emerald-50 border border-emerald-100 text-[var(--color-brand-primary)] flex items-center justify-center shrink-0">
+                  <Users className="w-4 h-4" aria-hidden="true" />
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-heading text-2xl sm:text-[28px] font-extrabold text-[var(--color-text-primary)] tabular-nums leading-none tracking-tight">
+                  {totalManagedAccounts}
+                </span>
+                <ArrowRight
+                  className="w-4 h-4 text-slate-300 group-hover:text-[var(--color-brand-primary)] group-hover:translate-x-0.5 transition-all shrink-0"
+                  aria-hidden="true"
+                />
+              </div>
+              <div className="text-xs text-slate-600 space-y-0.5 pt-1 border-t border-slate-100">
+                <div>
+                  Nông dân: <strong className="tabular-nums">{data.accounts.farmers_total}</strong>{' '}
+                  • Thương nhân:{' '}
+                  <strong className="tabular-nums">{data.accounts.buyers_total}</strong>
                 </div>
-                <div className="text-2xl font-bold text-slate-900">{totalManagedAccounts}</div>
-                <div className="text-xs text-slate-600 space-y-0.5">
-                  <div>
-                    Nông dân: <strong>{data.accounts.farmers_total}</strong> • Thương nhân:{' '}
-                    <strong>{data.accounts.buyers_total}</strong>
-                  </div>
-                  <div className={totalSuspended > 0 ? 'text-red-700 font-medium' : 'text-slate-500'}>
-                    Đang khóa: {totalSuspended}
-                  </div>
+                <div
+                  className={
+                    totalSuspended > 0 ? 'text-red-700 font-semibold tabular-nums' : 'text-slate-500 tabular-nums'
+                  }
+                >
+                  Đang khóa: {totalSuspended}
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </Link>
 
-            <Card className="border border-slate-200 bg-white">
-              <CardContent className="p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                  <span>Nội dung chờ kiểm duyệt</span>
-                  <ClipboardCheck className="w-4 h-4 text-amber-600" aria-hidden="true" />
-                </div>
-                <div className="text-2xl font-bold text-slate-900">
+            <Link
+              to="/admin/moderation"
+              data-testid="admin-summary-moderation"
+              className={`group block rounded-[var(--radius-lg,12px)] bg-white border shadow-[0_1px_2px_rgba(15,23,42,0.04),0_2px_6px_rgba(15,23,42,0.025)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)] transition-all duration-150 p-4 space-y-2.5 ${
+                data.moderation.total_pending > 0
+                  ? 'border-amber-200/90 hover:border-amber-300'
+                  : 'border-slate-200/90 hover:border-emerald-300'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--color-text-muted)]">
+                  Nội dung chờ kiểm duyệt
+                </span>
+                <span
+                  className={`w-8 h-8 rounded-[var(--radius-md,8px)] border flex items-center justify-center shrink-0 ${
+                    data.moderation.total_pending > 0
+                      ? 'bg-amber-50 border-amber-200 text-amber-700'
+                      : 'bg-emerald-50 border-emerald-100 text-[var(--color-brand-primary)]'
+                  }`}
+                >
+                  <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-heading text-2xl sm:text-[28px] font-extrabold text-[var(--color-text-primary)] tabular-nums leading-none tracking-tight">
                   {data.moderation.total_pending}
+                </span>
+                <ArrowRight
+                  className="w-4 h-4 text-slate-300 group-hover:text-[var(--color-brand-primary)] group-hover:translate-x-0.5 transition-all shrink-0"
+                  aria-hidden="true"
+                />
+              </div>
+              <div className="text-xs text-slate-600 space-y-0.5 pt-1 border-t border-slate-100">
+                <div>
+                  Tin nguồn cung:{' '}
+                  <strong className="tabular-nums">{data.moderation.pending_listings}</strong>
                 </div>
-                <div className="text-xs text-slate-600 space-y-0.5">
-                  <div>
-                    Tin nguồn cung: <strong>{data.moderation.pending_listings}</strong>
-                  </div>
-                  <div>
-                    Nhu cầu thu mua: <strong>{data.moderation.pending_demands}</strong>
-                  </div>
+                <div>
+                  Nhu cầu thu mua:{' '}
+                  <strong className="tabular-nums">{data.moderation.pending_demands}</strong>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </Link>
 
-            <Card className="border border-slate-200 bg-white">
-              <CardContent className="p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                  <span>Đề nghị thu mua</span>
-                  <Handshake className="w-4 h-4 text-[var(--color-brand-primary)]" aria-hidden="true" />
-                </div>
-                <div className="text-2xl font-bold text-slate-900">
+            <Link
+              to="/admin/connections"
+              data-testid="admin-summary-proposals"
+              className="group block rounded-[var(--radius-lg,12px)] bg-white border border-slate-200/90 hover:border-emerald-300 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_2px_6px_rgba(15,23,42,0.025)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)] transition-all duration-150 p-4 space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--color-text-muted)]">
+                  Đề nghị thu mua
+                </span>
+                <span className="w-8 h-8 rounded-[var(--radius-md,8px)] bg-sky-50 border border-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                  <Handshake className="w-4 h-4" aria-hidden="true" />
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-heading text-2xl sm:text-[28px] font-extrabold text-[var(--color-text-primary)] tabular-nums leading-none tracking-tight">
                   {data.connections.proposals_pending}
+                </span>
+                <ArrowRight
+                  className="w-4 h-4 text-slate-300 group-hover:text-[var(--color-brand-primary)] group-hover:translate-x-0.5 transition-all shrink-0"
+                  aria-hidden="true"
+                />
+              </div>
+              <div className="text-xs text-slate-600 space-y-0.5 pt-1 border-t border-slate-100">
+                <div>Đang chờ nông dân phản hồi</div>
+                <div>
+                  Đã chấp nhận:{' '}
+                  <strong className="tabular-nums">{data.connections.proposals_accepted}</strong> ·
+                  Tổng <span className="tabular-nums">{data.connections.proposals_total}</span>
                 </div>
-                <div className="text-xs text-slate-600 space-y-0.5">
-                  <div>Đang chờ nông dân phản hồi</div>
-                  <div>
-                    Đã chấp nhận: <strong>{data.connections.proposals_accepted}</strong> / Tổng{' '}
-                    {data.connections.proposals_total}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+              </div>
+            </Link>
 
-            <Card className="border border-slate-200 bg-white">
-              <CardContent className="p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                  <span>Thỏa thuận đang hoạt động</span>
-                  <FileCheck2 className="w-4 h-4 text-emerald-700" aria-hidden="true" />
-                </div>
-                <div className="text-2xl font-bold text-slate-900">
+            <Link
+              to="/admin/connections?tab=agreements"
+              data-testid="admin-summary-agreements"
+              className="group block rounded-[var(--radius-lg,12px)] bg-white border border-slate-200/90 hover:border-emerald-300 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_2px_6px_rgba(15,23,42,0.025)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)] transition-all duration-150 p-4 space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--color-text-muted)]">
+                  Thỏa thuận đang hoạt động
+                </span>
+                <span className="w-8 h-8 rounded-[var(--radius-md,8px)] bg-emerald-50 border border-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                  <FileCheck2 className="w-4 h-4" aria-hidden="true" />
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-heading text-2xl sm:text-[28px] font-extrabold text-[var(--color-text-primary)] tabular-nums leading-none tracking-tight">
                   {data.connections.agreements_active}
+                </span>
+                <ArrowRight
+                  className="w-4 h-4 text-slate-300 group-hover:text-[var(--color-brand-primary)] group-hover:translate-x-0.5 transition-all shrink-0"
+                  aria-hidden="true"
+                />
+              </div>
+              <div className="text-xs text-slate-600 space-y-0.5 pt-1 border-t border-slate-100">
+                <div>
+                  Cam kết:{' '}
+                  <strong className="tabular-nums">
+                    {formatKgValue(data.connections.total_committed_quantity_kg)}
+                  </strong>
                 </div>
-                <div className="text-xs text-slate-600 space-y-0.5">
-                  <div>
-                    Cam kết:{' '}
-                    <strong>{formatKgValue(data.connections.total_committed_quantity_kg)}</strong>
-                  </div>
-                  <div>
-                    Giữ chỗ:{' '}
-                    <strong>{formatKgValue(data.connections.total_reserved_quantity_kg)}</strong>
-                  </div>
+                <div>
+                  Giữ chỗ:{' '}
+                  <strong className="tabular-nums">
+                    {formatKgValue(data.connections.total_reserved_quantity_kg)}
+                  </strong>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </Link>
           </div>
 
           {/* Pending Action Queue & Quick Links */}
-          <Card className="border border-slate-200 bg-white">
+          <Card>
             <CardContent className="p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-slate-900">Công việc cần xử lý</h2>
+                <h2 className="text-base font-bold font-heading text-slate-900">
+                  Công việc cần xử lý
+                </h2>
                 <span className="text-xs text-slate-500">Cập nhật trực tiếp từ hệ thống</span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <Link
                   to="/admin/moderation?tab=listings"
-                  className="flex items-center justify-between gap-3 p-3.5 rounded-[var(--radius-md,8px)] border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/30 transition-colors"
+                  className="group flex items-center justify-between gap-3 p-3.5 rounded-[var(--radius-md,8px)] border border-slate-200/90 hover:border-emerald-300 hover:bg-emerald-50/30 transition-all duration-150"
                 >
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-slate-900">
                       Tin nguồn cung chờ duyệt
                     </div>
-                    <div className="text-xs text-slate-600 mt-0.5">
+                    <div className="text-xs text-slate-600 mt-0.5 tabular-nums">
                       Đang công bố: {data.moderation.approved_listings} • Tạm ẩn:{' '}
                       {data.moderation.hidden_listings}
                     </div>
@@ -214,19 +288,22 @@ export function AdminDashboardPage() {
                     >
                       {data.moderation.pending_listings} chờ duyệt
                     </Badge>
-                    <ArrowRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                    <ArrowRight
+                      className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] group-hover:translate-x-0.5 transition-all"
+                      aria-hidden="true"
+                    />
                   </div>
                 </Link>
 
                 <Link
                   to="/admin/moderation?tab=demands"
-                  className="flex items-center justify-between gap-3 p-3.5 rounded-[var(--radius-md,8px)] border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/30 transition-colors"
+                  className="group flex items-center justify-between gap-3 p-3.5 rounded-[var(--radius-md,8px)] border border-slate-200/90 hover:border-emerald-300 hover:bg-emerald-50/30 transition-all duration-150"
                 >
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-slate-900">
                       Nhu cầu thu mua chờ duyệt
                     </div>
-                    <div className="text-xs text-slate-600 mt-0.5">
+                    <div className="text-xs text-slate-600 mt-0.5 tabular-nums">
                       Đang công bố: {data.moderation.approved_demands} • Tạm ẩn:{' '}
                       {data.moderation.hidden_demands}
                     </div>
@@ -238,19 +315,22 @@ export function AdminDashboardPage() {
                     >
                       {data.moderation.pending_demands} chờ duyệt
                     </Badge>
-                    <ArrowRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                    <ArrowRight
+                      className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] group-hover:translate-x-0.5 transition-all"
+                      aria-hidden="true"
+                    />
                   </div>
                 </Link>
 
                 <Link
                   to={totalSuspended > 0 ? '/admin/users?status=SUSPENDED' : '/admin/users'}
-                  className="flex items-center justify-between gap-3 p-3.5 rounded-[var(--radius-md,8px)] border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/30 transition-colors"
+                  className="group flex items-center justify-between gap-3 p-3.5 rounded-[var(--radius-md,8px)] border border-slate-200/90 hover:border-emerald-300 hover:bg-emerald-50/30 transition-all duration-150"
                 >
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-slate-900">
                       Quản lý tài khoản Nông dân &amp; Thương nhân
                     </div>
-                    <div className="text-xs text-slate-600 mt-0.5">
+                    <div className="text-xs text-slate-600 mt-0.5 tabular-nums">
                       Đang hoạt động: {data.accounts.farmers_active + data.accounts.buyers_active} tài
                       khoản
                     </div>
@@ -259,19 +339,22 @@ export function AdminDashboardPage() {
                     <Badge variant={totalSuspended > 0 ? 'error' : 'neutral'} size="sm">
                       {totalSuspended} đang khóa
                     </Badge>
-                    <ArrowRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                    <ArrowRight
+                      className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] group-hover:translate-x-0.5 transition-all"
+                      aria-hidden="true"
+                    />
                   </div>
                 </Link>
 
                 <Link
                   to="/admin/connections"
-                  className="flex items-center justify-between gap-3 p-3.5 rounded-[var(--radius-md,8px)] border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/30 transition-colors"
+                  className="group flex items-center justify-between gap-3 p-3.5 rounded-[var(--radius-md,8px)] border border-slate-200/90 hover:border-emerald-300 hover:bg-emerald-50/30 transition-all duration-150"
                 >
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-slate-900">
                       Giám sát đề nghị &amp; thỏa thuận
                     </div>
-                    <div className="text-xs text-slate-600 mt-0.5">
+                    <div className="text-xs text-slate-600 mt-0.5 tabular-nums">
                       Chờ xác nhận: {data.connections.agreements_pending_confirmation} • Đã xác
                       nhận: {data.connections.agreements_confirmed}
                     </div>
@@ -280,7 +363,10 @@ export function AdminDashboardPage() {
                     <Badge variant="info" size="sm">
                       {data.connections.agreements_total} thỏa thuận
                     </Badge>
-                    <ArrowRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                    <ArrowRight
+                      className="w-4 h-4 text-slate-400 group-hover:text-[var(--color-brand-primary)] group-hover:translate-x-0.5 transition-all"
+                      aria-hidden="true"
+                    />
                   </div>
                 </Link>
               </div>
@@ -288,12 +374,12 @@ export function AdminDashboardPage() {
           </Card>
 
           {/* Recent Moderation Logs */}
-          <Card className="border border-slate-200 bg-white">
+          <Card>
             <CardContent className="p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <History className="w-4 h-4 text-slate-500" aria-hidden="true" />
-                  <h2 className="text-base font-bold text-slate-900">
+                  <h2 className="text-base font-bold font-heading text-slate-900">
                     Nhật ký thao tác quản trị gần đây
                   </h2>
                 </div>

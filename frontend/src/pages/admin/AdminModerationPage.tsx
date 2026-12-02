@@ -28,6 +28,7 @@ import { adminPortalService } from '../../services/api/adminPortalService'
 import { buyerDemandService } from '../../services/api/buyerDemandService'
 import { farmerHarvestListingService } from '../../services/api/farmerHarvestListingService'
 import { formatKgValue, parseApiValidationError } from '../../utils/apiError'
+import { formatViDate } from '../../features/farming/constants/farmerLabels'
 import { formatAdminDateTime, formatAdminModerationAction } from '../../types/adminPortal'
 import type {
   ApiBuyerDemand,
@@ -465,18 +466,11 @@ export function AdminModerationPage() {
                           <Badge variant="info" size="sm">
                             {LISTING_STATUS_LABEL[item.status] ?? 'Đang cập nhật'}
                           </Badge>
-                          <Badge
-                            variant={
-                              (item.is_public_map_consented ?? item.public_stats_consent)
-                                ? 'success'
-                                : 'neutral'
-                            }
-                            size="sm"
-                          >
-                            {(item.is_public_map_consented ?? item.public_stats_consent)
-                              ? 'Đồng ý lên bản đồ công khai'
-                              : 'Không lên bản đồ công khai'}
-                          </Badge>
+                          {(item.is_public_map_consented ?? item.public_stats_consent) && (
+                            <Badge variant="success" size="sm">
+                              Lên bản đồ
+                            </Badge>
+                          )}
                         </div>
 
                         <h2 className="font-bold text-base text-slate-900">
@@ -566,33 +560,36 @@ export function AdminModerationPage() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs bg-slate-50/80 rounded-[var(--radius-md,8px)] border border-slate-100 p-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50/80 rounded-[var(--radius-md,8px)] border border-slate-200/70 p-3.5">
                       <div>
-                        <span className="text-slate-500 block">Khối lượng dự kiến cung ứng</span>
-                        <strong className="text-slate-900">
+                        <span className="text-xs text-slate-500 block">Sản lượng đăng bán</span>
+                        <strong className="font-heading text-base font-bold text-slate-900 tabular-nums mt-0.5 block">
                           {formatKgValue(item.expected_quantity_kg)}
                         </strong>
                         {item.crop_season?.expected_yield_kg && (
-                          <span className="block text-[11px] text-slate-500 mt-0.5">
-                            Ước tính cả vụ: {formatKgValue(item.crop_season.expected_yield_kg)}
+                          <span className="block text-xs text-slate-500 mt-0.5 tabular-nums">
+                            Cả vụ ước tính: {formatKgValue(item.crop_season.expected_yield_kg)}
                           </span>
                         )}
                       </div>
 
                       <div>
-                        <span className="text-slate-500 block">Thu hoạch dự kiến</span>
-                        <strong className="text-slate-900">
-                          {item.expected_harvest_date || '—'} (± {item.harvest_window_days} ngày)
+                        <span className="text-xs text-slate-500 block">Dự kiến thu hoạch</span>
+                        <strong className="font-heading text-base font-bold text-slate-900 tabular-nums mt-0.5 block">
+                          {item.expected_harvest_date ? formatViDate(item.expected_harvest_date) : '—'}
                         </strong>
+                        <span className="block text-xs text-slate-500 mt-0.5">
+                          Dao động ± {item.harvest_window_days} ngày
+                        </span>
                       </div>
 
                       <div>
-                        <span className="text-slate-500 block">Quy cách &amp; giá tham khảo</span>
-                        <strong className="text-slate-900 font-medium block truncate">
+                        <span className="text-xs text-slate-500 block">Quy cách &amp; giá</span>
+                        <strong className="text-sm font-semibold text-slate-900 block truncate mt-0.5">
                           {item.packaging_spec}
                         </strong>
                         {item.reference_price && (
-                          <span className="block text-[11px] text-slate-600 mt-0.5">
+                          <span className="block text-xs text-slate-600 mt-0.5">
                             {item.reference_price}
                           </span>
                         )}
@@ -601,7 +598,7 @@ export function AdminModerationPage() {
 
                     {item.moderation_note && (
                       <p className="text-xs text-slate-600">
-                        <strong>Ghi chú kiểm duyệt gần nhất:</strong> {item.moderation_note}
+                        <strong>Ghi chú duyệt:</strong> {item.moderation_note}
                       </p>
                     )}
 
@@ -755,8 +752,8 @@ export function AdminModerationPage() {
                               {formatKgValue(d.required_quantity_kg)})
                             </span>
                             <span>
-                              <strong>Thời gian cần hàng:</strong> {d.needed_from_date} →{' '}
-                              {d.needed_to_date}
+                              <strong>Thời gian cần:</strong> {formatViDate(d.needed_from_date)} –{' '}
+                              {formatViDate(d.needed_to_date)}
                             </span>
                           </div>
                         </div>
