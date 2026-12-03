@@ -1409,26 +1409,13 @@ export function ProductionAreaDetailPage() {
                 </div>
 
                 <div className="pt-2 border-t border-[var(--color-border-subtle)] space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs sm:text-sm font-semibold text-[var(--color-text-primary)]">
-                      Vị trí GPS (Không bắt buộc)
+                  <div>
+                    <span className="text-xs sm:text-sm font-semibold text-[#063D2C] block">
+                      Vị trí tham chiếu vùng trồng (Không bắt buộc)
                     </span>
-                    {(editLatitude || editLongitude) && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setEditLatitude('')
-                          setEditLongitude('')
-                          clearEditFieldError('exact_latitude')
-                          clearEditFieldError('exact_longitude')
-                        }}
-                        icon={<Trash2 className="w-3.5 h-3.5" />}
-                      >
-                        Xóa vị trí GPS
-                      </Button>
-                    )}
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Một ghim chỉ đại diện cho vị trí tham chiếu của vườn (không đo ranh giới/diện tích) và luôn giữ riêng tư.
+                    </p>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1490,8 +1477,8 @@ export function ProductionAreaDetailPage() {
                     }}
                     centerCommune={editMapCameraTarget}
                     focusTrigger={editMapFocusTrigger}
-                    title="Chấm lại vị trí khu vườn"
-                    height="240px"
+                    title="Vị trí tham chiếu vùng trồng"
+                    height="270px"
                   />
                 </div>
               </div>

@@ -3,8 +3,10 @@ import { Link, useSearchParams } from 'react-router-dom'
 import {
   Building2,
   Calendar,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Eye,
   FileCheck2,
   Handshake,
@@ -96,8 +98,11 @@ export function FarmerProposalsPage() {
   const [agreementsPage, setAgreementsPage] = useState<number>(1)
   const [agreementsMeta, setAgreementsMeta] = useState<ApiPaginationMeta | null>(null)
   const [pendingAgreementCount, setPendingAgreementCount] = useState<number>(0)
+  const [confirmedAgreementCount, setConfirmedAgreementCount] = useState<number | null>(null)
+  const [completedAgreementCount, setCompletedAgreementCount] = useState<number | null>(null)
   const [loadingAgreements, setLoadingAgreements] = useState<boolean>(true)
   const [agreementsError, setAgreementsError] = useState<string | null>(null)
+  const [copiedContactField, setCopiedContactField] = useState<string | null>(null)
 
   const [banner, setBanner] = useState<{
     variant: 'success' | 'error' | 'warning'
@@ -200,7 +205,7 @@ export function FarmerProposalsPage() {
       setAgreementsError(null)
 
       try {
-        const [listRes, pendingRes] = await Promise.all([
+        const [listRes, pendingRes, confirmedRes, completedRes] = await Promise.all([
           connectionCoreService.getFarmerAgreements({
             status: statusFilter,
             page: pageNum,
@@ -210,12 +215,24 @@ export function FarmerProposalsPage() {
             status: 'PENDING_CONFIRMATION',
             per_page: 1,
           }),
+          connectionCoreService
+            .getFarmerAgreements({ status: 'CONFIRMED', per_page: 1 })
+            .catch(() => null),
+          connectionCoreService
+            .getFarmerAgreements({ status: 'COMPLETED', per_page: 1 })
+            .catch(() => null),
         ])
 
         if (agreementsReqRef.current !== reqId) return
         setAgreements(listRes.data)
         setAgreementsMeta(listRes.meta ?? null)
         setPendingAgreementCount(pendingRes.meta?.total ?? pendingRes.data.length)
+        setConfirmedAgreementCount(
+          confirmedRes ? (confirmedRes.meta?.total ?? confirmedRes.data.length) : null,
+        )
+        setCompletedAgreementCount(
+          completedRes ? (completedRes.meta?.total ?? completedRes.data.length) : null,
+        )
       } catch (err) {
         if (agreementsReqRef.current !== reqId) return
         const parsed = parseApiValidationError(
@@ -610,15 +627,30 @@ export function FarmerProposalsPage() {
     return parts.length > 0 ? parts.join(', ') : null
   }
 
+  const handleCopyContact = async (field: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopiedContactField(field)
+      window.setTimeout(() => {
+        setCopiedContactField((prev) => (prev === field ? null : prev))
+      }, 2000)
+    } catch {
+      // Ignore clipboard permission errors cleanly
+    }
+  }
+
+  const activeAgreementTotal =
+    confirmedAgreementCount !== null ? pendingAgreementCount + confirmedAgreementCount : null
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[var(--color-border-subtle)] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
         <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--color-text-primary)] tracking-tight">
+          <h1 className="font-heading text-2xl sm:text-[30px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
             Đề nghị &amp; Cam kết thu mua
           </h1>
-          <p className="text-sm text-[var(--color-text-muted)] mt-1">
+          <p className="text-sm text-slate-600 mt-1">
             Tiếp nhận đề nghị từ thương nhân, xác nhận thỏa thuận hai chiều và mở thông tin liên hệ
             khi cả hai bên đã thống nhất.
           </p>
@@ -631,10 +663,91 @@ export function FarmerProposalsPage() {
           onClick={() => void refreshAll()}
           disabled={loadingProposals && loadingAgreements}
           icon={<RefreshCw className="w-4 h-4" />}
-          className="self-start sm:self-center shrink-0"
+          className="min-h-[42px] rounded-xl self-start sm:self-center shrink-0"
         >
           Làm mới dữ liệu
         </Button>
+      </div>
+
+      {/* 3 Live Summary KPI Cards (only real verified counts; '—' if unavailable) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div
+          className={`rounded-2xl border bg-white p-4 sm:p-5 flex items-center justify-between gap-3 shadow-[0_1px_4px_rgba(15,23,42,0.03)] ${
+            pendingProposalCount > 0 ? 'border-amber-300 bg-amber-50/30' : 'border-slate-200/90'
+          }`}
+        >
+          <div>
+            <div className="text-xs sm:text-[13px] font-medium text-slate-500">Chờ phản hồi</div>
+            <div
+              className={`font-heading text-2xl sm:text-[28px] font-extrabold mt-1 tabular-nums leading-none ${
+                pendingProposalCount > 0 ? 'text-amber-700' : 'text-[#063D2C]'
+              }`}
+            >
+              {loadingProposals && proposals.length === 0 ? '…' : pendingProposalCount}
+            </div>
+          </div>
+          <span
+            className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
+              pendingProposalCount > 0
+                ? 'bg-amber-100 text-amber-700'
+                : 'bg-[#E8F5EC] text-[#087F5B]'
+            }`}
+          >
+            <Handshake className="w-5 h-5" aria-hidden="true" />
+          </span>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 flex items-center justify-between gap-3 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+          <div>
+            <div className="text-xs sm:text-[13px] font-medium text-slate-500">
+              Đang thỏa thuận
+            </div>
+            <div className="font-heading text-2xl sm:text-[28px] font-extrabold text-[#063D2C] mt-1 tabular-nums leading-none">
+              {loadingAgreements && activeAgreementTotal === null
+                ? '…'
+                : (activeAgreementTotal ?? '—')}
+            </div>
+          </div>
+          <span className="w-11 h-11 rounded-2xl bg-[#E8F5EC] text-[#087F5B] flex items-center justify-center shrink-0">
+            <FileCheck2 className="w-5 h-5" aria-hidden="true" />
+          </span>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 flex items-center justify-between gap-3 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+          <div>
+            <div className="text-xs sm:text-[13px] font-medium text-slate-500">Đã hoàn tất</div>
+            <div className="font-heading text-2xl sm:text-[28px] font-extrabold text-[#087F5B] mt-1 tabular-nums leading-none">
+              {loadingAgreements && completedAgreementCount === null
+                ? '…'
+                : (completedAgreementCount ?? '—')}
+            </div>
+          </div>
+          <span className="w-11 h-11 rounded-2xl bg-[#E8F5EC] text-[#087F5B] flex items-center justify-center shrink-0">
+            <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
+          </span>
+        </div>
+      </div>
+
+      {/* Connection Process Strip (4 steps explaining contact security gate) */}
+      <div className="rounded-2xl border border-slate-200/90 bg-white px-5 py-3.5 shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <span className="text-xs font-bold uppercase tracking-[0.08em] text-[#087F5B] shrink-0">
+          Tiến trình kết nối
+        </span>
+        <ol className="grid grid-cols-2 sm:grid-cols-4 gap-2 flex-1 lg:max-w-3xl">
+          {[
+            '1. Nhận đề nghị',
+            '2. Phản hồi',
+            '3. Hai bên xác nhận',
+            '4. Mở liên hệ',
+          ].map((step) => (
+            <li
+              key={step}
+              className="px-3 py-1.5 rounded-xl bg-[#FAFAF7] border border-slate-200/80 text-xs font-semibold text-[#063D2C] text-center"
+            >
+              {step}
+            </li>
+          ))}
+        </ol>
       </div>
 
       {/* Feedback Banner */}
@@ -825,7 +938,11 @@ export function FarmerProposalsPage() {
                   <Card
                     key={proposal.id}
                     data-testid={`farmer-proposal-card-${proposal.id}`}
-                    className="overflow-hidden"
+                    className={`overflow-hidden rounded-2xl transition-colors duration-150 ${
+                      proposal.status === 'PENDING'
+                        ? 'border-amber-300 bg-amber-50/20 shadow-[0_4px_14px_rgba(217,119,6,0.08)]'
+                        : 'border-slate-200/90'
+                    }`}
                   >
                     <CardContent className="p-5 space-y-4">
                       {/* Top row */}
@@ -2161,33 +2278,73 @@ export function FarmerProposalsPage() {
                     </div>
                   </div>
 
-                  <div className="bg-white rounded-[var(--radius-md,8px)] border border-emerald-200/80 p-3">
-                    <div className="text-xs text-[var(--color-text-muted)]">Số điện thoại</div>
-                    {contactData.contact.phone ? (
-                      <a
-                        href={`tel:${contactData.contact.phone}`}
-                        className="inline-flex items-center gap-1.5 font-semibold text-emerald-800 hover:underline mt-0.5"
+                  <div className="bg-white rounded-[var(--radius-md,8px)] border border-emerald-200/80 p-3 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs text-[var(--color-text-muted)]">Số điện thoại</div>
+                      {contactData.contact.phone ? (
+                        <a
+                          href={`tel:${contactData.contact.phone}`}
+                          className="inline-flex items-center gap-1.5 font-semibold text-emerald-800 hover:underline mt-0.5"
+                        >
+                          <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>{contactData.contact.phone}</span>
+                        </a>
+                      ) : (
+                        <div className="text-xs text-[var(--color-text-muted)] mt-0.5">
+                          Chưa cung cấp
+                        </div>
+                      )}
+                    </div>
+                    {contactData.contact.phone && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyContact('phone', contactData.contact.phone!)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E8F5EC] hover:bg-[#D7EEDF] text-xs font-semibold text-[#063D2C] transition-colors cursor-pointer shrink-0"
                       >
-                        <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>{contactData.contact.phone}</span>
-                      </a>
-                    ) : (
-                      <div className="text-xs text-[var(--color-text-muted)] mt-0.5">
-                        Chưa cung cấp
-                      </div>
+                        {copiedContactField === 'phone' ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
+                            <span>Đã chép</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
+                            <span>Sao chép</span>
+                          </>
+                        )}
+                      </button>
                     )}
                   </div>
 
                   {contactData.contact.email && (
-                    <div className="bg-white rounded-[var(--radius-md,8px)] border border-emerald-200/80 p-3 sm:col-span-2">
-                      <div className="text-xs text-[var(--color-text-muted)]">Email liên hệ</div>
-                      <a
-                        href={`mailto:${contactData.contact.email}`}
-                        className="inline-flex items-center gap-1.5 font-medium text-emerald-800 hover:underline mt-0.5"
+                    <div className="bg-white rounded-[var(--radius-md,8px)] border border-emerald-200/80 p-3 sm:col-span-2 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs text-[var(--color-text-muted)]">Email liên hệ</div>
+                        <a
+                          href={`mailto:${contactData.contact.email}`}
+                          className="inline-flex items-center gap-1.5 font-medium text-emerald-800 hover:underline mt-0.5 break-all"
+                        >
+                          <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>{contactData.contact.email}</span>
+                        </a>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyContact('email', contactData.contact.email!)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E8F5EC] hover:bg-[#D7EEDF] text-xs font-semibold text-[#063D2C] transition-colors cursor-pointer shrink-0"
                       >
-                        <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>{contactData.contact.email}</span>
-                      </a>
+                        {copiedContactField === 'email' ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
+                            <span>Đã chép</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
+                            <span>Sao chép</span>
+                          </>
+                        )}
+                      </button>
                     </div>
                   )}
                 </div>

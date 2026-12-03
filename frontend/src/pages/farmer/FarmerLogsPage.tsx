@@ -54,6 +54,54 @@ interface LogFormState {
 
 const LOGS_PER_PAGE = 20
 
+const VI_WEEKDAYS = [
+  'Chủ Nhật',
+  'Thứ Hai',
+  'Thứ Ba',
+  'Thứ Tư',
+  'Thứ Năm',
+  'Thứ Sáu',
+  'Thứ Bảy',
+] as const
+
+function parseLogDateParts(iso: string | null | undefined): {
+  monthKey: string
+  monthHeader: string
+  day: string
+  shortMonth: string
+  weekday: string
+} {
+  const parts = (iso || '').slice(0, 10).split('-')
+  if (parts.length === 3) {
+    const year = Number(parts[0])
+    const month = Number(parts[1])
+    const day = Number(parts[2])
+    const dateObj = new Date(year, month - 1, day)
+    const weekday = Number.isNaN(dateObj.getTime()) ? '' : VI_WEEKDAYS[dateObj.getDay()]
+    return {
+      monthKey: `${parts[0]}-${parts[1]}`,
+      monthHeader: `Tháng ${month}/${year}`,
+      day: parts[2],
+      shortMonth: `Thg ${month}`,
+      weekday,
+    }
+  }
+  return {
+    monthKey: 'other',
+    monthHeader: 'Khác',
+    day: '—',
+    shortMonth: '',
+    weekday: '',
+  }
+}
+
+function isLongLogDescription(text: string | null | undefined): boolean {
+  if (!text) return false
+  const trimmed = text.trim()
+  if (trimmed.length > 180) return true
+  return trimmed.split('\n').length > 3
+}
+
 function renderActivityIcon(type: FarmingActivityType) {
   switch (type) {
     case 'WATERING':
@@ -97,6 +145,7 @@ export function FarmerLogsPage() {
 
   // Feedback banner
   const [banner, setBanner] = useState<{ variant: 'success' | 'error'; text: string } | null>(null)
+  const [expandedLogIds, setExpandedLogIds] = useState<Record<number, boolean>>({})
 
   // Create / Edit Modal
   const [formOpen, setFormOpen] = useState<boolean>(false)
@@ -338,16 +387,37 @@ export function FarmerLogsPage() {
   const hasAnyLoggableSeason = loggableSeasons.length > 0
   const showFilters = !loadingMeta && (seasons.length > 0 || totalLogs > 0 || hasActiveFilters)
 
+  // Group current page logs cleanly by Month/Year for Activity Timeline display
+  const groupedLogs = useMemo(() => {
+    const groups: Array<{ monthKey: string; monthHeader: string; items: FarmingLog[] }> = []
+    const byKey = new Map<string, { monthKey: string; monthHeader: string; items: FarmingLog[] }>()
+
+    for (const log of logs) {
+      const { monthKey, monthHeader } = parseLogDateParts(log.log_date)
+      let bucket = byKey.get(monthKey)
+      if (!bucket) {
+        bucket = { monthKey, monthHeader, items: [] }
+        byKey.set(monthKey, bucket)
+        groups.push(bucket)
+      }
+      bucket.items.push(log)
+    }
+
+    return groups
+  }, [logs])
+
+  const latestLogDateLabel = logs[0]?.log_date ? formatViDate(logs[0].log_date) : null
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[var(--color-border-subtle)] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
         <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--color-text-primary)] tracking-tight">
+          <h1 className="font-heading text-2xl sm:text-[30px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
             Nhật ký canh tác
           </h1>
-          <p className="text-sm text-[var(--color-text-muted)] mt-1">
-            Ghi lại công việc chăm sóc hằng ngày theo từng mùa vụ và xem lại lịch sử bất cứ lúc nào.
+          <p className="text-sm text-slate-600 mt-1">
+            Theo dõi lịch sử chăm sóc vườn theo dòng thời gian, dễ ghi chép và dễ tra cứu lại.
           </p>
         </div>
 
@@ -357,12 +427,48 @@ export function FarmerLogsPage() {
             size="md"
             icon={<Plus className="w-4 h-4" />}
             onClick={openCreateModal}
-            className="shrink-0"
+            className="min-h-[44px] rounded-xl shrink-0"
           >
             Ghi nhật ký
           </Button>
         )}
       </div>
+
+      {/* 2 Summary KPI Cards (when logs exist) */}
+      {!loadingLogs && !logsError && (totalLogs > 0 || hasActiveFilters) && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 flex items-center justify-between gap-4 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+            <div>
+              <div className="text-xs sm:text-[13px] font-medium text-slate-500">
+                {hasActiveFilters ? 'Ghi chép khớp bộ lọc' : 'Tổng ghi chép'}
+              </div>
+              <div className="font-heading text-2xl sm:text-[28px] font-extrabold text-[#063D2C] mt-1 tabular-nums leading-none">
+                {totalLogs}
+              </div>
+            </div>
+            <span className="w-11 h-11 rounded-2xl bg-[#E8F5EC] text-[#087F5B] flex items-center justify-center shrink-0">
+              <ClipboardList className="w-5 h-5" aria-hidden="true" />
+            </span>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 flex items-center justify-between gap-4 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+            <div className="min-w-0">
+              <div className="text-xs sm:text-[13px] font-medium text-slate-500">
+                Ghi chép gần nhất
+              </div>
+              <div className="font-heading text-xl sm:text-2xl font-extrabold text-[#063D2C] mt-1 tabular-nums leading-tight">
+                {latestLogDateLabel ?? 'Chưa có'}
+              </div>
+              {logs[0]?.title && (
+                <div className="text-xs text-slate-500 mt-0.5 truncate">{logs[0].title}</div>
+              )}
+            </div>
+            <span className="w-11 h-11 rounded-2xl bg-[#E8F5EC] text-[#087F5B] flex items-center justify-center shrink-0">
+              <Calendar className="w-5 h-5" aria-hidden="true" />
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Feedback Banner */}
       {banner && (
@@ -540,97 +646,159 @@ export function FarmerLogsPage() {
           }
         />
       ) : !logsError ? (
-        <div className="space-y-4">
-          <div className="text-xs font-medium text-[var(--color-text-muted)]">
-            Tổng cộng {totalLogs} ghi chép nhật ký (mới nhất trên cùng)
-          </div>
+        <div className="space-y-6">
+          {groupedLogs.map((group) => (
+            <section key={group.monthKey} className="space-y-3.5">
+              {/* Month Divider Pill */}
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#E8F5EC] border border-[#CBEAD5] text-xs sm:text-sm font-bold text-[#063D2C]">
+                  <Calendar className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
+                  <span>{group.monthHeader}</span>
+                </span>
+                <div className="h-px flex-1 bg-slate-200/80" aria-hidden="true" />
+              </div>
 
-          <div className="rounded-[var(--radius-lg,12px)] border border-[var(--color-border-default)] bg-white divide-y divide-[var(--color-border-subtle)] overflow-hidden shadow-[var(--shadow-subtle)]">
-            {logs.map((log) => {
-              const activityMeta = FARMING_ACTIVITY_DISPLAY[log.activity_type] ?? {
-                label: 'Công việc khác',
-                shortLabel: 'Khác',
-                variant: 'neutral' as const,
-              }
-              const seasonStatusMeta = log.crop_season
-                ? SEASON_STATUS_DISPLAY[log.crop_season.status]
-                : null
-              const isSeasonCancelled = log.crop_season?.status === 'CANCELLED'
+              {/* Timeline Entries */}
+              <div className="relative pl-0 sm:pl-3 space-y-3">
+                <div
+                  className="hidden sm:block absolute left-[46px] top-6 bottom-6 w-px bg-emerald-200"
+                  aria-hidden="true"
+                />
 
-              return (
-                <div key={log.id} className="p-4 sm:p-5 space-y-3 hover:bg-slate-50/50 transition-colors">
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                      <div className="w-10 h-10 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)] flex items-center justify-center shrink-0 mt-0.5">
-                        {renderActivityIcon(log.activity_type)}
-                      </div>
+                {group.items.map((log) => {
+                  const dateParts = parseLogDateParts(log.log_date)
+                  const activityMeta = FARMING_ACTIVITY_DISPLAY[log.activity_type] ?? {
+                    label: 'Công việc khác',
+                    shortLabel: 'Khác',
+                    variant: 'neutral' as const,
+                  }
+                  const seasonStatusMeta = log.crop_season
+                    ? SEASON_STATUS_DISPLAY[log.crop_season.status]
+                    : null
+                  const isSeasonCancelled = log.crop_season?.status === 'CANCELLED'
+                  const isLongDesc = isLongLogDescription(log.description)
+                  const isDescExpanded = Boolean(expandedLogIds[log.id])
 
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-text-secondary)] bg-slate-100 px-2 py-0.5 rounded">
-                            <Calendar className="w-3 h-3 text-slate-500" aria-hidden="true" />
-                            <span>{formatViDate(log.log_date)}</span>
+                  return (
+                    <article
+                      key={log.id}
+                      className="relative flex flex-col sm:flex-row sm:items-stretch gap-2.5 sm:gap-4"
+                    >
+                      {/* Left Date Badge on Timeline (Day + Weekday) */}
+                      <div className="relative z-10 flex sm:flex-col items-center justify-start sm:justify-center gap-2 sm:gap-0 sm:w-[68px] shrink-0">
+                        <div className="sm:w-16 px-3 py-1.5 sm:px-1.5 sm:py-2 rounded-xl sm:rounded-2xl bg-white border-2 border-[#CBEAD5] shadow-2xs flex sm:flex-col items-center justify-center gap-1.5 sm:gap-0.5 shrink-0">
+                          <span className="font-heading text-base sm:text-xl font-extrabold text-[#063D2C] leading-none tabular-nums">
+                            {dateParts.day}
                           </span>
-                          <Badge variant={activityMeta.variant} size="sm">
-                            {activityMeta.label}
-                          </Badge>
-                          {seasonStatusMeta && log.crop_season?.status === 'COMPLETED' && (
-                            <Badge variant={seasonStatusMeta.variant} size="sm">
-                              {seasonStatusMeta.label}
-                            </Badge>
-                          )}
+                          <span className="text-[11px] font-semibold text-[#087F5B] leading-tight text-center">
+                            {dateParts.weekday || dateParts.shortMonth}
+                          </span>
                         </div>
+                        <span className="sm:hidden text-xs font-medium text-slate-500">
+                          {dateParts.shortMonth}
+                        </span>
+                      </div>
 
-                        <h2 className="text-base font-bold text-[var(--color-text-primary)] leading-snug">
-                          {log.title}
-                        </h2>
+                      {/* Right Diary Entry Card (Compact, content-first) */}
+                      <div className="flex-1 rounded-2xl border border-slate-200/90 bg-white hover:border-[#087F5B]/50 px-4 py-3.5 sm:px-5 sm:py-4 shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-colors duration-150">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            {/* Top Meta: Activity Chip + Prominent Title */}
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-[#E8F5EC]/75 border border-[#CBEAD5] text-xs font-semibold text-[#063D2C]">
+                                {renderActivityIcon(log.activity_type)}
+                                <span>{activityMeta.label}</span>
+                              </span>
+                              <h2 className="font-heading text-base font-bold text-[#063D2C] leading-snug">
+                                {log.title}
+                              </h2>
+                              {seasonStatusMeta && log.crop_season?.status === 'COMPLETED' && (
+                                <Badge variant={seasonStatusMeta.variant} size="sm">
+                                  {seasonStatusMeta.label}
+                                </Badge>
+                              )}
+                            </div>
 
-                        <p className="text-sm text-[var(--color-text-secondary)] whitespace-pre-line leading-relaxed">
-                          {log.description}
-                        </p>
+                            {/* Description (clamped to 3 lines when long, with Xem thêm / Thu gọn) */}
+                            {log.description && (
+                              <div className="space-y-1">
+                                <p
+                                  className={`text-sm text-slate-600 whitespace-pre-line leading-relaxed ${
+                                    isLongDesc && !isDescExpanded ? 'line-clamp-3' : ''
+                                  }`}
+                                >
+                                  {log.description}
+                                </p>
+                                {isLongDesc && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedLogIds((prev) => ({
+                                        ...prev,
+                                        [log.id]: !prev[log.id],
+                                      }))
+                                    }
+                                    className="text-xs font-semibold text-[#087F5B] hover:text-[#063D2C] cursor-pointer"
+                                  >
+                                    {isDescExpanded ? 'Thu gọn' : 'Xem thêm'}
+                                  </button>
+                                )}
+                              </div>
+                            )}
 
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-text-muted)] pt-0.5">
-                          {log.crop_season && (
-                            <span className="font-medium text-[var(--color-brand-dark)]">
-                              {log.crop_season.season_name} ({log.crop_season.crop_name})
-                            </span>
-                          )}
-                          {log.production_area && (
-                            <span className="inline-flex items-center gap-1">
-                              <Trees className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-                              <span>{log.production_area.name}</span>
-                            </span>
-                          )}
+                            {/* Secondary Footer Line: Production Area & Season */}
+                            {(log.production_area || log.crop_season) && (
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 pt-1">
+                                {log.production_area && (
+                                  <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+                                    <Trees className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
+                                    <span>{log.production_area.name}</span>
+                                  </span>
+                                )}
+                                {log.production_area && log.crop_season && (
+                                  <span className="text-slate-300" aria-hidden="true">·</span>
+                                )}
+                                {log.crop_season && (
+                                  <span className="font-medium text-[#087F5B]">
+                                    {log.crop_season.season_name} ({log.crop_season.crop_name})
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Compact Corner Actions (Sửa / Xóa) */}
+                          <div className="flex items-center gap-1 shrink-0">
+                            {!isSeasonCancelled && (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                icon={<Edit3 className="w-3.5 h-3.5" />}
+                                onClick={() => openEditModal(log)}
+                                className="min-h-[34px] px-2.5 rounded-lg text-xs"
+                              >
+                                <span className="hidden sm:inline">Sửa</span>
+                              </Button>
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              icon={<Trash2 className="w-3.5 h-3.5 text-red-600" />}
+                              onClick={() => setDeleteTarget(log)}
+                              aria-label={`Xóa nhật ký ${log.title}`}
+                              className="min-h-[34px] px-2.5 rounded-lg text-xs text-red-700 hover:bg-red-50"
+                            >
+                              <span className="hidden sm:inline">Xóa</span>
+                            </Button>
+                          </div>
                         </div>
                       </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-start">
-                      {!isSeasonCancelled && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          icon={<Edit3 className="w-3.5 h-3.5" />}
-                          onClick={() => openEditModal(log)}
-                        >
-                          Sửa
-                        </Button>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        icon={<Trash2 className="w-3.5 h-3.5 text-red-600" />}
-                        onClick={() => setDeleteTarget(log)}
-                        className="text-red-700 hover:bg-red-50"
-                      >
-                        Xóa
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
+                    </article>
+                  )
+                })}
+              </div>
+            </section>
+          ))}
 
           {lastPage > 1 && (
             <div className="pt-2 flex justify-center sm:justify-end">
@@ -658,35 +826,26 @@ export function FarmerLogsPage() {
             </Alert>
           )}
 
-          <Select
-            label="Mùa vụ canh tác"
-            required
-            value={formState.crop_season_id}
-            onChange={(e) => {
-              setFormState((prev) => ({ ...prev, crop_season_id: e.target.value }))
-              setFormErrors((prev) => ({ ...prev, crop_season_id: '' }))
-            }}
-            error={formErrors.crop_season_id}
-            disabled={submitting}
-          >
-            <option value="">Chọn mùa vụ</option>
-            {loggableSeasons.map((s) => (
-              <option key={s.id} value={String(s.id)}>
-                {s.season_name} — {s.crop_name} ({SEASON_STATUS_DISPLAY[s.status].label})
-              </option>
-            ))}
-          </Select>
-
-          {isCompletedSeasonSelected && (
-            <Alert variant="info">
-              <span className="text-xs">
-                Mùa vụ này đã hoàn thành. Bạn chỉ có thể ghi bổ sung nhật ký với ngày thực hiện từ
-                hôm nay trở về trước.
-              </span>
-            </Alert>
-          )}
-
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Select
+              label="Mùa vụ canh tác"
+              required
+              value={formState.crop_season_id}
+              onChange={(e) => {
+                setFormState((prev) => ({ ...prev, crop_season_id: e.target.value }))
+                setFormErrors((prev) => ({ ...prev, crop_season_id: '' }))
+              }}
+              error={formErrors.crop_season_id}
+              disabled={submitting}
+            >
+              <option value="">Chọn mùa vụ</option>
+              {loggableSeasons.map((s) => (
+                <option key={s.id} value={String(s.id)}>
+                  {s.season_name} — {s.crop_name} ({SEASON_STATUS_DISPLAY[s.status].label})
+                </option>
+              ))}
+            </Select>
+
             <Input
               label="Ngày thực hiện"
               type="date"
@@ -700,27 +859,62 @@ export function FarmerLogsPage() {
               error={formErrors.log_date}
               disabled={submitting}
             />
+          </div>
 
-            <Select
-              label="Loại công việc"
-              required
-              value={formState.activity_type}
-              onChange={(e) => {
-                setFormState((prev) => ({
-                  ...prev,
-                  activity_type: e.target.value as FarmingActivityType,
-                }))
-                setFormErrors((prev) => ({ ...prev, activity_type: '' }))
-              }}
-              error={formErrors.activity_type}
-              disabled={submitting}
+          {isCompletedSeasonSelected && (
+            <Alert variant="info">
+              <span className="text-xs">
+                Mùa vụ này đã hoàn thành. Bạn chỉ có thể ghi bổ sung nhật ký với ngày thực hiện từ
+                hôm nay trở về trước.
+              </span>
+            </Alert>
+          )}
+
+          {/* Visual 6-tile Activity Type Picker backed 1-to-1 by Backend FARMING_ACTIVITY_OPTIONS */}
+          <div className="space-y-2">
+            <div className="text-sm font-medium text-[#063D2C]">
+              Loại công việc <span className="text-red-600">*</span>
+            </div>
+            <div
+              role="group"
+              aria-label="Chọn loại công việc canh tác"
+              className="grid grid-cols-2 sm:grid-cols-3 gap-2.5"
             >
-              {FARMING_ACTIVITY_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </Select>
+              {FARMING_ACTIVITY_OPTIONS.map((opt) => {
+                const isSelected = formState.activity_type === opt.value
+                const meta = FARMING_ACTIVITY_DISPLAY[opt.value]
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={submitting}
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      setFormState((prev) => ({
+                        ...prev,
+                        activity_type: opt.value,
+                      }))
+                      setFormErrors((prev) => ({ ...prev, activity_type: '' }))
+                    }}
+                    className={`min-h-[48px] flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-all duration-150 cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#E8F5EC] border-[#087F5B] ring-1 ring-[#087F5B] text-[#063D2C] font-semibold'
+                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-[#087F5B]/50 font-medium'
+                    }`}
+                  >
+                    <span className="w-8 h-8 rounded-lg bg-white border border-slate-200/80 flex items-center justify-center shrink-0">
+                      {renderActivityIcon(opt.value)}
+                    </span>
+                    <span className="text-xs sm:text-[13px] leading-tight">
+                      {meta?.shortLabel ?? opt.label}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            {formErrors.activity_type && (
+              <p className="text-xs text-red-600">{formErrors.activity_type}</p>
+            )}
           </div>
 
           <Input

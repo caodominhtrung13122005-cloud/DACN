@@ -1,16 +1,19 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
   Building2,
   Calendar,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   Edit3,
   Eye,
   History,
   Lock,
   MapPin,
+  MoreHorizontal,
   Package,
   Plus,
   RotateCw,
@@ -30,6 +33,9 @@ import {
   Select,
   Skeleton,
 } from '../../components/ui'
+import { SOUTHERN_CROP_CATALOG } from '../../data/farming/cropCatalog'
+import { CropCatalogIcon } from '../../features/farming/components/CropCatalogIcon'
+import { normalizeVietnameseSearch } from '../../features/farming/utils/searchUtils'
 import { cropSeasonService } from '../../services/api/cropSeasonService'
 import { buyerDemandService } from '../../services/api/buyerDemandService'
 import { farmerHarvestListingService } from '../../services/api/farmerHarvestListingService'
@@ -117,6 +123,24 @@ function formatDateTime(iso: string | null): string {
   })
 }
 
+function resolveListingCropSlug(cropName?: string | null): string | null {
+  const raw = (cropName || '').trim()
+  if (!raw) return null
+  const normalized = normalizeVietnameseSearch(raw)
+  const exact = SOUTHERN_CROP_CATALOG.find(
+    (entry) => normalizeVietnameseSearch(entry.name) === normalized,
+  )
+  if (exact) return exact.slug
+  const partial = SOUTHERN_CROP_CATALOG.find((entry) =>
+    normalized.includes(normalizeVietnameseSearch(entry.name)),
+  )
+  return partial?.slug ?? null
+}
+
+function isPureNumericPriceWithoutUnit(raw: string): boolean {
+  return /^\d+([.,]\d+)?$/.test(raw.trim())
+}
+
 export function FarmerOutputSupportPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const urlTab = searchParams.get('tab')
@@ -134,11 +158,36 @@ export function FarmerOutputSupportPage() {
   const [listings, setListings] = useState<FarmerHarvestListing[]>([])
   const [listingsPage, setListingsPage] = useState<number>(1)
   const [listingsMeta, setListingsMeta] = useState<ApiPaginationMeta | null>(null)
+  const [listingCounts, setListingCounts] = useState<{
+    total: number | null
+    approved: number | null
+    pending: number | null
+  }>({ total: null, approved: null, pending: null })
   const [loadingListings, setLoadingListings] = useState<boolean>(true)
   const [listingsError, setListingsError] = useState<string | null>(null)
   const [moderationFilter, setModerationFilter] = useState<HarvestListingModerationStatus | 'ALL'>('ALL')
   const [statusFilter, setStatusFilter] = useState<HarvestListingBusinessStatus | 'ALL'>('ALL')
   const [expandedHistoryIds, setExpandedHistoryIds] = useState<Record<number, boolean>>({})
+  const [openMenuListingId, setOpenMenuListingId] = useState<number | null>(null)
+  const listingMenuRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (openMenuListingId === null) return
+    const handleOutside = (e: MouseEvent) => {
+      if (listingMenuRef.current && !listingMenuRef.current.contains(e.target as Node)) {
+        setOpenMenuListingId(null)
+      }
+    }
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuListingId(null)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    window.addEventListener('keydown', handleEsc)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      window.removeEventListener('keydown', handleEsc)
+    }
+  }, [openMenuListingId])
 
   // Feedback banner + advisory warnings from Backend
   const [pageBanner, setPageBanner] = useState<{ variant: 'success' | 'error'; text: string } | null>(null)
@@ -201,14 +250,30 @@ export function FarmerOutputSupportPage() {
     try {
       setLoadingListings(true)
       setListingsError(null)
-      const res = await farmerHarvestListingService.getMyListings({
-        moderation_status: moderationFilter,
-        status: statusFilter,
-        page: listingsPage,
-        per_page: 20,
-      })
+      const [res, allSummary, approvedSummary, pendingSummary] = await Promise.all([
+        farmerHarvestListingService.getMyListings({
+          moderation_status: moderationFilter,
+          status: statusFilter,
+          page: listingsPage,
+          per_page: 20,
+        }),
+        farmerHarvestListingService.getMyListings({ per_page: 1 }).catch(() => null),
+        farmerHarvestListingService
+          .getMyListings({ moderation_status: 'APPROVED', per_page: 1 })
+          .catch(() => null),
+        farmerHarvestListingService
+          .getMyListings({ moderation_status: 'PENDING', per_page: 1 })
+          .catch(() => null),
+      ])
       setListings(res.data || [])
       setListingsMeta(res.meta ?? null)
+      setListingCounts({
+        total: allSummary ? (allSummary.meta?.total ?? allSummary.data.length) : null,
+        approved: approvedSummary
+          ? (approvedSummary.meta?.total ?? approvedSummary.data.length)
+          : null,
+        pending: pendingSummary ? (pendingSummary.meta?.total ?? pendingSummary.data.length) : null,
+      })
     } catch (err) {
       setListingsError(parseApiValidationError(err, 'Không thể tải danh sách tin nguồn cung.').message)
     } finally {
@@ -454,15 +519,15 @@ export function FarmerOutputSupportPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-[var(--color-border-subtle)]">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-slate-200/80">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold font-heading text-[var(--color-text-primary)] tracking-tight">
+          <h1 className="text-2xl sm:text-[30px] font-extrabold font-heading text-[#063D2C] tracking-[-0.02em]">
             Hỗ trợ đầu ra
           </h1>
-          <p className="text-sm text-[var(--color-text-muted)] mt-1">
-            Đăng tin nguồn cung dự kiến từ mùa vụ để gửi duyệt và xem nhu cầu thu mua phù hợp.
+          <p className="text-sm text-slate-600 mt-1">
+            Đăng tin lượng cung ứng dự kiến từ mùa vụ để gửi duyệt và đối chiếu nhu cầu thu mua phù hợp.
           </p>
         </div>
 
@@ -472,11 +537,72 @@ export function FarmerOutputSupportPage() {
             size="md"
             icon={<Plus className="w-4 h-4" />}
             onClick={() => openCreateModal()}
-            className="shrink-0 self-start sm:self-auto"
+            className="min-h-[44px] rounded-xl shrink-0 self-start sm:self-auto"
           >
             Đăng nguồn cung
           </Button>
         )}
+      </div>
+
+      {/* 3 Live Summary KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 flex items-center justify-between gap-3 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+          <div>
+            <div className="text-xs sm:text-[13px] font-medium text-slate-500">
+              Tổng tin nguồn cung
+            </div>
+            <div className="font-heading text-2xl sm:text-[28px] font-extrabold text-[#063D2C] mt-1 tabular-nums leading-none">
+              {loadingListings && listingCounts.total === null ? '…' : (listingCounts.total ?? '—')}
+            </div>
+          </div>
+          <span className="w-11 h-11 rounded-2xl bg-[#E8F5EC] text-[#087F5B] flex items-center justify-center shrink-0">
+            <Package className="w-5 h-5" aria-hidden="true" />
+          </span>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 flex items-center justify-between gap-3 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+          <div>
+            <div className="text-xs sm:text-[13px] font-medium text-slate-500">Đã duyệt</div>
+            <div className="font-heading text-2xl sm:text-[28px] font-extrabold text-[#087F5B] mt-1 tabular-nums leading-none">
+              {loadingListings && listingCounts.approved === null
+                ? '…'
+                : (listingCounts.approved ?? '—')}
+            </div>
+          </div>
+          <span className="w-11 h-11 rounded-2xl bg-[#E8F5EC] text-[#087F5B] flex items-center justify-center shrink-0">
+            <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
+          </span>
+        </div>
+
+        <div
+          className={`rounded-2xl border bg-white p-4 sm:p-5 flex items-center justify-between gap-3 shadow-[0_1px_4px_rgba(15,23,42,0.03)] ${
+            (listingCounts.pending ?? 0) > 0
+              ? 'border-amber-300 bg-amber-50/30'
+              : 'border-slate-200/90'
+          }`}
+        >
+          <div>
+            <div className="text-xs sm:text-[13px] font-medium text-slate-500">Chờ duyệt</div>
+            <div
+              className={`font-heading text-2xl sm:text-[28px] font-extrabold mt-1 tabular-nums leading-none ${
+                (listingCounts.pending ?? 0) > 0 ? 'text-amber-700' : 'text-[#063D2C]'
+              }`}
+            >
+              {loadingListings && listingCounts.pending === null
+                ? '…'
+                : (listingCounts.pending ?? '—')}
+            </div>
+          </div>
+          <span
+            className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
+              (listingCounts.pending ?? 0) > 0
+                ? 'bg-amber-100 text-amber-700'
+                : 'bg-[#E8F5EC] text-[#087F5B]'
+            }`}
+          >
+            <Clock className="w-5 h-5" aria-hidden="true" />
+          </span>
+        </div>
       </div>
 
       {/* Feedback Banner */}
@@ -683,7 +809,7 @@ export function FarmerOutputSupportPage() {
               </div>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-4">
               {listings.map((item) => {
                 const modMeta = MODERATION_BADGE[item.moderation_status]
                 const statusMeta = BUSINESS_STATUS_BADGE[item.status]
@@ -697,176 +823,257 @@ export function FarmerOutputSupportPage() {
                 const canClose = !isTerminal
                 const canCancel = !isTerminal && !hasCommitments
                 const historyOpen = Boolean(expandedHistoryIds[item.id])
+                const cropSlug = resolveListingCropSlug(item.crop_season?.crop_name)
+                const isMenuOpen = openMenuListingId === item.id
 
                 return (
-                  <div
+                  <article
                     key={item.id}
-                    className="rounded-[var(--radius-lg,12px)] border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_2px_6px_rgba(15,23,42,0.025)] p-4 sm:p-5 space-y-3.5"
+                    className="rounded-2xl border border-slate-200/90 bg-white hover:border-[#087F5B]/50 shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-4 sm:p-5 space-y-3.5 transition-colors duration-150"
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                      <div className="space-y-1.5 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant={modMeta.variant} size="sm">
-                            {modMeta.label}
-                          </Badge>
-                          <Badge variant={statusMeta.variant} size="sm">
-                            {statusMeta.label}
-                          </Badge>
-                          {item.public_stats_consent && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                              <ShieldCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
-                              <span>Lên bản đồ</span>
-                            </span>
+                    {/* Main Horizontal Band: Left (Supply Identity) | Middle (3 Key Metrics) | Right (Actions) */}
+                    <div className="flex flex-col xl:flex-row xl:items-center gap-4">
+                      {/* 1. Left: Icon + Status Badges + Title + Production Area (flexes naturally) */}
+                      <div className="flex items-start gap-3 min-w-0 flex-1">
+                        <div className="w-11 h-11 rounded-2xl bg-[#FAFAF7] border border-emerald-900/10 flex items-center justify-center shrink-0 mt-0.5">
+                          {cropSlug ? (
+                            <CropCatalogIcon slug={cropSlug} className="w-8 h-8" />
+                          ) : (
+                            <Package className="w-5 h-5 text-[#087F5B]" aria-hidden="true" />
                           )}
-                          <span className="text-xs font-mono text-slate-400">{item.code}</span>
                         </div>
 
-                        <h2 className="font-heading text-base sm:text-lg font-bold text-slate-900 leading-snug">
-                          {item.crop_season
-                            ? `${item.crop_season.crop_name} (${item.crop_season.variety}) — ${item.crop_season.season_name}`
-                            : `Mùa vụ #${item.crop_season_id}`}
-                        </h2>
-
-                        {item.production_area && (
-                          <p className="text-xs text-slate-600 inline-flex items-center gap-1.5 flex-wrap">
-                            <Trees className="w-3.5 h-3.5 text-[var(--color-brand-primary)] shrink-0" aria-hidden="true" />
-                            <span>{item.production_area.name}</span>
-                            {item.production_area.province_name && (
-                              <span>• {item.production_area.province_name}</span>
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant={modMeta.variant} size="sm">
+                              {modMeta.label}
+                            </Badge>
+                            <Badge variant={statusMeta.variant} size="sm">
+                              {statusMeta.label}
+                            </Badge>
+                            {item.public_stats_consent && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#063D2C] bg-[#E8F5EC] border border-[#B7DFC4] px-2 py-0.5 rounded-full">
+                                <ShieldCheck className="w-3 h-3 text-[#087F5B] shrink-0" aria-hidden="true" />
+                                <span>Lên bản đồ</span>
+                              </span>
                             )}
-                          </p>
-                        )}
+                            <span className="text-[11px] font-mono text-slate-400">{item.code}</span>
+                          </div>
+
+                          <h2 className="font-heading text-base sm:text-[17px] font-bold text-[#063D2C] leading-snug">
+                            {item.crop_season
+                              ? `${item.crop_season.crop_name} (${item.crop_season.variety}) — ${item.crop_season.season_name}`
+                              : `Mùa vụ #${item.crop_season_id}`}
+                          </h2>
+
+                          {item.production_area && (
+                            <p className="text-xs text-slate-600 inline-flex items-center gap-1.5 flex-wrap">
+                              <Trees className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
+                              <span className="font-medium text-slate-700">
+                                {item.production_area.name}
+                              </span>
+                              {item.production_area.province_name && (
+                                <span>· {item.production_area.province_name}</span>
+                              )}
+                            </p>
+                          )}
+                        </div>
                       </div>
 
-                      {/* Actions */}
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {/* 2. Middle: 3 Compact Key Metrics (proportional, no forced equal stretch) */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 xl:flex xl:items-center gap-3 xl:gap-0 rounded-xl bg-[#FAFAF7] border border-slate-200/80 px-3.5 py-2.5 xl:divide-x xl:divide-slate-200/80 shrink-0">
+                        <div className="xl:pr-4 min-w-[116px]">
+                          <span className="text-[11px] font-medium text-slate-500 block">
+                            Lượng cung ứng
+                          </span>
+                          <strong className="font-heading text-base sm:text-[17px] font-extrabold text-[#063D2C] tabular-nums block leading-tight mt-0.5">
+                            {formatKgValue(item.expected_quantity_kg)}
+                          </strong>
+                          {item.crop_season?.expected_yield_kg && (
+                            <span className="block text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                              Cả vụ: {formatKgValue(item.crop_season.expected_yield_kg)}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="xl:px-4 min-w-[118px]">
+                          <span className="text-[11px] font-medium text-slate-500 block">
+                            Thu hoạch dự kiến
+                          </span>
+                          <strong className="font-heading text-sm sm:text-[15px] font-bold text-[#063D2C] tabular-nums block leading-tight mt-0.5">
+                            {item.expected_harvest_date ? formatViDate(item.expected_harvest_date) : '—'}
+                          </strong>
+                          <span className="block text-[11px] text-slate-500 mt-0.5">
+                            Dao động ± {item.harvest_window_days} ngày
+                          </span>
+                        </div>
+
+                        <div className="xl:pl-4 min-w-[128px] xl:max-w-[200px]">
+                          <span className="text-[11px] font-medium text-slate-500 block">
+                            Giá tham khảo
+                          </span>
+                          {item.reference_price ? (
+                            <div className="mt-0.5 leading-tight">
+                              <strong
+                                className="font-heading text-sm sm:text-[15px] font-bold text-[#063D2C] block truncate"
+                                title={item.reference_price}
+                              >
+                                {item.reference_price}
+                              </strong>
+                              {isPureNumericPriceWithoutUnit(item.reference_price) && (
+                                <span className="block text-[11px] text-amber-700 mt-0.5">
+                                  (chưa ghi đơn vị)
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="block text-sm font-medium text-slate-500 mt-0.5">
+                              Thỏa thuận
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* 3. Right: Compact Actions (Chỉnh sửa + Overflow Menu) */}
+                      <div className="flex items-center justify-end gap-2 shrink-0">
                         {canEdit && (
                           <Button
                             variant="secondary"
                             size="sm"
                             icon={<Edit3 className="w-3.5 h-3.5" />}
                             onClick={() => openEditModal(item)}
+                            className="min-h-[38px] px-3 rounded-xl text-xs sm:text-sm"
                           >
                             {item.moderation_status === 'REJECTED' ? 'Sửa & gửi lại' : 'Chỉnh sửa'}
                           </Button>
                         )}
-                        {canClose && (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() =>
-                              setStatusActionTarget({ listing: item, targetStatus: 'CLOSED' })
-                            }
+
+                        {(canClose || canCancel) && (
+                          <div
+                            ref={isMenuOpen ? listingMenuRef : undefined}
+                            className="relative"
                           >
-                            Đóng tin
-                          </Button>
-                        )}
-                        {canCancel && (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            icon={<XCircle className="w-3.5 h-3.5 text-red-600" />}
-                            onClick={() =>
-                              setStatusActionTarget({ listing: item, targetStatus: 'CANCELLED' })
-                            }
-                            className="text-red-700 border-red-200 hover:bg-red-50"
-                          >
-                            Hủy tin
-                          </Button>
-                        )}
-                      </div>
-                    </div>
+                            <button
+                              type="button"
+                              aria-label={`Thao tác đóng hoặc hủy tin ${item.code}`}
+                              aria-expanded={isMenuOpen}
+                              onClick={() =>
+                                setOpenMenuListingId((prev) => (prev === item.id ? null : item.id))
+                              }
+                              className="w-[38px] h-[38px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-[#063D2C] inline-flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                              <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+                            </button>
 
-                    {/* Key Metrics Row (high contrast, scannable) */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50/80 rounded-[var(--radius-md,8px)] border border-slate-200/70 p-3.5">
-                      <div>
-                        <span className="text-xs text-slate-500 block">Sản lượng đăng bán</span>
-                        <strong className="font-heading text-base font-bold text-slate-900 tabular-nums mt-0.5 block">
-                          {formatKgValue(item.expected_quantity_kg)}
-                        </strong>
-                        {hasCommitments ? (
-                          <span className="block text-xs text-amber-800 mt-0.5 tabular-nums">
-                            Cam kết {formatKgValue(committed)} · Giữ chỗ {formatKgValue(reserved)} · Còn{' '}
-                            {formatKgValue(item.available_quantity_kg)}
-                          </span>
-                        ) : item.crop_season?.expected_yield_kg ? (
-                          <span className="block text-xs text-slate-500 mt-0.5 tabular-nums">
-                            Cả vụ ước tính: {formatKgValue(item.crop_season.expected_yield_kg)}
-                          </span>
-                        ) : null}
-                      </div>
-
-                      <div>
-                        <span className="text-xs text-slate-500 block">Dự kiến thu hoạch</span>
-                        <strong className="font-heading text-base font-bold text-slate-900 tabular-nums mt-0.5 block">
-                          {item.expected_harvest_date ? formatViDate(item.expected_harvest_date) : '—'}
-                        </strong>
-                        <span className="block text-xs text-slate-500 mt-0.5">
-                          Dao động ± {item.harvest_window_days} ngày
-                        </span>
-                      </div>
-
-                      <div>
-                        <span className="text-xs text-slate-500 block">Quy cách &amp; giá</span>
-                        <strong
-                          className="text-sm font-semibold text-slate-900 block truncate mt-0.5"
-                          title={item.packaging_spec}
-                        >
-                          {item.packaging_spec}
-                        </strong>
-                        {item.reference_price && (
-                          <span className="block text-xs text-slate-600 mt-0.5">
-                            Giá tham khảo: {item.reference_price}
-                          </span>
+                            {isMenuOpen && (
+                              <div
+                                role="menu"
+                                className="absolute right-0 mt-1.5 w-44 rounded-xl bg-white border border-slate-200 shadow-lg py-1 z-20"
+                              >
+                                {canClose && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setOpenMenuListingId(null)
+                                      setStatusActionTarget({
+                                        listing: item,
+                                        targetStatus: 'CLOSED',
+                                      })
+                                    }}
+                                    className="w-full min-h-[38px] flex items-center gap-2 px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                                  >
+                                    <Lock className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                                    <span>Đóng tin</span>
+                                  </button>
+                                )}
+                                {canCancel && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setOpenMenuListingId(null)
+                                      setStatusActionTarget({
+                                        listing: item,
+                                        targetStatus: 'CANCELLED',
+                                      })
+                                    }}
+                                    className="w-full min-h-[38px] flex items-center gap-2 px-3.5 py-2 text-sm text-red-600 hover:bg-red-50 cursor-pointer text-left"
+                                  >
+                                    <XCircle className="w-4 h-4" aria-hidden="true" />
+                                    <span>Hủy tin</span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         )}
                       </div>
                     </div>
 
                     {/* Rejection Reason Callout */}
                     {item.moderation_status === 'REJECTED' && item.moderation_note && (
-                      <div className="rounded-[var(--radius-md,8px)] bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-900 space-y-0.5">
+                      <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-900 space-y-0.5">
                         <div className="font-semibold">Lý do từ chối:</div>
                         <p className="text-red-800">{item.moderation_note}</p>
                       </div>
                     )}
 
-                    {/* Moderation History Collapsible */}
-                    {item.moderation_history.length > 0 && (
-                      <div className="pt-1">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedHistoryIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
-                          }
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-[var(--color-brand-primary)] cursor-pointer"
-                        >
-                          <History className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Lịch sử kiểm duyệt ({item.moderation_history.length})</span>
-                          {historyOpen ? (
-                            <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
-                          ) : (
-                            <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-                          )}
-                        </button>
+                    {/* Compact Secondary Footer Strip: Packaging Spec + Commitments + Collapsible Moderation History */}
+                    <div className="pt-2.5 border-t border-slate-100 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0 text-slate-600">
+                          <span className="truncate max-w-full" title={item.packaging_spec}>
+                            <span className="text-slate-500">Quy cách:</span>{' '}
+                            <strong className="font-semibold text-[#063D2C]">
+                              {item.packaging_spec}
+                            </strong>
+                          </span>
 
-                        {historyOpen && (
-                          <ul className="mt-2 pl-4 border-l-2 border-slate-200 space-y-1.5 text-xs text-slate-600">
-                            {item.moderation_history.map((log) => (
-                              <li key={log.id}>
-                                <span className="font-semibold text-slate-800">
-                                  {HISTORY_ACTION_LABELS[log.action] ?? log.action}
-                                </span>
-                                {log.created_at && (
-                                  <span className="text-slate-400"> • {formatDateTime(log.created_at)}</span>
-                                )}
-                                <p className="text-slate-600">{log.reason}</p>
-                              </li>
-                            ))}
-                          </ul>
+                          {hasCommitments && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200/80 text-amber-900 font-medium tabular-nums">
+                              Cam kết {formatKgValue(committed)} · Giữ chỗ {formatKgValue(reserved)} · Còn{' '}
+                              {formatKgValue(item.available_quantity_kg)}
+                            </span>
+                          )}
+                        </div>
+
+                        {item.moderation_history.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedHistoryIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                            }
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#087F5B] cursor-pointer shrink-0"
+                          >
+                            <History className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Lịch sử kiểm duyệt ({item.moderation_history.length})</span>
+                            {historyOpen ? (
+                              <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                            )}
+                          </button>
                         )}
                       </div>
-                    )}
-                  </div>
+
+                      {historyOpen && item.moderation_history.length > 0 && (
+                        <ul className="pl-4 border-l-2 border-emerald-200 space-y-1.5 text-xs text-slate-600 pt-1">
+                          {item.moderation_history.map((log) => (
+                            <li key={log.id}>
+                              <span className="font-semibold text-[#063D2C]">
+                                {HISTORY_ACTION_LABELS[log.action] ?? log.action}
+                              </span>
+                              {log.created_at && (
+                                <span className="text-slate-400"> · {formatDateTime(log.created_at)}</span>
+                              )}
+                              <p className="text-slate-600">{log.reason}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </article>
                 )
               })}
             </div>
@@ -1287,7 +1494,8 @@ export function FarmerOutputSupportPage() {
                   label="Giá tham khảo (không bắt buộc)"
                   type="text"
                   maxLength={100}
-                  placeholder="VD: 35.000 - 40.000 đ/kg"
+                  placeholder="VD: 25.000 đ/kg hoặc 35.000 - 40.000 đ/kg"
+                  helperText="Ghi rõ đơn vị (ví dụ: đ/kg) để thương nhân không hiểu nhầm."
                   value={formState.reference_price}
                   onChange={(e) => {
                     setFormState((p) => ({ ...p, reference_price: e.target.value }))

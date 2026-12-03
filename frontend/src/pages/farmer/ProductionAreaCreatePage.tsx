@@ -6,7 +6,6 @@ import {
   MapPin,
   Save,
   ShieldCheck,
-  Trash2,
 } from 'lucide-react'
 import {
   Alert,
@@ -59,8 +58,8 @@ export function ProductionAreaCreatePage() {
   const [unitTypoFixConfirmed, setUnitTypoFixConfirmed] = useState(false)
   const [isStatsPublic, setIsStatsPublic] = useState(false)
 
-  // Thông tin nâng cao (mặc định thu gọn)
-  const [showAdvanced, setShowAdvanced] = useState(false)
+  // Thông tin nâng cao (hiển thị đồng thời trên cột phải desktop, mặc định mở sẵn để không phải cuộn nhiều)
+  const [showAdvanced, setShowAdvanced] = useState(true)
   const [farmingStandard, setFarmingStandard] = useState('')
   const [certifiedAreaCode, setCertifiedAreaCode] = useState('')
   const [internalCode, setInternalCode] = useState('')
@@ -295,21 +294,21 @@ export function ProductionAreaCreatePage() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header & nút quay lại */}
-      <div className="space-y-2 border-b border-[var(--color-border-subtle)] pb-5">
+      <div className="space-y-2 border-b border-slate-200/80 pb-5">
         <Link
           to="/farmer/production-areas"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--color-brand-primary)] hover:text-[var(--color-brand-dark)] transition-colors"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#087F5B] hover:text-[#063D2C] transition-colors"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           <span>Quay lại Vùng trồng của tôi</span>
         </Link>
-        <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--color-text-primary)] tracking-tight">
+        <h1 className="font-heading text-2xl sm:text-[30px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
           Thêm vùng trồng mới
         </h1>
-        <p className="text-sm text-[var(--color-text-muted)]">
-          Chỉ cần nhập tên vườn, địa phương và diện tích để bắt đầu quản lý mùa vụ.
+        <p className="text-sm text-slate-600">
+          Thiết lập thông tin khu vườn để bắt đầu quản lý mùa vụ. Cột trái là thông tin khu vườn, cột phải là vị trí tham chiếu trên bản đồ (không bắt buộc).
         </p>
       </div>
 
@@ -323,7 +322,7 @@ export function ProductionAreaCreatePage() {
             </span>
             <Link
               to="/farmer/profile"
-              className="inline-flex items-center justify-center px-3.5 py-2 min-h-[40px] rounded-[var(--radius-md,8px)] bg-amber-800 hover:bg-amber-900 text-white text-xs sm:text-sm font-medium transition-colors shrink-0"
+              className="inline-flex items-center justify-center px-4 py-2 min-h-[40px] rounded-xl bg-amber-800 hover:bg-amber-900 text-white text-xs sm:text-sm font-semibold transition-colors shrink-0"
             >
               Hoàn thiện hồ sơ
             </Link>
@@ -343,10 +342,25 @@ export function ProductionAreaCreatePage() {
         </Alert>
       )}
 
-      <form onSubmit={handleSubmit} noValidate className="space-y-5">
-        {/* Khối thông tin bắt buộc */}
-        <Card>
-          <CardContent className="p-5 sm:p-6 space-y-5">
+      <form onSubmit={handleSubmit} noValidate className="space-y-6">
+        {/* Desktop 2-Column Layout: Left (Basic + Additional + Privacy) | Right (Leaflet GPS Map) */}
+        <div
+          className={`grid grid-cols-1 lg:grid-cols-12 gap-6 ${
+            showAdvanced ? 'items-stretch' : 'items-start'
+          }`}
+        >
+          {/* LEFT COLUMN (6/12): Thông tin cơ bản + Chia sẻ thống kê */}
+          <div className="lg:col-span-6 space-y-5">
+            <Card className="rounded-2xl border-slate-200/90 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+              <CardContent className="p-5 sm:p-6 space-y-5">
+                <div className="pb-3 border-b border-slate-100">
+                  <h2 className="font-heading font-bold text-base sm:text-[17px] text-[#063D2C]">
+                    Thông tin cơ bản
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Các trường có dấu (*) là bắt buộc để khởi tạo khu vườn.
+                  </p>
+                </div>
             <Input
               id="area-name"
               label="Tên vùng trồng"
@@ -548,17 +562,72 @@ export function ProductionAreaCreatePage() {
           </CardContent>
         </Card>
 
+        {/* Thông tin bổ sung (không bắt buộc) */}
+        <Card className="rounded-2xl border-slate-200/90 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+          <CardContent className="p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div>
+                <h2 className="font-heading font-bold text-base text-[#063D2C]">
+                  Thông tin bổ sung
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Tiêu chuẩn canh tác và mã quản lý khu vườn nếu có.
+                </p>
+              </div>
+              <Badge variant="neutral" size="sm">Không bắt buộc</Badge>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <Input
+                id="farming-standard"
+                label="Tiêu chuẩn canh tác"
+                value={farmingStandard}
+                onChange={(e) => {
+                  setFarmingStandard(e.target.value)
+                  clearFieldError('farming_standard')
+                }}
+                placeholder="VD: VietGAP"
+                error={fieldErrors.farming_standard}
+              />
+
+              <Input
+                id="certified-area-code"
+                label="Mã số vùng trồng"
+                value={certifiedAreaCode}
+                onChange={(e) => {
+                  setCertifiedAreaCode(e.target.value)
+                  clearFieldError('certified_area_code')
+                }}
+                placeholder="VD: VN-DT-01"
+                error={fieldErrors.certified_area_code}
+              />
+
+              <Input
+                id="internal-code"
+                label="Mã vườn nội bộ"
+                value={internalCode}
+                onChange={(e) => {
+                  setInternalCode(e.target.value)
+                  clearFieldError('internal_code')
+                }}
+                placeholder="VD: VUON-01"
+                error={fieldErrors.internal_code}
+              />
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Quyền chia sẻ thống kê công khai (mặc định TẮT) */}
-        <Card>
+        <Card className="rounded-2xl border-slate-200/90 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
           <CardContent className="p-5 sm:p-6 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ShieldCheck
-                  className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
+                  className="w-4 h-4 text-[#087F5B] shrink-0"
                   aria-hidden="true"
                 />
-                <h2 className="font-heading font-semibold text-base text-[var(--color-text-primary)]">
-                  Quyền chia sẻ thống kê công khai
+                <h2 className="font-heading font-bold text-base text-[#063D2C]">
+                  Chia sẻ thống kê
                 </h2>
               </div>
               <Badge variant={isStatsPublic ? 'success' : 'neutral'} size="sm">
@@ -568,7 +637,7 @@ export function ProductionAreaCreatePage() {
 
             <label
               htmlFor="area-is-stats-public"
-              className="flex items-start gap-3 p-3.5 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-slate-50/70 hover:bg-slate-50 cursor-pointer select-none transition-colors"
+              className="flex items-start gap-3 p-3.5 rounded-xl border border-slate-200 bg-[#FAFAF7] hover:bg-[#F5FBF7] cursor-pointer select-none transition-colors"
             >
               <input
                 id="area-is-stats-public"
@@ -576,43 +645,51 @@ export function ProductionAreaCreatePage() {
                 checked={isStatsPublic}
                 onChange={(e) => setIsStatsPublic(e.target.checked)}
                 disabled={isProfileIncomplete || submitting}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[var(--color-brand-primary)] focus:ring-[var(--color-brand-primary)]"
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#087F5B] focus:ring-[#087F5B]"
               />
               <span className="space-y-1 text-xs sm:text-sm leading-relaxed">
-                <span className="block font-medium text-[var(--color-text-primary)]">
-                  Cho phép đóng góp vùng trồng này vào thống kê công khai cấp tỉnh/thành
+                <span className="block font-semibold text-[#063D2C]">
+                  Đóng góp diện tích vào thống kê công khai cấp tỉnh/thành
                 </span>
-                <span className="block text-xs text-[var(--color-text-muted)]">
-                  Mặc định <strong>tắt (riêng tư)</strong>. Khi bật, diện tích vùng trồng này mới
-                  được cộng gộp vào <strong>thống kê vùng trồng cấp tỉnh/thành</strong> trên Bản đồ
-                  nông nghiệp. Không hiển thị tên vườn, SĐT hay tọa độ GPS. Việc công bố tin nguồn
-                  cung lên bản đồ được chọn riêng trên từng tin nguồn cung.
+                <span className="block text-xs text-slate-600">
+                  Mặc định <strong>tắt (riêng tư)</strong>. Tên vườn, thông tin cá nhân và tọa độ GPS luôn được giữ riêng tư.
                 </span>
               </span>
             </label>
           </CardContent>
         </Card>
+          </div>
 
-        {/* Mục Thông tin nâng cao (mặc định thu gọn) */}
-        <Card>
+          {/* RIGHT COLUMN (6/12): Vị trí tham chiếu vùng trồng (GPS & Bản đồ vệ tinh) */}
+          <div className="lg:col-span-6 flex flex-col">
+        <Card className="rounded-2xl border-slate-200/90 shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex-1 flex flex-col">
           <button
             type="button"
             id="toggle-advanced-fields-btn"
             aria-expanded={showAdvanced}
             aria-controls="advanced-fields-panel"
             onClick={() => setShowAdvanced((prev) => !prev)}
-            className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50/70 transition-colors cursor-pointer rounded-[var(--radius-md,8px)]"
+            className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50/70 transition-colors cursor-pointer rounded-t-2xl shrink-0"
           >
-            <div>
-              <div className="font-heading font-semibold text-base text-[var(--color-text-primary)]">
-                Thông tin nâng cao (Tùy chọn)
+            <div className="flex items-start gap-2.5 min-w-0">
+              <MapPin
+                className="w-4 h-4 text-[#087F5B] shrink-0 mt-1"
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-heading font-bold text-base sm:text-[17px] text-[#063D2C]">
+                    Vị trí tham chiếu vùng trồng
+                  </span>
+                  <Badge variant="neutral" size="sm">Không bắt buộc</Badge>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                  Một ghim chỉ đại diện cho vị trí tham chiếu của vườn (không phải ranh giới hay diện tích) và luôn giữ riêng tư.
+                </p>
               </div>
-              <p className="text-xs sm:text-sm text-[var(--color-text-muted)] mt-0.5">
-                Tiêu chuẩn canh tác, mã số vùng trồng và vị trí GPS trên bản đồ cá nhân.
-              </p>
             </div>
             <ChevronDown
-              className={`w-5 h-5 text-[var(--color-text-muted)] shrink-0 transition-transform ${
+              className={`w-5 h-5 text-slate-400 shrink-0 transition-transform ${
                 showAdvanced ? 'rotate-180' : ''
               }`}
               aria-hidden="true"
@@ -622,142 +699,76 @@ export function ProductionAreaCreatePage() {
           {showAdvanced && (
             <CardContent
               id="advanced-fields-panel"
-              className="px-5 pb-5 sm:px-6 sm:pb-6 pt-2 border-t border-[var(--color-border-subtle)] space-y-5"
+              className="px-5 pb-5 sm:px-6 sm:pb-6 pt-4 border-t border-[var(--color-border-subtle)] flex-1 flex flex-col gap-4"
             >
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 shrink-0">
                 <Input
-                  id="farming-standard"
-                  label="Tiêu chuẩn canh tác"
-                  value={farmingStandard}
+                  id="exact-latitude"
+                  type="number"
+                  step="any"
+                  label="Vĩ độ (Latitude)"
+                  value={exactLatitude}
                   onChange={(e) => {
-                    setFarmingStandard(e.target.value)
-                    clearFieldError('farming_standard')
-                  }}
-                  placeholder="Ví dụ: VietGAP"
-                  error={fieldErrors.farming_standard}
-                />
-
-                <Input
-                  id="certified-area-code"
-                  label="Mã số vùng trồng (MSVT)"
-                  value={certifiedAreaCode}
-                  onChange={(e) => {
-                    setCertifiedAreaCode(e.target.value)
-                    clearFieldError('certified_area_code')
-                  }}
-                  placeholder="Ví dụ: VN-DT-..."
-                  error={fieldErrors.certified_area_code}
-                />
-
-                <Input
-                  id="internal-code"
-                  label="Mã vùng trồng nội bộ"
-                  value={internalCode}
-                  onChange={(e) => {
-                    setInternalCode(e.target.value)
-                    clearFieldError('internal_code')
-                  }}
-                  placeholder="Ví dụ: VUON-01"
-                  error={fieldErrors.internal_code}
-                />
-              </div>
-
-              <div className="pt-3 border-t border-[var(--color-border-subtle)] space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                  <div className="flex items-start gap-2">
-                    <MapPin
-                      className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">
-                        Vị trí GPS khu vườn (Không bắt buộc)
-                      </h3>
-                      <p className="text-xs text-[var(--color-text-muted)]">
-                        Bạn có thể bỏ trống nếu chưa cần chấm điểm vị trí trên bản đồ.
-                      </p>
-                    </div>
-                  </div>
-
-                  {(exactLatitude || exactLongitude) && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={handleClearGps}
-                      icon={<Trash2 className="w-3.5 h-3.5" />}
-                    >
-                      Xóa vị trí GPS
-                    </Button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Input
-                    id="exact-latitude"
-                    type="number"
-                    step="any"
-                    label="Vĩ độ (Latitude)"
-                    value={exactLatitude}
-                    onChange={(e) => {
-                      setExactLatitude(e.target.value)
-                      clearFieldError('exact_latitude')
-                    }}
-                    placeholder="Ví dụ: 10.4521"
-                    error={fieldErrors.exact_latitude}
-                  />
-                  <Input
-                    id="exact-longitude"
-                    type="number"
-                    step="any"
-                    label="Kinh độ (Longitude)"
-                    value={exactLongitude}
-                    onChange={(e) => {
-                      setExactLongitude(e.target.value)
-                      clearFieldError('exact_longitude')
-                    }}
-                    placeholder="Ví dụ: 105.6328"
-                    error={fieldErrors.exact_longitude}
-                  />
-                </div>
-
-                <GpsMismatchWarningBanner
-                  isMismatched={gpsMismatch.isMismatched}
-                  distKm={gpsMismatch.distKm}
-                  communeName={selectedCommune?.name}
-                  provinceName={
-                    selectedProvince
-                      ? provinceLabelsByCode[selectedProvince.code] || selectedProvince.name
-                      : undefined
-                  }
-                  onPanMap={handlePanMapToSelectedArea}
-                />
-
-                <ProductionAreaMapPicker
-                  latitude={exactLatitude}
-                  longitude={exactLongitude}
-                  onChange={(lat, lng) => {
-                    setExactLatitude(lat)
-                    setExactLongitude(lng)
+                    setExactLatitude(e.target.value)
                     clearFieldError('exact_latitude')
+                  }}
+                  placeholder="Ví dụ: 10.4521"
+                  error={fieldErrors.exact_latitude}
+                />
+                <Input
+                  id="exact-longitude"
+                  type="number"
+                  step="any"
+                  label="Kinh độ (Longitude)"
+                  value={exactLongitude}
+                  onChange={(e) => {
+                    setExactLongitude(e.target.value)
                     clearFieldError('exact_longitude')
                   }}
-                  onClear={handleClearGps}
-                  centerCommune={mapCameraTarget}
-                  focusTrigger={mapFocusTrigger}
-                  title="Chấm vị trí khu vườn (Tùy chọn)"
-                  height="260px"
+                  placeholder="Ví dụ: 105.6328"
+                  error={fieldErrors.exact_longitude}
                 />
               </div>
+
+              <GpsMismatchWarningBanner
+                isMismatched={gpsMismatch.isMismatched}
+                distKm={gpsMismatch.distKm}
+                communeName={selectedCommune?.name}
+                provinceName={
+                  selectedProvince
+                    ? provinceLabelsByCode[selectedProvince.code] || selectedProvince.name
+                    : undefined
+                }
+                onPanMap={handlePanMapToSelectedArea}
+              />
+
+              <ProductionAreaMapPicker
+                latitude={exactLatitude}
+                longitude={exactLongitude}
+                onChange={(lat, lng) => {
+                  setExactLatitude(lat)
+                  setExactLongitude(lng)
+                  clearFieldError('exact_latitude')
+                  clearFieldError('exact_longitude')
+                }}
+                onClear={handleClearGps}
+                centerCommune={mapCameraTarget}
+                focusTrigger={mapFocusTrigger}
+                title="Vị trí tham chiếu vùng trồng"
+                height="350px"
+                fillHeight
+              />
             </CardContent>
           )}
         </Card>
+          </div>
+        </div>
 
         {/* Thanh hành động */}
-        <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3 pt-1">
+        <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3 pt-2 border-t border-slate-200/80">
           <Link
             to="/farmer/production-areas"
-            className="inline-flex items-center justify-center h-10 px-4 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white hover:bg-slate-50 text-sm font-medium text-[var(--color-text-secondary)] transition-colors"
+            className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700 transition-colors"
           >
             Hủy
           </Link>
@@ -767,7 +778,7 @@ export function ProductionAreaCreatePage() {
             loadingText="Đang lưu..."
             disabled={isProfileIncomplete}
             icon={<Save className="w-4 h-4" />}
-            className="min-h-[44px] sm:min-h-[40px]"
+            className="min-h-[44px] px-6 rounded-xl"
           >
             Lưu vùng trồng
           </Button>

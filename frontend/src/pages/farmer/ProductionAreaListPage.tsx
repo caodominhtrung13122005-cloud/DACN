@@ -5,6 +5,8 @@ import {
   Calendar,
   ChevronRight,
   Edit3,
+  LayoutGrid,
+  List,
   MapPin,
   Plus,
   RefreshCw,
@@ -34,10 +36,33 @@ import { productionAreaService } from '../../services/api/productionAreaService'
 import type { ProductionArea } from '../../types/productionArea'
 
 type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE'
+type ViewMode = 'grid' | 'list'
 
 const API_FETCH_PER_PAGE = 100
 const API_MAX_PAGES = 10
 const CARDS_PER_PAGE = 12
+
+function convertToHectares(value: string | number | null | undefined, unit: string): number {
+  const num = Number(value)
+  if (!Number.isFinite(num) || num <= 0) return 0
+  return unit === 'm2' ? num / 10000 : num
+}
+
+function formatTotalHectaresLabel(totalHa: number): string {
+  if (totalHa <= 0) return '0 ha'
+  return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(totalHa)} ha`
+}
+
+function formatAreaSecondaryEquivalent(value: string | number | null | undefined, unit: string): string | null {
+  const num = Number(value)
+  if (!Number.isFinite(num) || num <= 0) return null
+  if (unit === 'ha') {
+    const m2 = Math.round(num * 10000)
+    return `${new Intl.NumberFormat('vi-VN').format(m2)} m²`
+  }
+  const ha = num / 10000
+  return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(ha)} ha`
+}
 
 const STATUS_FILTER_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
   { value: 'ALL', label: 'Tất cả' },
@@ -99,6 +124,7 @@ export function ProductionAreaListPage() {
   const [error, setError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL')
+  const [viewMode, setViewMode] = useState<ViewMode>('grid')
   const [currentPage, setCurrentPage] = useState(1)
 
   const requestSeqRef = useRef(0)
@@ -201,27 +227,87 @@ export function ProductionAreaListPage() {
 
   const hasActiveFilter = searchQuery.trim().length > 0 || statusFilter !== 'ALL'
 
+  const areaStats = useMemo(() => {
+    const activeCount = areas.filter((a) => a.status === 'ACTIVE').length
+    const totalHa = areas.reduce(
+      (sum, area) => sum + convertToHectares(area.area_value, area.area_unit),
+      0,
+    )
+    return {
+      totalCount: isIncompleteDataset ? totalExpectedCount : areas.length,
+      activeCount,
+      totalHaLabel: formatTotalHectaresLabel(totalHa),
+    }
+  }, [areas, isIncompleteDataset, totalExpectedCount])
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-      {/* Header tối giản */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[var(--color-border-subtle)] pb-5">
+    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
         <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--color-text-primary)] tracking-tight">
+          <h1 className="font-heading text-2xl sm:text-[30px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
             Vùng trồng của tôi
           </h1>
-          <p className="text-sm text-[var(--color-text-muted)] mt-1">
-            Quản lý các khu vườn đang canh tác
+          <p className="text-sm text-slate-600 mt-1">
+            Quản lý diện tích, vị trí và trạng thái hoạt động của từng khu vườn.
           </p>
         </div>
 
         <Link
           to="/farmer/production-areas/new"
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-[var(--radius-md,8px)] bg-[var(--color-brand-primary)] hover:bg-[var(--color-brand-primary-hover)] text-white text-sm font-medium transition-colors shadow-[var(--shadow-subtle)] shrink-0"
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl bg-[#087F5B] hover:bg-[#063D2C] text-white text-sm font-semibold transition-colors duration-150 shadow-[0_4px_12px_rgba(8,127,91,0.18)] shrink-0"
         >
           <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Thêm vùng trồng</span>
         </Link>
       </div>
+
+      {/* 3 Live KPI Summary Cards (shown when areas exist) */}
+      {!loading && !error && areas.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs sm:text-[13px] font-medium text-slate-500">
+                Tổng vùng trồng
+              </div>
+              <div className="font-heading text-2xl sm:text-[28px] font-extrabold text-[#063D2C] mt-1 tabular-nums leading-none">
+                {areaStats.totalCount}
+              </div>
+            </div>
+            <span className="w-11 h-11 rounded-2xl bg-[#E8F5EC] text-[#087F5B] flex items-center justify-center shrink-0">
+              <Trees className="w-5 h-5" aria-hidden="true" />
+            </span>
+          </div>
+
+          <div className="rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs sm:text-[13px] font-medium text-slate-500">
+                Tổng diện tích{isIncompleteDataset ? ' (đã tải)' : ''}
+              </div>
+              <div className="font-heading text-2xl sm:text-[28px] font-extrabold text-[#063D2C] mt-1 tabular-nums leading-none">
+                {areaStats.totalHaLabel}
+              </div>
+            </div>
+            <span className="w-11 h-11 rounded-2xl bg-[#E8F5EC] text-[#087F5B] flex items-center justify-center shrink-0">
+              <MapPin className="w-5 h-5" aria-hidden="true" />
+            </span>
+          </div>
+
+          <div className="rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs sm:text-[13px] font-medium text-slate-500">
+                Đang hoạt động
+              </div>
+              <div className="font-heading text-2xl sm:text-[28px] font-extrabold text-[#087F5B] mt-1 tabular-nums leading-none">
+                {areaStats.activeCount}
+              </div>
+            </div>
+            <span className="w-11 h-11 rounded-2xl bg-[#E8F5EC] text-[#087F5B] flex items-center justify-center shrink-0">
+              <Sprout className="w-5 h-5" aria-hidden="true" />
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Cảnh báo nếu danh sách chưa tải đủ 100% */}
       {!loading && !error && isIncompleteDataset && (
@@ -249,15 +335,15 @@ export function ProductionAreaListPage() {
         </Alert>
       )}
 
-      {/* Thanh công cụ tìm kiếm & lọc */}
+      {/* Thanh công cụ tìm kiếm, lọc trạng thái & chuyển chế độ Lưới/Danh sách */}
       {!loading && !error && areas.length > 0 && (
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-white p-3.5 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] shadow-[var(--shadow-subtle)]">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
           <div className="relative flex-1 min-w-0">
             <Input
               type="search"
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder="Tìm theo tên vườn, xã/phường hoặc tỉnh/thành..."
+              placeholder="Tìm tên vườn, xã/phường hoặc tỉnh/thành..."
               aria-label="Tìm kiếm vùng trồng"
               icon={<Search className="w-4 h-4" aria-hidden="true" />}
               className={searchQuery ? 'pr-9' : ''}
@@ -267,36 +353,73 @@ export function ProductionAreaListPage() {
                 type="button"
                 onClick={() => handleSearchChange('')}
                 aria-label="Xóa từ khóa tìm kiếm"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-slate-100 transition-colors cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             )}
           </div>
 
-          <div
-            role="group"
-            aria-label="Lọc theo trạng thái hoạt động"
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            {STATUS_FILTER_OPTIONS.map((option) => {
-              const isSelected = statusFilter === option.value
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={() => handleStatusChange(option.value)}
-                  aria-pressed={isSelected}
-                  className={`px-3.5 py-2 min-h-[40px] rounded-[var(--radius-md,8px)] text-xs sm:text-sm font-medium border transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-emerald-50 border-[var(--color-brand-primary)] text-[var(--color-brand-dark)] font-semibold'
-                      : 'bg-white border-[var(--color-border-default)] text-[var(--color-text-secondary)] hover:bg-slate-50'
-                  }`}
-                >
-                  {option.label}
-                </button>
-              )
-            })}
+          <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2">
+            <div
+              role="group"
+              aria-label="Lọc theo trạng thái hoạt động"
+              className="flex flex-wrap items-center gap-1.5"
+            >
+              {STATUS_FILTER_OPTIONS.map((option) => {
+                const isSelected = statusFilter === option.value
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => handleStatusChange(option.value)}
+                    aria-pressed={isSelected}
+                    className={`px-3.5 py-2 min-h-[42px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors duration-150 cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#E8F5EC] border-[#087F5B] text-[#063D2C]'
+                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                )
+              })}
+            </div>
+
+            <div
+              role="group"
+              aria-label="Chế độ hiển thị vùng trồng"
+              className="inline-flex items-center p-1 rounded-xl border border-slate-200 bg-slate-50/80"
+            >
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                aria-pressed={viewMode === 'grid'}
+                title="Hiển thị dạng lưới"
+                className={`min-h-[34px] px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  viewMode === 'grid'
+                    ? 'bg-white text-[#063D2C] shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <LayoutGrid className="w-4 h-4" aria-hidden="true" />
+                <span className="hidden sm:inline">Lưới</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                aria-pressed={viewMode === 'list'}
+                title="Hiển thị dạng danh sách"
+                className={`min-h-[34px] px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  viewMode === 'list'
+                    ? 'bg-white text-[#063D2C] shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <List className="w-4 h-4" aria-hidden="true" />
+                <span className="hidden sm:inline">Danh sách</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -382,38 +505,126 @@ export function ProductionAreaListPage() {
         />
       )}
 
-      {/* Danh sách card tối giản */}
+      {/* Danh sách vùng trồng (Grid / List) */}
       {!loading && !error && paginatedAreas.length > 0 && (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div
+            className={
+              viewMode === 'grid'
+                ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5'
+                : 'space-y-3'
+            }
+          >
             {paginatedAreas.map((area) => {
               const isActive = area.status === 'ACTIVE'
+              const hasGps = Boolean(area.exact_latitude && area.exact_longitude)
               const hasGpsMismatch = Boolean(area.gps_mismatch_warning)
               const hasOversizedLegacyArea = isLegacyAreaOverLimit(area.area_value, area.area_unit)
               const AreaIcon = isActive ? Sprout : Trees
+              const secondaryArea = formatAreaSecondaryEquivalent(area.area_value, area.area_unit)
+
+              if (viewMode === 'list') {
+                return (
+                  <Card
+                    key={area.id}
+                    data-testid={`production-area-card-${area.id}`}
+                    className="rounded-2xl border-slate-200/90 hover:border-[#087F5B]/60 transition-colors duration-150"
+                  >
+                    <CardContent className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                        <div
+                          className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
+                            isActive
+                              ? 'bg-[#E8F5EC] text-[#087F5B] border border-[#CBEAD5]'
+                              : 'bg-slate-100 text-slate-500 border border-slate-200'
+                          }`}
+                        >
+                          <AreaIcon className="w-5 h-5" aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0 space-y-1 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="font-heading font-bold text-base text-[#063D2C]">
+                              {area.name}
+                            </h2>
+                            <Badge variant={isActive ? 'success' : 'neutral'} size="sm">
+                              {isActive ? 'Đang hoạt động' : 'Tạm ngưng'}
+                            </Badge>
+                            {hasGps && (
+                              <Badge variant="info" size="sm">
+                                Có GPS
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-sm text-slate-600 flex items-center gap-1.5">
+                            <MapPin className="w-4 h-4 shrink-0 text-[#087F5B]" aria-hidden="true" />
+                            <span>{formatAreaLocationLabel(area)}</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-4 shrink-0">
+                        <div className="px-3.5 py-2 rounded-xl bg-[#FAFAF7] border border-slate-200/80 text-right">
+                          <div className="font-heading text-base font-bold text-[#063D2C] tabular-nums">
+                            {formatAreaValueDisplay(area.area_value, area.area_unit)}
+                          </div>
+                          {secondaryArea && (
+                            <div className="text-[11px] text-slate-500 tabular-nums">
+                              ≈ {secondaryArea}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <Link
+                            to={`/farmer/production-areas/${area.id}`}
+                            className="inline-flex items-center justify-center gap-1 min-h-[42px] px-3.5 rounded-xl border border-[#B7DFC4] bg-[#E8F5EC] hover:bg-[#D7EEDF] text-[#063D2C] text-sm font-semibold transition-colors"
+                          >
+                            <span>Chi tiết</span>
+                            <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          </Link>
+                          <Link
+                            to={`/farmer/production-areas/${area.id}?edit=1`}
+                            className="inline-flex items-center justify-center gap-1 min-h-[42px] px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold transition-colors"
+                          >
+                            <Edit3 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>Sửa</span>
+                          </Link>
+                          <Link
+                            to={`/farmer/seasons?areaId=${area.id}`}
+                            className="inline-flex items-center justify-center gap-1 min-h-[42px] px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-[#F5FBF7] text-[#063D2C] text-sm font-semibold transition-colors"
+                          >
+                            <Calendar className="w-3.5 h-3.5 shrink-0 text-[#087F5B]" aria-hidden="true" />
+                            <span>Mùa vụ</span>
+                          </Link>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )
+              }
 
               return (
                 <Card
                   key={area.id}
                   data-testid={`production-area-card-${area.id}`}
-                  className="flex flex-col justify-between transition-colors hover:border-emerald-300"
+                  className="rounded-2xl border-slate-200/90 flex flex-col justify-between transition-all duration-150 hover:border-[#087F5B]/60 hover:shadow-[0_6px_18px_rgba(6,61,44,0.06)]"
                 >
                   <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
-                    <div className="space-y-3.5">
-                      {/* Dòng trên: Icon chung + Tên vườn + Trạng thái, Địa phương full chiều ngang */}
+                    <div className="space-y-4">
+                      {/* Header: Icon + Name + Status + Location */}
                       <div className="space-y-2.5">
                         <div className="flex items-start justify-between gap-2.5">
                           <div className="flex items-center gap-3 min-w-0 flex-1">
                             <div
-                              className={`w-10 h-10 rounded-[var(--radius-md,8px)] flex items-center justify-center shrink-0 ${
+                              className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
                                 isActive
-                                  ? 'bg-emerald-50 text-[var(--color-brand-primary)] border border-emerald-100'
+                                  ? 'bg-[#E8F5EC] text-[#087F5B] border border-[#CBEAD5]'
                                   : 'bg-slate-100 text-slate-500 border border-slate-200'
                               }`}
                             >
                               <AreaIcon className="w-5 h-5" aria-hidden="true" />
                             </div>
-                            <h2 className="font-heading font-semibold text-base text-[var(--color-text-primary)] leading-snug break-words min-w-0">
+                            <h2 className="font-heading font-bold text-base sm:text-[17px] text-[#063D2C] leading-snug break-words min-w-0">
                               {area.name}
                             </h2>
                           </div>
@@ -427,28 +638,46 @@ export function ProductionAreaListPage() {
                           </Badge>
                         </div>
 
-                        <p className="text-sm text-[var(--color-text-muted)] flex items-start gap-1.5 leading-snug">
+                        <p className="text-sm text-slate-600 flex items-start gap-1.5 leading-snug">
                           <MapPin
-                            className="w-4 h-4 shrink-0 text-slate-400 mt-0.5"
+                            className="w-4 h-4 shrink-0 text-[#087F5B] mt-0.5"
                             aria-hidden="true"
                           />
                           <span className="break-words">{formatAreaLocationLabel(area)}</span>
                         </p>
                       </div>
 
-                      {/* Diện tích */}
-                      <div className="flex items-center justify-between px-3 py-2 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)] text-sm">
-                        <span className="text-[var(--color-text-muted)]">Diện tích</span>
-                        <span className="font-semibold text-[var(--color-text-primary)]">
-                          {formatAreaValueDisplay(area.area_value, area.area_unit)}
-                        </span>
+                      {/* Key Metrics Box: Area + Equivalent + GPS / Standard */}
+                      <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-[#FAFAF7] border border-slate-200/80">
+                        <div>
+                          <div className="text-xs font-medium text-slate-500">Diện tích</div>
+                          <div className="font-heading text-base sm:text-lg font-bold text-[#063D2C] mt-0.5 tabular-nums">
+                            {formatAreaValueDisplay(area.area_value, area.area_unit)}
+                          </div>
+                          {secondaryArea && (
+                            <div className="text-[11px] text-slate-500 tabular-nums">
+                              ≈ {secondaryArea}
+                            </div>
+                          )}
+                        </div>
+                        <div>
+                          <div className="text-xs font-medium text-slate-500">Định vị &amp; Chuẩn</div>
+                          <div className="text-xs sm:text-sm font-semibold text-[#063D2C] mt-1">
+                            {hasGps ? 'Đã gắn tọa độ GPS' : 'Chưa gắn GPS'}
+                          </div>
+                          {area.farming_standard && (
+                            <div className="text-[11px] text-[#087F5B] font-medium mt-0.5 truncate">
+                              {area.farming_standard}
+                            </div>
+                          )}
+                        </div>
                       </div>
 
                       {/* Cảnh báo dữ liệu sai lệch (chỉ hiện khi có sự cố) */}
                       {(hasGpsMismatch || hasOversizedLegacyArea) && (
                         <div
                           role="alert"
-                          className="flex items-start gap-2 px-3 py-2 rounded-[var(--radius-md,8px)] bg-amber-50 border border-amber-200 text-xs text-amber-900"
+                          className="flex items-start gap-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900"
                         >
                           <AlertTriangle
                             className="w-4 h-4 text-amber-700 shrink-0 mt-0.5"
@@ -468,23 +697,23 @@ export function ProductionAreaListPage() {
                     <div className="grid grid-cols-3 gap-2 pt-1">
                       <Link
                         to={`/farmer/production-areas/${area.id}`}
-                        className="inline-flex items-center justify-center gap-1 min-h-[40px] px-2.5 py-2 rounded-[var(--radius-md,8px)] border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/80 text-[var(--color-brand-dark)] text-xs sm:text-sm font-medium transition-colors"
+                        className="inline-flex items-center justify-center gap-1 min-h-[42px] px-2.5 py-2 rounded-xl border border-[#B7DFC4] bg-[#E8F5EC] hover:bg-[#D7EEDF] text-[#063D2C] text-xs sm:text-sm font-semibold transition-colors duration-150"
                       >
-                        <span>Xem</span>
+                        <span>Chi tiết</span>
                         <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       </Link>
                       <Link
                         to={`/farmer/production-areas/${area.id}?edit=1`}
-                        className="inline-flex items-center justify-center gap-1 min-h-[40px] px-2.5 py-2 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white hover:bg-slate-50 text-[var(--color-text-secondary)] text-xs sm:text-sm font-medium transition-colors"
+                        className="inline-flex items-center justify-center gap-1 min-h-[42px] px-2.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors duration-150"
                       >
                         <Edit3 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         <span>Sửa</span>
                       </Link>
                       <Link
                         to={`/farmer/seasons?areaId=${area.id}`}
-                        className="inline-flex items-center justify-center gap-1 min-h-[40px] px-2.5 py-2 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white hover:bg-slate-50 text-[var(--color-text-secondary)] text-xs sm:text-sm font-medium transition-colors"
+                        className="inline-flex items-center justify-center gap-1 min-h-[42px] px-2.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-[#F5FBF7] hover:border-[#087F5B]/50 text-[#063D2C] text-xs sm:text-sm font-semibold transition-colors duration-150"
                       >
-                        <Calendar className="w-3.5 h-3.5 shrink-0 text-[var(--color-brand-primary)]" aria-hidden="true" />
+                        <Calendar className="w-3.5 h-3.5 shrink-0 text-[#087F5B]" aria-hidden="true" />
                         <span>Mùa vụ</span>
                       </Link>
                     </div>
@@ -492,6 +721,26 @@ export function ProductionAreaListPage() {
                 </Card>
               )
             })}
+
+            {/* Add-new dashed card in Grid mode when on the last page */}
+            {viewMode === 'grid' && safeCurrentPage === totalPages && !hasActiveFilter && (
+              <Link
+                to="/farmer/production-areas/new"
+                className="group min-h-[240px] rounded-2xl border-2 border-dashed border-slate-300 hover:border-[#087F5B] bg-white/60 hover:bg-[#E8F5EC]/40 p-6 flex flex-col items-center justify-center text-center gap-3 transition-all duration-150"
+              >
+                <span className="w-12 h-12 rounded-2xl bg-[#E8F5EC] group-hover:bg-[#087F5B] text-[#087F5B] group-hover:text-white flex items-center justify-center transition-colors duration-150">
+                  <Plus className="w-6 h-6" aria-hidden="true" />
+                </span>
+                <div className="space-y-1">
+                  <div className="font-heading text-base font-bold text-[#063D2C]">
+                    Thêm vùng trồng
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-500">
+                    Quản lý thêm khu vườn mới.
+                  </p>
+                </div>
+              </Link>
+            )}
           </div>
 
           {totalPages > 1 && (

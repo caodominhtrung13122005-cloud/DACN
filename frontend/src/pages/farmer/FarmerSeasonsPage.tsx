@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
+  ArrowRight,
   Calendar,
   ClipboardList,
   Edit3,
-  Eye,
+  MoreHorizontal,
   Plus,
   RotateCw,
   Scale,
@@ -25,11 +26,14 @@ import {
   Select,
   Skeleton,
 } from '../../components/ui'
+import { SOUTHERN_CROP_CATALOG } from '../../data/farming/cropCatalog'
 import { PUBLIC_CATEGORIES } from '../../data/farming/publicDataset'
+import { CropCatalogIcon } from '../../features/farming/components/CropCatalogIcon'
 import {
   SEASON_STATUS_DISPLAY,
   formatViDate,
 } from '../../features/farming/constants/farmerLabels'
+import { normalizeVietnameseSearch } from '../../features/farming/utils/searchUtils'
 import type {
   ApiCropSeason,
   ApiPaginationMeta,
@@ -89,6 +93,27 @@ function formatKg(value: string | number | null | undefined): string {
   const num = Number(value)
   if (!Number.isFinite(num)) return String(value)
   return `${num.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} kg`
+}
+
+function parsePositiveNum(value: string | number | null | undefined): number | null {
+  if (value === null || value === undefined || String(value).trim() === '') return null
+  const num = Number(value)
+  return Number.isFinite(num) && num > 0 ? num : null
+}
+
+function resolveSeasonCropSlug(season: ApiCropSeason): string | null {
+  if (season.crop?.slug) return season.crop.slug
+  const rawName = (season.crop?.common_name || season.crop_name || season.season_name || '').trim()
+  if (!rawName) return null
+  const normalized = normalizeVietnameseSearch(rawName)
+  const exact = SOUTHERN_CROP_CATALOG.find(
+    (entry) => normalizeVietnameseSearch(entry.name) === normalized,
+  )
+  if (exact) return exact.slug
+  const partial = SOUTHERN_CROP_CATALOG.find((entry) =>
+    normalized.includes(normalizeVietnameseSearch(entry.name)),
+  )
+  return partial?.slug ?? null
 }
 
 function validateSeasonDraft(draft: SeasonFormDraft): Record<string, string> {
@@ -213,6 +238,28 @@ export function FarmerSeasonsPage() {
   // Delete confirmation modal
   const [deleteTarget, setDeleteTarget] = useState<ApiCropSeason | null>(null)
   const [deleting, setDeleting] = useState<boolean>(false)
+
+  // Secondary menu (Sửa / Xóa) per season card
+  const [openMenuSeasonId, setOpenMenuSeasonId] = useState<number | null>(null)
+  const menuContainerRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (openMenuSeasonId === null) return
+    const handleOutside = (e: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setOpenMenuSeasonId(null)
+      }
+    }
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuSeasonId(null)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    window.addEventListener('keydown', handleEsc)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      window.removeEventListener('keydown', handleEsc)
+    }
+  }, [openMenuSeasonId])
 
   const activeAreas = useMemo(() => areas.filter((a) => a.status !== 'INACTIVE'), [areas])
 
@@ -489,15 +536,15 @@ export function FarmerSeasonsPage() {
   const showFilters = !loadingAreas && (areas.length > 0 && (seasons.length > 0 || hasActiveFilters))
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[var(--color-border-subtle)] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
         <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--color-text-primary)] tracking-tight">
+          <h1 className="font-heading text-2xl sm:text-[30px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
             Mùa vụ canh tác
           </h1>
-          <p className="text-sm text-[var(--color-text-muted)] mt-1">
-            Theo dõi lịch canh tác, sản lượng dự kiến, ghi nhật ký và đăng nguồn cung theo từng vụ.
+          <p className="text-sm text-slate-600 mt-1">
+            Theo dõi lịch canh tác, sản lượng dự kiến, ghi nhật ký và tỷ lệ đăng nguồn cung theo từng vụ.
           </p>
         </div>
 
@@ -507,7 +554,7 @@ export function FarmerSeasonsPage() {
             size="md"
             icon={<Plus className="w-4 h-4" />}
             onClick={() => openCreateModal()}
-            className="shrink-0"
+            className="min-h-[44px] rounded-xl shrink-0"
           >
             Thêm mùa vụ
           </Button>
@@ -548,9 +595,65 @@ export function FarmerSeasonsPage() {
         </Alert>
       )}
 
+      {/* 3 Separated Yield & Activity KPI Cards (plain Vietnamese, never summed together) */}
+      {!loadingSeasons && !seasonsError && seasons.length > 0 && yieldStats && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 flex items-center justify-between gap-4 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+            <div className="space-y-0.5 min-w-0">
+              <div className="text-xs sm:text-[13px] font-medium text-slate-500">
+                Mùa vụ đang theo dõi
+              </div>
+              <div className="font-heading text-2xl sm:text-[28px] font-extrabold text-[#063D2C] tabular-nums leading-tight">
+                {yieldStats.active_seasons_count}
+              </div>
+              <div className="text-xs text-slate-500 tabular-nums">
+                Tổng {yieldStats.seasons_count} mùa vụ
+              </div>
+            </div>
+            <div className="w-11 h-11 rounded-2xl bg-[#E8F5EC] text-[#087F5B] flex items-center justify-center shrink-0">
+              <Calendar className="w-5 h-5" aria-hidden="true" />
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 flex items-center justify-between gap-4 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+            <div className="space-y-0.5 min-w-0">
+              <div className="text-xs sm:text-[13px] font-medium text-slate-500">
+                Sản lượng dự kiến cả vụ
+              </div>
+              <div className="font-heading text-2xl sm:text-[26px] font-extrabold text-[#063D2C] tabular-nums leading-tight">
+                {formatKg(yieldStats.season_expected_yield_total_kg)}
+              </div>
+              <div className="text-xs text-slate-500 tabular-nums">
+                Trên {yieldStats.seasons_with_expected_yield_count} mùa vụ có ước tính
+              </div>
+            </div>
+            <div className="w-11 h-11 rounded-2xl bg-[#E8F5EC] text-[#087F5B] flex items-center justify-center shrink-0">
+              <Scale className="w-5 h-5" aria-hidden="true" />
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 flex items-center justify-between gap-4 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+            <div className="space-y-0.5 min-w-0">
+              <div className="text-xs sm:text-[13px] font-medium text-slate-500">
+                Đã đăng nguồn cung
+              </div>
+              <div className="font-heading text-2xl sm:text-[26px] font-extrabold text-[#087F5B] tabular-nums leading-tight">
+                {formatKg(yieldStats.listed_harvest_quantity_total_kg)}
+              </div>
+              <div className="text-xs text-slate-500 tabular-nums">
+                Từ {yieldStats.active_harvest_listings_count} tin đang mở
+              </div>
+            </div>
+            <div className="w-11 h-11 rounded-2xl bg-[#E8F5EC] text-[#087F5B] flex items-center justify-center shrink-0">
+              <TrendingUp className="w-5 h-5" aria-hidden="true" />
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Compact Filter Bar (hidden for new farmers with 0 seasons) */}
       {showFilters && (
-        <div className="rounded-[var(--radius-lg,12px)] border border-[var(--color-border-default)] bg-white p-4 flex flex-col md:flex-row md:items-end gap-3 shadow-[var(--shadow-subtle)]">
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 flex flex-col md:flex-row md:items-end gap-3 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
             <Select
               label="Vùng trồng"
@@ -609,45 +712,6 @@ export function FarmerSeasonsPage() {
         </div>
       )}
 
-      {/* Separated Yield Summary (plain Vietnamese, never summed together, only when seasons exist) */}
-      {!loadingSeasons && !seasonsError && seasons.length > 0 && yieldStats && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="rounded-[var(--radius-lg,12px)] border border-[var(--color-border-default)] bg-white p-4 flex items-center justify-between gap-4 shadow-[var(--shadow-subtle)]">
-            <div className="space-y-0.5 min-w-0">
-              <div className="text-xs font-medium text-[var(--color-text-muted)]">
-                Tổng sản lượng dự kiến cả vụ
-              </div>
-              <div className="font-heading text-xl font-bold text-[var(--color-text-primary)]">
-                {formatKg(yieldStats.season_expected_yield_total_kg)}
-              </div>
-              <div className="text-xs text-[var(--color-text-muted)] tabular-nums">
-                Trên {yieldStats.seasons_with_expected_yield_count} mùa vụ
-              </div>
-            </div>
-            <div className="w-10 h-10 rounded-[var(--radius-md,8px)] bg-emerald-50 border border-emerald-100 text-[var(--color-brand-primary)] flex items-center justify-center shrink-0">
-              <Scale className="w-5 h-5" aria-hidden="true" />
-            </div>
-          </div>
-
-          <div className="rounded-[var(--radius-lg,12px)] border border-[var(--color-border-default)] bg-white p-4 flex items-center justify-between gap-4 shadow-[var(--shadow-subtle)]">
-            <div className="space-y-0.5 min-w-0">
-              <div className="text-xs font-medium text-[var(--color-text-muted)]">
-                Khối lượng đã đăng nguồn cung
-              </div>
-              <div className="font-heading text-xl font-bold text-[var(--color-text-primary)] tabular-nums">
-                {formatKg(yieldStats.listed_harvest_quantity_total_kg)}
-              </div>
-              <div className="text-xs text-[var(--color-text-muted)] tabular-nums">
-                Từ {yieldStats.active_harvest_listings_count} tin đang mở
-              </div>
-            </div>
-            <div className="w-10 h-10 rounded-[var(--radius-md,8px)] bg-sky-50 border border-sky-100 text-sky-700 flex items-center justify-center shrink-0">
-              <TrendingUp className="w-5 h-5" aria-hidden="true" />
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Loading / Smart Empty States / Season List */}
       {loadingSeasons || loadingAreas ? (
         <div className="space-y-3" aria-label="Đang tải danh sách mùa vụ">
@@ -698,68 +762,198 @@ export function FarmerSeasonsPage() {
           }
         />
       ) : !seasonsError ? (
-        <div className="rounded-[var(--radius-lg,12px)] border border-[var(--color-border-default)] bg-white divide-y divide-[var(--color-border-subtle)] overflow-hidden shadow-[var(--shadow-subtle)]">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
           {seasons.map((season) => {
             const statusMeta = SEASON_STATUS_DISPLAY[season.status]
             const listingsCount = season.harvest_output_summary?.active_listings_count ?? 0
             const totalListingsCount = season.harvest_output_summary?.total_listings_count ?? listingsCount
-            const listedQty = season.harvest_output_summary?.listings_expected_quantity_kg ?? '0'
+            const listedQtyStr = season.harvest_output_summary?.listings_expected_quantity_kg ?? '0'
+            const expectedYieldNum = parsePositiveNum(season.expected_yield_kg)
+            const listedQtyNum = parsePositiveNum(listedQtyStr) ?? 0
+            const listedPercent =
+              expectedYieldNum !== null
+                ? Math.min(100, Math.round((listedQtyNum / expectedYieldNum) * 100))
+                : null
             const canLog = season.status !== 'CANCELLED'
             const canPublishSupply =
               season.status !== 'CANCELLED' &&
               season.status !== 'COMPLETED' &&
               season.production_area?.status !== 'INACTIVE'
+            const cropSlug = resolveSeasonCropSlug(season)
+            const isMenuOpen = openMenuSeasonId === season.id
 
             return (
-              <div key={season.id} className="p-4 sm:p-5 space-y-3.5 hover:bg-slate-50/40 transition-colors">
-                <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-heading text-base font-bold text-[var(--color-text-primary)]">
-                        {season.season_name}
-                      </h2>
-                      <Badge variant={statusMeta.variant} size="sm">
-                        {statusMeta.label}
-                      </Badge>
-                      {season.is_stats_public && (
-                        <Badge variant="success" size="sm">
-                          Chia sẻ thống kê
-                        </Badge>
-                      )}
+              <article
+                key={season.id}
+                className="rounded-2xl border border-slate-200/90 bg-white hover:border-[#087F5B]/60 p-5 shadow-[0_1px_4px_rgba(15,23,42,0.03)] hover:shadow-[0_6px_18px_rgba(6,61,44,0.06)] transition-all duration-150 flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-3.5">
+                  {/* Top Row: Crop Icon + Season Name + Area + Status + Overflow Menu */}
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <div className="w-11 h-11 rounded-2xl bg-[#FAFAF7] border border-emerald-900/10 flex items-center justify-center shrink-0">
+                        {cropSlug ? (
+                          <CropCatalogIcon slug={cropSlug} className="w-8 h-8" />
+                        ) : (
+                          <Sprout className="w-5 h-5 text-[#087F5B]" aria-hidden="true" />
+                        )}
+                      </div>
+
+                      <div className="min-w-0 space-y-1 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h2 className="font-heading text-base font-bold text-[#063D2C] leading-snug truncate max-w-full">
+                            {season.season_name}
+                          </h2>
+                          <Badge variant={statusMeta.variant} size="sm">
+                            {statusMeta.label}
+                          </Badge>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600">
+                          <span className="font-medium text-slate-700">
+                            {season.crop_name} · {season.variety}
+                          </span>
+                          {season.production_area && (
+                            <Link
+                              to={`/farmer/production-areas/${season.production_area.id}`}
+                              className="inline-flex items-center gap-1 text-[#087F5B] hover:underline font-medium truncate max-w-full"
+                            >
+                              <Trees className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span className="truncate">
+                                {season.production_area.name} ({season.production_area.area_value}{' '}
+                                {season.production_area.area_unit})
+                              </span>
+                            </Link>
+                          )}
+                        </div>
+                      </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[var(--color-text-secondary)]">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Sprout className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0" aria-hidden="true" />
-                        <span>
-                          <strong>{season.crop_name}</strong> — Giống {season.variety} (
-                          {resolveCategoryLabel(season.category)})
-                        </span>
-                      </span>
+                    {/* Overflow Menu (Sửa / Xóa) */}
+                    <div
+                      ref={isMenuOpen ? menuContainerRef : undefined}
+                      className="relative shrink-0"
+                    >
+                      <button
+                        type="button"
+                        aria-label={`Thao tác khác cho mùa vụ ${season.season_name}`}
+                        aria-expanded={isMenuOpen}
+                        onClick={() =>
+                          setOpenMenuSeasonId((prev) => (prev === season.id ? null : season.id))
+                        }
+                        className="w-8 h-8 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-[#063D2C] inline-flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+                      </button>
 
-                      {season.production_area && (
-                        <Link
-                          to={`/farmer/production-areas/${season.production_area.id}`}
-                          className="inline-flex items-center gap-1 text-[var(--color-brand-primary)] hover:underline font-medium"
+                      {isMenuOpen && (
+                        <div
+                          role="menu"
+                          className="absolute right-0 mt-1.5 w-44 rounded-xl bg-white border border-slate-200 shadow-lg py-1 z-20"
                         >
-                          <Trees className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                          <span>
-                            {season.production_area.name} ({season.production_area.area_value}{' '}
-                            {season.production_area.area_unit})
-                          </span>
-                        </Link>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setOpenMenuSeasonId(null)
+                              openEditModal(season)
+                            }}
+                            className="w-full min-h-[38px] flex items-center gap-2 px-3.5 py-2 text-sm text-slate-700 hover:bg-[#F5FBF7] hover:text-[#063D2C] cursor-pointer text-left"
+                          >
+                            <Edit3 className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                            <span>Chỉnh sửa mùa vụ</span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled={totalListingsCount > 0}
+                            title={
+                              totalListingsCount > 0
+                                ? 'Không thể xóa mùa vụ đã phát sinh tin nguồn cung liên kết'
+                                : 'Xóa mùa vụ'
+                            }
+                            onClick={() => {
+                              setOpenMenuSeasonId(null)
+                              setDeleteTarget(season)
+                            }}
+                            className="w-full min-h-[38px] flex items-center gap-2 px-3.5 py-2 text-sm text-red-600 hover:bg-red-50 disabled:text-slate-400 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer text-left"
+                          >
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
+                            <span>Xóa mùa vụ</span>
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>
 
-                  {/* Row Actions */}
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {/* Yield Metrics Highlight (aligned with ProductionAreaListPage metric box) */}
+                  <div className="grid grid-cols-2 gap-2.5 rounded-xl bg-[#FAFAF7] border border-slate-200/80 p-3">
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-medium text-slate-500 block">
+                        Sản lượng dự kiến
+                      </span>
+                      <strong className="font-heading text-base font-bold text-[#063D2C] mt-0.5 block tabular-nums truncate">
+                        {formatKg(season.expected_yield_kg)}
+                      </strong>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-medium text-slate-500 block">
+                        Đã đăng nguồn cung
+                      </span>
+                      <strong className="font-heading text-base font-bold text-[#087F5B] mt-0.5 block tabular-nums truncate">
+                        {listingsCount > 0 ? formatKg(listedQtyStr) : 'Chưa đăng tin'}
+                      </strong>
+                    </div>
+                  </div>
+
+                  {/* Listed Supply Ratio Bar (ONLY when expected_yield_kg > 0) */}
+                  {expectedYieldNum !== null && listedPercent !== null && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-medium text-slate-600">
+                          Tỷ lệ đã đăng nguồn cung
+                        </span>
+                        <span className="font-bold text-[#063D2C] tabular-nums">
+                          {listedPercent}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-200/80 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#087F5B] transition-all duration-200"
+                          style={{ width: `${listedPercent}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Dates Strip */}
+                  <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-slate-100">
+                    <div>
+                      <span className="text-slate-500 block text-[11px]">Bắt đầu</span>
+                      <span className="font-semibold text-[#063D2C] tabular-nums">
+                        {formatViDate(season.start_date)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block text-[11px]">Thu hoạch dự kiến</span>
+                      <span className="font-semibold text-[#063D2C] tabular-nums">
+                        {formatViDate(season.expected_harvest_start)} –{' '}
+                        {formatViDate(season.expected_harvest_end)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Primary Actions Row (compact 1-row fit at 3-col width) */}
+                <div className="flex flex-wrap items-center justify-between gap-1.5 pt-3 border-t border-slate-100">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {canPublishSupply && (
                       <Link to={`/farmer/output-support?tab=create&season_id=${season.id}`}>
                         <Button
                           variant="primary"
                           size="sm"
                           icon={<TrendingUp className="w-3.5 h-3.5" />}
+                          className="min-h-[38px] px-2.5 rounded-xl text-xs"
                         >
                           Đăng nguồn cung
                         </Button>
@@ -771,83 +965,48 @@ export function FarmerSeasonsPage() {
                         <Button
                           variant="secondary"
                           size="sm"
-                          icon={<ClipboardList className="w-3.5 h-3.5" />}
+                          icon={<ClipboardList className="w-3.5 h-3.5 text-[#087F5B]" />}
+                          className="min-h-[38px] px-2.5 rounded-xl text-xs"
                         >
                           Ghi nhật ký
                         </Button>
                       </Link>
                     )}
-
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      icon={<Eye className="w-3.5 h-3.5" />}
-                      onClick={() => setViewingSeason(season)}
-                    >
-                      Chi tiết
-                    </Button>
-
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      icon={<Edit3 className="w-3.5 h-3.5" />}
-                      onClick={() => openEditModal(season)}
-                    >
-                      Sửa
-                    </Button>
-
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      icon={<Trash2 className="w-3.5 h-3.5 text-red-600" />}
-                      disabled={totalListingsCount > 0}
-                      title={
-                        totalListingsCount > 0
-                          ? 'Không thể xóa mùa vụ đã phát sinh tin nguồn cung liên kết (bao gồm cả tin đã hủy)'
-                          : 'Xóa mùa vụ'
-                      }
-                      onClick={() => setDeleteTarget(season)}
-                      className="text-red-700 hover:bg-red-50 disabled:text-slate-400"
-                    >
-                      Xóa
-                    </Button>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setViewingSeason(season)}
+                    className="min-h-[38px] inline-flex items-center gap-1 px-1.5 text-xs font-semibold text-[#087F5B] hover:text-[#063D2C] transition-colors cursor-pointer"
+                  >
+                    <span>Chi tiết</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
                 </div>
-
-                {/* Key Info Strip */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-slate-100 p-3 text-xs">
-                  <div>
-                    <span className="text-[var(--color-text-muted)] block">Thời gian mùa vụ</span>
-                    <strong className="text-[var(--color-text-primary)] font-semibold">
-                      Bắt đầu: {formatViDate(season.start_date)}
-                    </strong>
-                    <span className="block text-[var(--color-text-muted)] mt-0.5">
-                      Thu hoạch dự kiến: {formatViDate(season.expected_harvest_start)} –{' '}
-                      {formatViDate(season.expected_harvest_end)}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-[var(--color-text-muted)] block">
-                      Sản lượng dự kiến cả vụ
-                    </span>
-                    <strong className="text-sm text-[var(--color-text-primary)]">
-                      {formatKg(season.expected_yield_kg)}
-                    </strong>
-                  </div>
-
-                  <div>
-                    <span className="text-[var(--color-text-muted)] block">
-                      Nguồn cung đã đăng
-                    </span>
-                    <strong className="text-sm text-[var(--color-text-primary)]">
-                      {listingsCount > 0 ? `${formatKg(listedQty)} (${listingsCount} tin)` : 'Chưa đăng tin'}
-                    </strong>
-                  </div>
-                </div>
-              </div>
+              </article>
             )
           })}
+
+          {/* Dashed "+ Thêm mùa vụ" card matching ProductionAreaListPage */}
+          {areas.length > 0 && !hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => openCreateModal()}
+              className="group min-h-[240px] rounded-2xl border-2 border-dashed border-slate-200 hover:border-[#087F5B]/60 bg-white/60 hover:bg-[#F5FBF7] p-6 flex flex-col items-center justify-center text-center gap-2.5 transition-all duration-150 cursor-pointer"
+            >
+              <span className="w-12 h-12 rounded-2xl bg-[#E8F5EC] group-hover:bg-[#087F5B] text-[#087F5B] group-hover:text-white flex items-center justify-center transition-colors">
+                <Plus className="w-5 h-5" aria-hidden="true" />
+              </span>
+              <div>
+                <div className="font-heading text-sm font-bold text-[#063D2C]">
+                  Thêm mùa vụ
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Lập lịch canh tác cho khu vườn của bạn.
+                </p>
+              </div>
+            </button>
+          )}
         </div>
       ) : null}
 
@@ -969,14 +1128,14 @@ export function FarmerSeasonsPage() {
         )}
       </Modal>
 
-      {/* Create / Edit Season Modal */}
+      {/* Create / Edit Season Modal (3 clearly grouped sections on wider modal) */}
       <Modal
         isOpen={formOpen}
         onClose={() => !submittingForm && setFormOpen(false)}
         title={editingSeason ? 'Cập nhật mùa vụ' : 'Thêm mùa vụ mới'}
-        size="lg"
+        size="xl"
       >
-        <form onSubmit={handleFormSubmit} noValidate className="space-y-4">
+        <form onSubmit={handleFormSubmit} noValidate className="space-y-5">
           {formSubmitError && (
             <Alert variant="error">
               <span className="text-xs">{formSubmitError}</span>
@@ -992,234 +1151,261 @@ export function FarmerSeasonsPage() {
             </Alert>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Select
-              id="season-production-area-select"
-              label="Vùng trồng"
-              required
-              value={formDraft.productionAreaId}
-              onChange={(e) => {
-                setFormDraft((prev) => ({ ...prev, productionAreaId: e.target.value }))
-                setFormErrors((prev) => ({ ...prev, production_area_id: '' }))
-              }}
-              error={formErrors.production_area_id}
-              disabled={submittingForm || (!editingSeason && activeAreas.length === 0)}
-            >
-              <option value="">Chọn vùng trồng đang hoạt động</option>
-              {selectableModalAreas.map((area) => (
-                <option key={area.id} value={String(area.id)}>
-                  {area.name} ({area.area_value} {area.area_unit})
-                  {area.status === 'INACTIVE' ? ' — Tạm ngưng' : ''}
-                </option>
-              ))}
-            </Select>
-
-            <Input
-              id="season-name-input"
-              label="Tên mùa vụ"
-              required
-              maxLength={100}
-              placeholder="Ví dụ: Vụ Xoài Xuân 2027"
-              value={formDraft.seasonName}
-              onChange={(e) => {
-                setFormDraft((prev) => ({ ...prev, seasonName: e.target.value }))
-                setFormErrors((prev) => ({ ...prev, season_name: '' }))
-              }}
-              error={formErrors.season_name}
-              disabled={submittingForm}
-            />
-          </div>
-
-          {libraryCrops.length > 0 && (
-            <div className="space-y-3 rounded-[var(--radius-md,8px)] bg-slate-50 border border-slate-200 p-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={submittingForm}
-                  onClick={() => handleCropSourceModeChange('LIBRARY')}
-                  className={`px-3 py-1.5 rounded-[var(--radius-md,8px)] text-xs font-medium border transition-colors cursor-pointer ${
-                    formDraft.cropSourceMode === 'LIBRARY'
-                      ? 'bg-emerald-50 border-[var(--color-brand-primary)] text-[var(--color-brand-dark)]'
-                      : 'bg-white border-slate-200 text-slate-600'
-                  }`}
-                >
-                  Chọn từ danh mục cây trồng
-                </button>
-                <button
-                  type="button"
-                  disabled={submittingForm}
-                  onClick={() => handleCropSourceModeChange('CUSTOM')}
-                  className={`px-3 py-1.5 rounded-[var(--radius-md,8px)] text-xs font-medium border transition-colors cursor-pointer ${
-                    formDraft.cropSourceMode === 'CUSTOM'
-                      ? 'bg-emerald-50 border-[var(--color-brand-primary)] text-[var(--color-brand-dark)]'
-                      : 'bg-white border-slate-200 text-slate-600'
-                  }`}
-                >
-                  Tự nhập cây trồng
-                </button>
-              </div>
-
-              {formDraft.cropSourceMode === 'LIBRARY' && (
-                <Select
-                  label="Cây trồng trong danh mục"
-                  required
-                  value={formDraft.cropId}
-                  onChange={(e) => handleLibraryCropSelect(e.target.value)}
-                  error={formErrors.crop_id}
-                  disabled={submittingForm}
-                >
-                  <option value="">Chọn cây trồng</option>
-                  {libraryCrops.map((crop) => (
-                    <option key={crop.id} value={String(crop.id)}>
-                      {crop.common_name}
-                      {crop.category?.name ? ` (${crop.category.name})` : ''}
-                    </option>
-                  ))}
-                </Select>
-              )}
+          {/* Group 01: Thông tin mùa vụ */}
+          <div className="rounded-2xl border border-slate-200/90 bg-[#FAFAF7]/70 p-4 space-y-4">
+            <div className="flex items-center gap-2 pb-2 border-b border-slate-200/70">
+              <span className="w-6 h-6 rounded-full bg-[#087F5B] text-white text-xs font-bold inline-flex items-center justify-center shrink-0">
+                01
+              </span>
+              <h3 className="font-heading text-sm font-bold text-[#063D2C]">
+                Thông tin mùa vụ &amp; cây trồng
+              </h3>
             </div>
-          )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <Select
-              label="Nhóm cây trồng"
-              required={formDraft.cropSourceMode === 'CUSTOM'}
-              value={formDraft.category}
-              onChange={(e) => {
-                setFormDraft((prev) => ({ ...prev, category: e.target.value }))
-                setFormErrors((prev) => ({ ...prev, category: '' }))
-              }}
-              error={formErrors.category}
-              disabled={submittingForm}
-            >
-              {categories.map((cat) => (
-                <option key={cat.key} value={cat.key}>
-                  {cat.name}
-                </option>
-              ))}
-              {formDraft.category && !categories.some((c) => c.key === formDraft.category) && (
-                <option value={formDraft.category}>
-                  {resolveCategoryLabel(formDraft.category)}
-                </option>
-              )}
-            </Select>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Select
+                id="season-production-area-select"
+                label="Vùng trồng"
+                required
+                value={formDraft.productionAreaId}
+                onChange={(e) => {
+                  setFormDraft((prev) => ({ ...prev, productionAreaId: e.target.value }))
+                  setFormErrors((prev) => ({ ...prev, production_area_id: '' }))
+                }}
+                error={formErrors.production_area_id}
+                disabled={submittingForm || (!editingSeason && activeAreas.length === 0)}
+              >
+                <option value="">Chọn vùng trồng đang hoạt động</option>
+                {selectableModalAreas.map((area) => (
+                  <option key={area.id} value={String(area.id)}>
+                    {area.name} ({area.area_value} {area.area_unit})
+                    {area.status === 'INACTIVE' ? ' — Tạm ngưng' : ''}
+                  </option>
+                ))}
+              </Select>
 
-            <Input
-              label="Tên cây trồng"
-              required
-              maxLength={100}
-              placeholder="Ví dụ: Xoài, Sầu riêng..."
-              value={formDraft.cropName}
-              onChange={(e) => {
-                setFormDraft((prev) => ({ ...prev, cropName: e.target.value }))
-                setFormErrors((prev) => ({ ...prev, crop_name: '' }))
-              }}
-              error={formErrors.crop_name}
-              disabled={submittingForm || formDraft.cropSourceMode === 'LIBRARY'}
-            />
+              <Input
+                id="season-name-input"
+                label="Tên mùa vụ"
+                required
+                maxLength={100}
+                placeholder="Ví dụ: Vụ Xoài Xuân 2027"
+                value={formDraft.seasonName}
+                onChange={(e) => {
+                  setFormDraft((prev) => ({ ...prev, seasonName: e.target.value }))
+                  setFormErrors((prev) => ({ ...prev, season_name: '' }))
+                }}
+                error={formErrors.season_name}
+                disabled={submittingForm}
+              />
+            </div>
 
-            <Input
-              label="Giống cây trồng"
-              required
-              maxLength={100}
-              placeholder="Ví dụ: Cát Chu, Ri6..."
-              value={formDraft.variety}
-              onChange={(e) => {
-                setFormDraft((prev) => ({ ...prev, variety: e.target.value }))
-                setFormErrors((prev) => ({ ...prev, variety: '' }))
-              }}
-              error={formErrors.variety}
-              disabled={submittingForm}
-            />
+            {libraryCrops.length > 0 && (
+              <div className="space-y-3 rounded-xl bg-white border border-slate-200 p-3.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={submittingForm}
+                    onClick={() => handleCropSourceModeChange('LIBRARY')}
+                    className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                      formDraft.cropSourceMode === 'LIBRARY'
+                        ? 'bg-[#E8F5EC] border-[#087F5B] text-[#063D2C]'
+                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    Chọn từ danh mục cây trồng
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submittingForm}
+                    onClick={() => handleCropSourceModeChange('CUSTOM')}
+                    className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                      formDraft.cropSourceMode === 'CUSTOM'
+                        ? 'bg-[#E8F5EC] border-[#087F5B] text-[#063D2C]'
+                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    Tự nhập cây trồng
+                  </button>
+                </div>
+
+                {formDraft.cropSourceMode === 'LIBRARY' && (
+                  <Select
+                    label="Cây trồng trong danh mục"
+                    required
+                    value={formDraft.cropId}
+                    onChange={(e) => handleLibraryCropSelect(e.target.value)}
+                    error={formErrors.crop_id}
+                    disabled={submittingForm}
+                  >
+                    <option value="">Chọn cây trồng</option>
+                    {libraryCrops.map((crop) => (
+                      <option key={crop.id} value={String(crop.id)}>
+                        {crop.common_name}
+                        {crop.category?.name ? ` (${crop.category.name})` : ''}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <Select
+                label="Nhóm cây trồng"
+                required={formDraft.cropSourceMode === 'CUSTOM'}
+                value={formDraft.category}
+                onChange={(e) => {
+                  setFormDraft((prev) => ({ ...prev, category: e.target.value }))
+                  setFormErrors((prev) => ({ ...prev, category: '' }))
+                }}
+                error={formErrors.category}
+                disabled={submittingForm}
+              >
+                {categories.map((cat) => (
+                  <option key={cat.key} value={cat.key}>
+                    {cat.name}
+                  </option>
+                ))}
+                {formDraft.category && !categories.some((c) => c.key === formDraft.category) && (
+                  <option value={formDraft.category}>
+                    {resolveCategoryLabel(formDraft.category)}
+                  </option>
+                )}
+              </Select>
+
+              <Input
+                label="Tên cây trồng"
+                required
+                maxLength={100}
+                placeholder="Ví dụ: Xoài, Sầu riêng..."
+                value={formDraft.cropName}
+                onChange={(e) => {
+                  setFormDraft((prev) => ({ ...prev, cropName: e.target.value }))
+                  setFormErrors((prev) => ({ ...prev, crop_name: '' }))
+                }}
+                error={formErrors.crop_name}
+                disabled={submittingForm || formDraft.cropSourceMode === 'LIBRARY'}
+              />
+
+              <Input
+                label="Giống cây trồng"
+                required
+                maxLength={100}
+                placeholder="Ví dụ: Cát Chu, Ri6..."
+                value={formDraft.variety}
+                onChange={(e) => {
+                  setFormDraft((prev) => ({ ...prev, variety: e.target.value }))
+                  setFormErrors((prev) => ({ ...prev, variety: '' }))
+                }}
+                error={formErrors.variety}
+                disabled={submittingForm}
+              />
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <Input
-              label="Ngày bắt đầu vụ"
-              type="date"
-              required
-              value={formDraft.startDate}
-              onChange={(e) => {
-                setFormDraft((prev) => ({ ...prev, startDate: e.target.value }))
-                setFormErrors((prev) => ({ ...prev, start_date: '' }))
-              }}
-              error={formErrors.start_date}
-              disabled={submittingForm}
-            />
+          {/* Group 02: Thời gian và sản lượng */}
+          <div className="rounded-2xl border border-slate-200/90 bg-[#FAFAF7]/70 p-4 space-y-4">
+            <div className="flex items-center gap-2 pb-2 border-b border-slate-200/70">
+              <span className="w-6 h-6 rounded-full bg-[#087F5B] text-white text-xs font-bold inline-flex items-center justify-center shrink-0">
+                02
+              </span>
+              <h3 className="font-heading text-sm font-bold text-[#063D2C]">
+                Thời gian và sản lượng dự kiến
+              </h3>
+            </div>
 
-            <Input
-              label="Thu hoạch dự kiến từ"
-              type="date"
-              required
-              value={formDraft.expectedHarvestStart}
-              onChange={(e) => {
-                setFormDraft((prev) => ({ ...prev, expectedHarvestStart: e.target.value }))
-                setFormErrors((prev) => ({ ...prev, expected_harvest_start: '' }))
-              }}
-              error={formErrors.expected_harvest_start}
-              disabled={submittingForm}
-            />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <Input
+                label="Ngày bắt đầu vụ"
+                type="date"
+                required
+                value={formDraft.startDate}
+                onChange={(e) => {
+                  setFormDraft((prev) => ({ ...prev, startDate: e.target.value }))
+                  setFormErrors((prev) => ({ ...prev, start_date: '' }))
+                }}
+                error={formErrors.start_date}
+                disabled={submittingForm}
+              />
 
-            <Input
-              label="Thu hoạch dự kiến đến"
-              type="date"
-              required
-              value={formDraft.expectedHarvestEnd}
-              onChange={(e) => {
-                setFormDraft((prev) => ({ ...prev, expectedHarvestEnd: e.target.value }))
-                setFormErrors((prev) => ({ ...prev, expected_harvest_end: '' }))
-              }}
-              error={formErrors.expected_harvest_end}
-              disabled={submittingForm}
-            />
+              <Input
+                label="Thu hoạch dự kiến từ"
+                type="date"
+                required
+                value={formDraft.expectedHarvestStart}
+                onChange={(e) => {
+                  setFormDraft((prev) => ({ ...prev, expectedHarvestStart: e.target.value }))
+                  setFormErrors((prev) => ({ ...prev, expected_harvest_start: '' }))
+                }}
+                error={formErrors.expected_harvest_start}
+                disabled={submittingForm}
+              />
+
+              <Input
+                label="Thu hoạch dự kiến đến"
+                type="date"
+                required
+                value={formDraft.expectedHarvestEnd}
+                onChange={(e) => {
+                  setFormDraft((prev) => ({ ...prev, expectedHarvestEnd: e.target.value }))
+                  setFormErrors((prev) => ({ ...prev, expected_harvest_end: '' }))
+                }}
+                error={formErrors.expected_harvest_end}
+                disabled={submittingForm}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Input
+                id="season-expected-yield-input"
+                label="Sản lượng dự kiến cả vụ (kg)"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="Ví dụ: 5000 (không bắt buộc)"
+                value={formDraft.expectedYieldKg}
+                onChange={(e) => {
+                  setFormDraft((prev) => ({ ...prev, expectedYieldKg: e.target.value }))
+                  setFormErrors((prev) => ({ ...prev, expected_yield_kg: '' }))
+                }}
+                error={formErrors.expected_yield_kg}
+                helperText="Ước tính cho cả mùa vụ, tách biệt với từng đợt đăng nguồn cung."
+                disabled={submittingForm}
+              />
+
+              <Select
+                label="Trạng thái mùa vụ"
+                value={formDraft.status}
+                onChange={(e) =>
+                  setFormDraft((prev) => ({
+                    ...prev,
+                    status: e.target.value as ApiSeasonStatus,
+                  }))
+                }
+                disabled={submittingForm}
+              >
+                <option value="PLANNING">Lên kế hoạch</option>
+                <option value="ACTIVE">Đang canh tác</option>
+                <option value="HARVESTING">Đang thu hoạch</option>
+                {editingSeason && <option value="COMPLETED">Đã hoàn thành</option>}
+                {editingSeason && <option value="CANCELLED">Đã hủy</option>}
+              </Select>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Input
-              id="season-expected-yield-input"
-              label="Sản lượng dự kiến cả vụ (kg)"
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="Ví dụ: 5000 hoặc 5000.5 (không bắt buộc)"
-              value={formDraft.expectedYieldKg}
-              onChange={(e) => {
-                setFormDraft((prev) => ({ ...prev, expectedYieldKg: e.target.value }))
-                setFormErrors((prev) => ({ ...prev, expected_yield_kg: '' }))
-              }}
-              error={formErrors.expected_yield_kg}
-              helperText="Ước tính cho cả mùa vụ, tách biệt với từng đợt đăng nguồn cung."
-              disabled={submittingForm}
-            />
-
-            <Select
-              label="Trạng thái mùa vụ"
-              value={formDraft.status}
-              onChange={(e) =>
-                setFormDraft((prev) => ({
-                  ...prev,
-                  status: e.target.value as ApiSeasonStatus,
-                }))
-              }
-              disabled={submittingForm}
-            >
-              <option value="PLANNING">Lên kế hoạch</option>
-              <option value="ACTIVE">Đang canh tác</option>
-              <option value="HARVESTING">Đang thu hoạch</option>
-              {editingSeason && <option value="COMPLETED">Đã hoàn thành</option>}
-              {editingSeason && <option value="CANCELLED">Đã hủy</option>}
-            </Select>
-          </div>
-
-          {/* Quyền chia sẻ thống kê công khai của mùa vụ (mặc định TẮT) */}
-          <div className="rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-slate-50/70 p-3.5 space-y-2">
+          {/* Group 03: Chia sẻ thống kê công khai (mặc định TẮT) */}
+          <div className="rounded-2xl border border-slate-200/90 bg-[#FAFAF7]/70 p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--color-text-primary)]">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#063D2C]">
+                <span className="w-6 h-6 rounded-full bg-[#087F5B] text-white text-xs font-bold inline-flex items-center justify-center shrink-0">
+                  03
+                </span>
                 <ShieldCheck
-                  className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
+                  className="w-4 h-4 text-[#087F5B] shrink-0"
                   aria-hidden="true"
                 />
-                <span>Quyền chia sẻ thống kê công khai của mùa vụ</span>
+                <span>Chia sẻ thống kê</span>
               </div>
               <Badge variant={formDraft.isStatsPublic ? 'success' : 'neutral'} size="sm">
                 {formDraft.isStatsPublic ? 'Đồng ý chia sẻ' : 'Đang riêng tư'}
@@ -1227,7 +1413,7 @@ export function FarmerSeasonsPage() {
             </div>
             <label
               htmlFor="season-is-stats-public"
-              className="flex items-start gap-2.5 cursor-pointer select-none text-xs leading-relaxed"
+              className="flex items-start gap-2.5 cursor-pointer select-none text-xs sm:text-sm leading-relaxed pt-1"
             >
               <input
                 id="season-is-stats-public"
@@ -1237,35 +1423,37 @@ export function FarmerSeasonsPage() {
                   setFormDraft((prev) => ({ ...prev, isStatsPublic: e.target.checked }))
                 }
                 disabled={submittingForm}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[var(--color-brand-primary)] focus:ring-[var(--color-brand-primary)]"
+                className="mt-1 h-4 w-4 rounded border-slate-300 text-[#087F5B] focus:ring-[#087F5B]"
               />
-              <span className="space-y-1">
-                <span className="block font-medium text-[var(--color-text-primary)]">
-                  Cho phép đóng góp mùa vụ này vào thống kê công khai cấp tỉnh/thành
+              <span className="space-y-0.5">
+                <span className="block font-semibold text-[#063D2C]">
+                  Cho phép đóng góp số liệu mùa vụ vào thống kê công khai cấp tỉnh/thành
                 </span>
-                <span className="block text-[var(--color-text-muted)]">
-                  Mặc định tắt (riêng tư). Khi bật, mùa vụ được cộng gộp vào thống kê cấp tỉnh trên Bản đồ nông nghiệp (không lộ tên vườn, SĐT hay GPS).
+                <span className="block text-xs text-slate-600">
+                  Thông tin cá nhân, tên vườn và tọa độ GPS luôn được giữ riêng tư.
                 </span>
               </span>
             </label>
           </div>
 
-          <div className="pt-3 border-t border-[var(--color-border-subtle)] flex items-center justify-end gap-2">
+          <div className="pt-3 border-t border-slate-200/80 flex items-center justify-end gap-2.5">
             <Button
               type="button"
               variant="secondary"
-              size="sm"
+              size="md"
               disabled={submittingForm}
               onClick={() => setFormOpen(false)}
+              className="min-h-[44px] rounded-xl"
             >
               Hủy
             </Button>
             <Button
               type="submit"
               variant="primary"
-              size="sm"
+              size="md"
               loading={submittingForm}
               disabled={submittingForm}
+              className="min-h-[44px] rounded-xl px-6"
             >
               {editingSeason ? 'Lưu thay đổi' : 'Lưu mùa vụ'}
             </Button>
