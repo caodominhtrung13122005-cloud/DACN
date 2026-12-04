@@ -46,6 +46,11 @@ export function sanitizePublicMapFilters(
     query.crop_id = filters.crop_id
   }
 
+  const cropName = filters.crop_name?.trim()
+  if (cropName) {
+    query.crop_name = cropName
+  }
+
   const harvestMonth = filters.harvest_month?.trim()
   if (harvestMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(harvestMonth)) {
     query.harvest_month = harvestMonth
@@ -59,6 +64,7 @@ function buildStatsCacheKey(query: Record<string, string | number>): string {
     province_code: query.province_code ?? null,
     category: query.category ?? null,
     crop_id: query.crop_id ?? null,
+    crop_name: query.crop_name ?? null,
     harvest_month: query.harvest_month ?? null,
   })
 }

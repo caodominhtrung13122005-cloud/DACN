@@ -27,6 +27,7 @@ import type {
   PublicMapCategoryOption,
   PublicMapCropOption,
   PublicMapProvinceEntry,
+  PublicMapSupplyCropOption,
   PublicMapSupplyPresenceItem,
 } from '../../../types/publicMap'
 import type { PublicMapErrorInfo } from '../../../services/api/publicMapService'
@@ -61,26 +62,39 @@ type SearchSuggestion =
       subtitle?: string
       categoryKey: string | null
     }
+  | {
+      kind: 'supply_crop'
+      id: string
+      cropName: string
+      label: string
+      subtitle?: string
+      categoryKey: string | null
+      publishedCropId: number | null
+    }
 
 export interface PublicMapSearchBarProps {
   provinces: NormalizedProvinceItem[]
   crops: PublicMapCropOption[]
+  supplyCrops?: PublicMapSupplyCropOption[]
   activeFiltersCount: number
   isFilterOpen: boolean
   onToggleFilter: () => void
   onSelectProvince: (provinceCode: string) => void
   onSelectCrop: (crop: PublicMapCropOption) => void
+  onSelectSupplyCrop?: (crop: PublicMapSupplyCropOption) => void
   filterButtonRef?: React.RefObject<HTMLButtonElement | null>
 }
 
 export function PublicMapSearchBar({
   provinces,
   crops,
+  supplyCrops = [],
   activeFiltersCount,
   isFilterOpen,
   onToggleFilter,
   onSelectProvince,
   onSelectCrop,
+  onSelectSupplyCrop,
   filterButtonRef,
 }: PublicMapSearchBarProps) {
   const [query, setQuery] = useState('')
@@ -96,6 +110,13 @@ export function PublicMapSearchBar({
     const provs: SearchSuggestion[] = []
     const cropItems: SearchSuggestion[] = []
 
+    const coveredLibraryIds = new Set<number>()
+    const coveredSupplyNormNames = new Set<string>()
+    supplyCrops.forEach((sc) => {
+      if (sc.published_crop_id !== null) coveredLibraryIds.add(sc.published_crop_id)
+      coveredSupplyNormNames.add(normalizeVietnameseSearchText(sc.crop_name))
+    })
+
     if (!normalizedQuery) {
       provinces.forEach((p) => {
         provs.push({
@@ -105,7 +126,24 @@ export function PublicMapSearchBar({
           label: p.name,
         })
       })
+      supplyCrops.slice(0, 6).forEach((sc) => {
+        cropItems.push({
+          kind: 'supply_crop',
+          id: `supply-crop-${sc.crop_key}`,
+          cropName: sc.crop_name,
+          label: sc.crop_name,
+          subtitle: `${sc.listings_count} tin công bố${sc.category_name ? ` · ${sc.category_name}` : ''}`,
+          categoryKey: sc.category_key,
+          publishedCropId: sc.published_crop_id,
+        })
+      })
       crops.slice(0, 6).forEach((c) => {
+        if (
+          coveredLibraryIds.has(c.id) ||
+          coveredSupplyNormNames.has(normalizeVietnameseSearchText(c.common_name))
+        ) {
+          return
+        }
         cropItems.push({
           kind: 'crop',
           id: `crop-${c.id}`,
@@ -130,7 +168,29 @@ export function PublicMapSearchBar({
         }
       })
 
+      supplyCrops.forEach((sc) => {
+        const normCommon = normalizeVietnameseSearchText(sc.crop_name)
+        const normCat = sc.category_name ? normalizeVietnameseSearchText(sc.category_name) : ''
+        if (normCommon.includes(normalizedQuery) || normCat.includes(normalizedQuery)) {
+          cropItems.push({
+            kind: 'supply_crop',
+            id: `supply-crop-${sc.crop_key}`,
+            cropName: sc.crop_name,
+            label: sc.crop_name,
+            subtitle: `${sc.listings_count} tin công bố${sc.category_name ? ` · ${sc.category_name}` : ''}`,
+            categoryKey: sc.category_key,
+            publishedCropId: sc.published_crop_id,
+          })
+        }
+      })
+
       crops.forEach((c) => {
+        if (
+          coveredLibraryIds.has(c.id) ||
+          coveredSupplyNormNames.has(normalizeVietnameseSearchText(c.common_name))
+        ) {
+          return
+        }
         const normCommon = normalizeVietnameseSearchText(c.common_name)
         const normCat = c.category_name ? normalizeVietnameseSearchText(c.category_name) : ''
         const normSci = c.scientific_name ? normalizeVietnameseSearchText(c.scientific_name) : ''
@@ -157,7 +217,7 @@ export function PublicMapSearchBar({
       cropMatches: limitedCrops,
       flatSuggestions: [...provs, ...limitedCrops],
     }
-  }, [provinces, crops, normalizedQuery])
+  }, [provinces, crops, supplyCrops, normalizedQuery])
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -173,6 +233,11 @@ export function PublicMapSearchBar({
   const handleSelectSuggestion = (item: SearchSuggestion) => {
     if (item.kind === 'province') {
       onSelectProvince(item.code)
+    } else if (item.kind === 'supply_crop') {
+      const foundSupply = supplyCrops.find((sc) => sc.crop_name === item.cropName)
+      if (foundSupply && onSelectSupplyCrop) {
+        onSelectSupplyCrop(foundSupply)
+      }
     } else {
       const found = crops.find((c) => c.id === item.cropId)
       if (found) {
@@ -444,14 +509,17 @@ export interface PublicMapFilterFieldsProps {
   provinces: NormalizedProvinceItem[]
   categories: PublicMapCategoryOption[]
   crops: PublicMapCropOption[]
+  supplyCrops?: PublicMapSupplyCropOption[]
   selectedProvince: string
   selectedCategory: string
   selectedCropId: string
+  selectedCropName?: string
   selectedHarvestMonth: string
   loadingOptions: boolean
   onProvinceChange: (val: string) => void
   onCategoryChange: (val: string) => void
   onCropChange: (val: string) => void
+  onSupplyCropNameChange?: (val: string) => void
   onHarvestMonthChange: (val: string) => void
 }
 
@@ -460,19 +528,62 @@ export function PublicMapFilterFields({
   provinces,
   categories,
   crops,
+  supplyCrops = [],
   selectedProvince,
   selectedCategory,
   selectedCropId,
+  selectedCropName = '',
   selectedHarvestMonth,
   loadingOptions,
   onProvinceChange,
   onCategoryChange,
   onCropChange,
+  onSupplyCropNameChange,
   onHarvestMonthChange,
 }: PublicMapFilterFieldsProps) {
-  const filteredCrops = selectedCategory
-    ? crops.filter((c) => !c.category_key || c.category_key === selectedCategory)
-    : crops
+  const filteredSupplyCrops = selectedCategory
+    ? supplyCrops.filter((sc) => !sc.category_key || sc.category_key === selectedCategory)
+    : supplyCrops
+
+  const coveredLibraryIds = new Set<number>()
+  const coveredSupplyNormNames = new Set<string>()
+  filteredSupplyCrops.forEach((sc) => {
+    if (sc.published_crop_id !== null) coveredLibraryIds.add(sc.published_crop_id)
+    coveredSupplyNormNames.add(normalizeVietnameseSearchText(sc.crop_name))
+  })
+
+  const filteredCrops = (
+    selectedCategory
+      ? crops.filter((c) => !c.category_key || c.category_key === selectedCategory)
+      : crops
+  ).filter(
+    (c) =>
+      !coveredLibraryIds.has(c.id) &&
+      !coveredSupplyNormNames.has(normalizeVietnameseSearchText(c.common_name)),
+  )
+
+  const combinedCropSelectValue = selectedCropId
+    ? `id:${selectedCropId}`
+    : selectedCropName
+      ? `name:${selectedCropName}`
+      : ''
+
+  const totalCropCount = filteredSupplyCrops.length + filteredCrops.length
+
+  const handleUnifiedCropSelect = (rawVal: string) => {
+    if (!rawVal) {
+      onCropChange('')
+      onSupplyCropNameChange?.('')
+      return
+    }
+    if (rawVal.startsWith('id:')) {
+      onCropChange(rawVal.slice(3))
+      return
+    }
+    if (rawVal.startsWith('name:')) {
+      onSupplyCropNameChange?.(rawVal.slice(5))
+    }
+  }
 
   return (
     <div className="space-y-3">
@@ -534,22 +645,42 @@ export function PublicMapFilterFields({
         <Select
           id={`${idPrefix}-crop`}
           aria-label="Cây trồng"
-          value={selectedCropId}
-          onChange={(e) => onCropChange(e.target.value)}
-          disabled={filteredCrops.length === 0}
+          value={combinedCropSelectValue}
+          onChange={(e) => handleUnifiedCropSelect(e.target.value)}
+          disabled={totalCropCount === 0}
           className="w-full text-sm min-h-[38px] py-1.5"
         >
-          {filteredCrops.length === 0 ? (
+          {totalCropCount === 0 ? (
             <option value="">Chưa có danh mục cây trồng</option>
           ) : (
             <>
-              <option value="">Tất cả cây trồng ({filteredCrops.length})</option>
-              {filteredCrops.map((crop) => (
-                <option key={crop.id} value={String(crop.id)}>
-                  {crop.common_name}
-                  {crop.category_name ? ` (${crop.category_name})` : ''}
-                </option>
-              ))}
+              <option value="">Tất cả cây trồng ({totalCropCount})</option>
+              {filteredSupplyCrops.length > 0 && (
+                <optgroup label="Nguồn cung đang công bố trên bản đồ">
+                  {filteredSupplyCrops.map((sc) => (
+                    <option
+                      key={`supply-${sc.crop_key}`}
+                      value={
+                        sc.published_crop_id !== null
+                          ? `id:${sc.published_crop_id}`
+                          : `name:${sc.crop_name}`
+                      }
+                    >
+                      {sc.crop_name} ({sc.listings_count} tin)
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {filteredCrops.length > 0 && (
+                <optgroup label="Thư viện cây trồng">
+                  {filteredCrops.map((crop) => (
+                    <option key={`lib-${crop.id}`} value={`id:${crop.id}`}>
+                      {crop.common_name}
+                      {crop.category_name ? ` (${crop.category_name})` : ''}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </>
           )}
         </Select>
@@ -681,7 +812,7 @@ export function PublicProvinceListContent({
                     : 'bg-white border-l-transparent hover:bg-slate-50 text-slate-900'
                 }`}
               >
-                <div className="min-w-0 flex-1 flex items-center gap-2">
+                  <div className="min-w-0 flex-1 flex items-center gap-2">
                   <span
                     className={`w-2 h-2 rounded-full shrink-0 ${
                       !loadingStats && !hasError && disclosed
@@ -692,7 +823,21 @@ export function PublicProvinceListContent({
                     }`}
                     aria-hidden="true"
                   />
-                  <span className="text-[13px] font-semibold truncate">{prov.name}</span>
+                  <div className="min-w-0 flex-1">
+                    <span className="text-[13px] font-semibold truncate block">{prov.name}</span>
+                    {!loadingStats &&
+                      !hasError &&
+                      viewMode === 'supply' &&
+                      disclosed &&
+                      (entry?.published_supply_stats.crops?.length ?? 0) > 0 && (
+                        <span className="text-[11px] text-slate-500 truncate block">
+                          {entry!.published_supply_stats
+                            .crops!.slice(0, 3)
+                            .map((c) => c.crop_name)
+                            .join(', ')}
+                        </span>
+                      )}
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -932,7 +1077,26 @@ export function PublicProvinceDetailContent({
               </strong>
             </div>
 
-            {userRole === 'BUYER' && buyerCropNames && buyerCropNames.length > 0 && (
+            {supplyStats?.disclosed && (supplyStats.crops?.length ?? 0) > 0 ? (
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-semibold text-slate-600 block">
+                  Nông sản đang công bố tại địa phương
+                </span>
+                <div className="divide-y divide-slate-100 border-y border-slate-100">
+                  {supplyStats.crops!.slice(0, 6).map((crop) => (
+                    <div
+                      key={crop.crop_key}
+                      className="py-1.5 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="font-semibold text-slate-800 truncate">{crop.crop_name}</span>
+                      <span className="text-[var(--color-brand-dark)] font-semibold shrink-0 tabular-nums">
+                        {crop.listings_count} tin • {formatKgValue(crop.available_quantity_kg)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : userRole === 'BUYER' && buyerCropNames && buyerCropNames.length > 0 ? (
               <div className="space-y-1.5">
                 <span className="text-[11px] font-semibold text-slate-600 block">
                   Nông sản đã duyệt tại địa phương
@@ -945,6 +1109,30 @@ export function PublicProvinceDetailContent({
                     >
                       {cropName}
                     </span>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {supplyStats?.disclosed && (supplyStats.harvest_months?.length ?? 0) > 0 && (
+              <div className="space-y-1">
+                <p className="text-[11px] font-semibold text-slate-600 flex items-center gap-1">
+                  <Calendar className="w-3 h-3 text-[var(--color-brand-primary)]" aria-hidden="true" />
+                  <span>Thời gian thu hoạch dự kiến</span>
+                </p>
+                <div className="divide-y divide-slate-100 border-y border-slate-100">
+                  {supplyStats.harvest_months!.slice(0, 4).map((m) => (
+                    <div
+                      key={m.harvest_month}
+                      className="py-1.5 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="font-medium text-slate-800">
+                        {formatHarvestMonthLabel(m.harvest_month)}
+                      </span>
+                      <span className="text-[var(--color-brand-dark)] font-semibold shrink-0 tabular-nums">
+                        {m.listings_count} tin • {formatKgValue(m.available_quantity_kg)}
+                      </span>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -1093,7 +1281,9 @@ export function PublicProvinceDetailContent({
                   </div>
                   {!areaStats?.disclosed && (
                     <p className="text-[11px] text-slate-500">
-                      Chưa có thống kê công khai cho quy mô vùng trồng tại địa phương này.
+                      {supplyStats?.disclosed
+                        ? 'Địa phương đang có nguồn cung công bố ở tab Nguồn cung công bố. Thống kê quy mô vùng trồng chỉ hiển thị khi nhà vườn chủ động bật chia sẻ vùng trồng.'
+                        : 'Chưa có thống kê công khai cho quy mô vùng trồng tại địa phương này.'}
                     </p>
                   )}
                 </>

@@ -409,4 +409,57 @@ class PublicMapApiTest extends TestCase
 
         $this->assertLessThanOrEqual(8, count($queries));
     }
+
+    public function test_custom_crop_approved_consented_supply_discloses_crop_and_filters_independently_of_library_and_area_privacy(): void
+    {
+        $farmer = $this->createFarmer();
+        // Area & Season stay private; custom crop (crop_id = null) is NOT in crops knowledge library
+        $area = $this->createArea($farmer, ['is_stats_public' => false, 'area_value' => 1.80]);
+        $season = $this->createSeason($area, [
+            'crop_id' => null,
+            'crop_name' => 'Lúa Nếp Đặc Sản',
+            'variety' => 'Nếp Mùa',
+            'category' => 'food_crop',
+            'is_stats_public' => false,
+        ]);
+        $this->createListing($farmer, $season, [
+            'expected_quantity_kg' => '5000.00',
+            'expected_harvest_date' => '2026-12-28',
+            'moderation_status' => HarvestListing::MODERATION_APPROVED,
+            'published_at' => now(),
+            'is_public_map_consented' => true,
+        ]);
+
+        // 1. Options endpoint exposes approved consented supply crop independently of knowledge library
+        $optionsRes = $this->getJson('/api/public/map/options');
+        $optionsRes->assertStatus(200)
+            ->assertJsonFragment([
+                'crop_name' => 'Lúa Nếp Đặc Sản',
+                'category_key' => 'food_crop',
+                'published_crop_id' => null,
+            ]);
+
+        // 2. Stats endpoint discloses published_supply_stats.crops & harvest_months even while area/season remain private
+        $statsRes = $this->getJson('/api/public/map/stats?province_code=82');
+        $statsRes->assertStatus(200)
+            ->assertJsonPath('data.provinces.0.area_stats.disclosed', false)
+            ->assertJsonPath('data.provinces.0.season_stats.disclosed', false)
+            ->assertJsonPath('data.provinces.0.published_supply_stats.disclosed', true)
+            ->assertJsonPath('data.provinces.0.published_supply_stats.crops.0.crop_name', 'Lúa Nếp Đặc Sản')
+            ->assertJsonPath('data.provinces.0.published_supply_stats.crops.0.available_quantity_kg', '5000.00')
+            ->assertJsonPath('data.provinces.0.published_supply_stats.harvest_months.0.harvest_month', '2026-12');
+
+        // 3. Filtering by crop_name matches the custom supply crop cleanly
+        $filteredRes = $this->getJson('/api/public/map/stats?province_code=82&crop_name=' . urlencode('Lúa Nếp Đặc Sản'));
+        $filteredRes->assertStatus(200)
+            ->assertJsonCount(1, 'data.provinces')
+            ->assertJsonPath('data.provinces.0.published_supply_stats.approved_listings_count', 1)
+            ->assertJsonPath('data.provinces.0.published_supply_stats.published_available_quantity_kg', '5000.00');
+
+        // Zero PII or exact farm GPS leaked
+        $raw = $statsRes->getContent();
+        $this->assertStringNotContainsString($farmer->phone, $raw);
+        $this->assertStringNotContainsString($farmer->full_name, $raw);
+        $this->assertStringNotContainsString('10.456789', $raw);
+    }
 }

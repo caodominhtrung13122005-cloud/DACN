@@ -27,6 +27,7 @@ class PublicMapStatsRequest extends FormRequest
             'production_area_id' => ['prohibited'],
             'category' => ['nullable', 'string', 'max:50'],
             'crop_id' => ['nullable', 'integer', Crop::publishedExistsRule()],
+            'crop_name' => ['nullable', 'string', 'max:100'],
             'crop' => ['prohibited'],
             'harvest_month' => ['nullable', 'date_format:Y-m'],
             'harvest_from' => ['prohibited'],
@@ -59,6 +60,7 @@ class PublicMapStatsRequest extends FormRequest
      *   province_code: ?string,
      *   category: ?string,
      *   crop_id: ?int,
+     *   crop_name: ?string,
      *   harvest_month: ?string,
      *   harvest_window: ?array{from: string, to: string, granularity: string}
      * }
@@ -70,6 +72,11 @@ class PublicMapStatsRequest extends FormRequest
         $category = isset($validated['category']) ? trim((string) $validated['category']) : null;
         if ($category === '') {
             $category = null;
+        }
+
+        $cropName = isset($validated['crop_name']) ? trim((string) $validated['crop_name']) : null;
+        if ($cropName === '') {
+            $cropName = null;
         }
 
         $harvestWindow = null;
@@ -88,6 +95,7 @@ class PublicMapStatsRequest extends FormRequest
             'province_code' => $validated['province_code'] ?? null,
             'category' => $category,
             'crop_id' => isset($validated['crop_id']) ? (int) $validated['crop_id'] : null,
+            'crop_name' => $cropName,
             'harvest_month' => $harvestMonth,
             'harvest_window' => $harvestWindow,
         ];

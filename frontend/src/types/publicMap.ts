@@ -23,6 +23,15 @@ export interface PublicMapCropOption {
   category_name: string | null
 }
 
+export interface PublicMapSupplyCropOption {
+  crop_key: string
+  crop_name: string
+  category_key: string | null
+  category_name: string | null
+  published_crop_id: number | null
+  listings_count: number
+}
+
 export interface PublicMapOptionsMeta {
   scope: string
   aggregation_level: string
@@ -37,6 +46,7 @@ export interface PublicMapOptionsResponse {
   provinces: PublicMapProvinceOption[]
   categories: PublicMapCategoryOption[]
   crops: PublicMapCropOption[]
+  supply_crops?: PublicMapSupplyCropOption[]
   meta: PublicMapOptionsMeta
 }
 
@@ -55,12 +65,30 @@ export interface PublicMapSeasonStats {
   expected_yield_kg: string | null
 }
 
+export interface PublicMapSupplyCropItem {
+  crop_key: string
+  crop_name: string
+  category: string
+  listings_count: number
+  expected_quantity_kg: string
+  available_quantity_kg: string
+}
+
+export interface PublicMapSupplyHarvestMonthItem {
+  harvest_month: string
+  listings_count: number
+  expected_quantity_kg: string
+  available_quantity_kg: string
+}
+
 export interface PublicMapSupplyStats {
   disclosed: boolean
   contributing_farmers_count: number | null
   approved_listings_count: number | null
   published_expected_quantity_kg: string | null
   published_available_quantity_kg: string | null
+  crops?: PublicMapSupplyCropItem[]
+  harvest_months?: PublicMapSupplyHarvestMonthItem[]
 }
 
 export interface PublicMapCropBreakdownItem {
@@ -122,6 +150,7 @@ export interface PublicMapStatsFilters {
   province_code?: string
   category?: string
   crop_id?: number
+  crop_name?: string
   harvest_month?: string
 }
 
@@ -143,6 +172,7 @@ export interface PublicMapStatsMeta {
     province_code: string | null
     category: string | null
     crop_id: number | null
+    crop_name?: string | null
     harvest_month: string | null
     applied_harvest_window: {
       from: string

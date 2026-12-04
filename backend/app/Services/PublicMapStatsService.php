@@ -91,10 +91,40 @@ class PublicMapStatsService
             ->values()
             ->all();
 
+        $categoryNameByKey = collect($categories)->pluck('name', 'key');
+
+        $supplyCrops = $this->baseSupplyQuery(SouthernVietnamGeo::PROVINCE_CODES)
+            ->selectRaw(
+                'LOWER(TRIM(COALESCE(c.common_name, cs.crop_name))) as crop_key, ' .
+                'MAX(TRIM(COALESCE(c.common_name, cs.crop_name))) as crop_name, ' .
+                'MAX(cs.category) as category_key, ' .
+                'MAX(CASE WHEN c.id IS NOT NULL THEN cs.crop_id ELSE NULL END) as published_crop_id, ' .
+                'COUNT(hl.id) as listings_count'
+            )
+            ->groupByRaw('LOWER(TRIM(COALESCE(c.common_name, cs.crop_name)))')
+            ->orderByDesc('listings_count')
+            ->orderBy('crop_name')
+            ->get()
+            ->map(function (object $row) use ($categoryNameByKey) {
+                $catKey = $row->category_key ? (string) $row->category_key : null;
+
+                return [
+                    'crop_key' => (string) $row->crop_key,
+                    'crop_name' => (string) $row->crop_name,
+                    'category_key' => $catKey,
+                    'category_name' => $catKey ? ($categoryNameByKey->get($catKey) ?? null) : null,
+                    'published_crop_id' => $row->published_crop_id !== null ? (int) $row->published_crop_id : null,
+                    'listings_count' => (int) $row->listings_count,
+                ];
+            })
+            ->values()
+            ->all();
+
         return [
             'provinces' => $provinces,
             'categories' => $categories,
             'crops' => $publishedCrops,
+            'supply_crops' => $supplyCrops,
             'meta' => [
                 'scope' => 'SOUTHERN_VIETNAM_ONLY',
                 'aggregation_level' => 'PROVINCE',
@@ -183,6 +213,7 @@ class PublicMapStatsService
                     'province_code' => $filters['province_code'] ?? null,
                     'category' => $filters['category'] ?? null,
                     'crop_id' => $filters['crop_id'] ?? null,
+                    'crop_name' => $filters['crop_name'] ?? null,
                     'harvest_month' => $filters['harvest_month'] ?? null,
                     'applied_harvest_window' => $filters['harvest_window'] ?? null,
                 ],
@@ -338,6 +369,7 @@ class PublicMapStatsService
     {
         return ! empty($filters['category'])
             || ! empty($filters['crop_id'])
+            || ! empty($filters['crop_name'])
             || ! empty($filters['harvest_month']);
     }
 
@@ -385,6 +417,8 @@ class PublicMapStatsService
             'approved_listings_count' => null,
             'published_expected_quantity_kg' => null,
             'published_available_quantity_kg' => null,
+            'crops' => [],
+            'harvest_months' => [],
         ];
 
         $coordsVerified = $provinceModel->centroid_latitude !== null && $provinceModel->centroid_longitude !== null;
@@ -432,13 +466,17 @@ class PublicMapStatsService
 
         $filterCategory = ! empty($filters['category']) ? (string) $filters['category'] : null;
         $filterCropId = ! empty($filters['crop_id']) ? (int) $filters['crop_id'] : null;
+        $filterCropName = ! empty($filters['crop_name']) ? mb_strtolower(trim((string) $filters['crop_name'])) : null;
         $filterHarvestMonth = ! empty($filters['harvest_month']) ? (string) $filters['harvest_month'] : null;
 
-        $matchedRows = $rows->filter(function (object $row) use ($filterCategory, $filterCropId, $filterHarvestMonth) {
+        $matchedRows = $rows->filter(function (object $row) use ($filterCategory, $filterCropId, $filterCropName, $filterHarvestMonth) {
             if ($filterCategory !== null && (string) $row->category !== $filterCategory) {
                 return false;
             }
             if ($filterCropId !== null && (int) ($row->published_crop_id ?? 0) !== $filterCropId) {
+                return false;
+            }
+            if ($filterCropName !== null && mb_strtolower(trim((string) ($row->crop_key ?? ''))) !== $filterCropName) {
                 return false;
             }
             if ($filterHarvestMonth !== null && (string) $row->harvest_month !== $filterHarvestMonth) {
@@ -465,12 +503,72 @@ class PublicMapStatsService
             $listingsCount = 0;
             $expectedQty = 0.0;
             $availableQty = 0.0;
+            $supplyCropBuckets = [];
+            $supplyMonthBuckets = [];
 
             foreach ($matchedRows as $row) {
-                $listingsCount += (int) $row->listings_count;
-                $expectedQty += (float) $row->expected_quantity_kg;
-                $availableQty += (float) $row->available_quantity_kg;
+                $rowListings = (int) $row->listings_count;
+                $rowExpected = (float) $row->expected_quantity_kg;
+                $rowAvailable = (float) $row->available_quantity_kg;
+
+                $listingsCount += $rowListings;
+                $expectedQty += $rowExpected;
+                $availableQty += $rowAvailable;
+
+                $cKey = (string) $row->crop_key;
+                if (! isset($supplyCropBuckets[$cKey])) {
+                    $supplyCropBuckets[$cKey] = [
+                        'crop_key' => $cKey,
+                        'crop_name' => (string) $row->crop_name,
+                        'category' => (string) $row->category,
+                        'listings_count' => 0,
+                        'expected_quantity_kg' => 0.0,
+                        'available_quantity_kg' => 0.0,
+                    ];
+                }
+                $supplyCropBuckets[$cKey]['listings_count'] += $rowListings;
+                $supplyCropBuckets[$cKey]['expected_quantity_kg'] += $rowExpected;
+                $supplyCropBuckets[$cKey]['available_quantity_kg'] += $rowAvailable;
+
+                if (! empty($row->harvest_month)) {
+                    $mKey = (string) $row->harvest_month;
+                    if (! isset($supplyMonthBuckets[$mKey])) {
+                        $supplyMonthBuckets[$mKey] = [
+                            'harvest_month' => $mKey,
+                            'listings_count' => 0,
+                            'expected_quantity_kg' => 0.0,
+                            'available_quantity_kg' => 0.0,
+                        ];
+                    }
+                    $supplyMonthBuckets[$mKey]['listings_count'] += $rowListings;
+                    $supplyMonthBuckets[$mKey]['expected_quantity_kg'] += $rowExpected;
+                    $supplyMonthBuckets[$mKey]['available_quantity_kg'] += $rowAvailable;
+                }
             }
+
+            $supplyCropsList = collect($supplyCropBuckets)
+                ->sortByDesc('available_quantity_kg')
+                ->map(fn (array $bucket) => [
+                    'crop_key' => $bucket['crop_key'],
+                    'crop_name' => $bucket['crop_name'],
+                    'category' => $bucket['category'],
+                    'listings_count' => $bucket['listings_count'],
+                    'expected_quantity_kg' => $this->formatDecimal($bucket['expected_quantity_kg']),
+                    'available_quantity_kg' => $this->formatDecimal($bucket['available_quantity_kg']),
+                ])
+                ->values()
+                ->all();
+
+            $supplyMonthsList = collect($supplyMonthBuckets)
+                ->sortKeys()
+                ->map(fn (array $bucket) => [
+                    'harvest_month' => $bucket['harvest_month'],
+                    'listings_count' => $bucket['listings_count'],
+                    'expected_quantity_kg' => $this->formatDecimal($bucket['expected_quantity_kg']),
+                    'available_quantity_kg' => $this->formatDecimal($bucket['available_quantity_kg']),
+                ])
+                ->values()
+                ->all();
 
             return [
                 'disclosed' => true,
@@ -480,6 +578,8 @@ class PublicMapStatsService
                     'approved_listings_count' => $listingsCount,
                     'published_expected_quantity_kg' => $this->formatDecimal($expectedQty),
                     'published_available_quantity_kg' => $this->formatDecimal($availableQty),
+                    'crops' => $supplyCropsList,
+                    'harvest_months' => $supplyMonthsList,
                 ],
                 'crop_breakdown' => [],
                 'harvest_breakdown' => [],

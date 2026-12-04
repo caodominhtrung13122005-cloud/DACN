@@ -50,6 +50,7 @@ import type {
   PublicMapOptionsResponse,
   PublicMapProvinceEntry,
   PublicMapStatsResponse,
+  PublicMapSupplyCropOption,
   PublicMapSupplyPresenceItem,
 } from '../../types/publicMap'
 
@@ -125,9 +126,12 @@ export function MapPage() {
   )
   const selectedCategory = (searchParams.get('category') || '').trim()
   const selectedCropId = parsePositiveIntString(searchParams.get('crop_id'))
+  const selectedCropName = selectedCropId ? '' : (searchParams.get('crop_name') || '').trim()
   const selectedHarvestMonth = sanitizeMonthParam(searchParams.get('harvest_month'))
 
-  const hasSeasonFilters = Boolean(selectedCategory || selectedCropId || selectedHarvestMonth)
+  const hasSeasonFilters = Boolean(
+    selectedCategory || selectedCropId || selectedCropName || selectedHarvestMonth
+  )
 
   const updatePublicFilterParams = useCallback(
     (
@@ -135,6 +139,7 @@ export function MapPage() {
         province: string
         category: string
         cropId: string
+        cropName?: string
         harvestMonth: string
       },
       replace = false
@@ -143,7 +148,11 @@ export function MapPage() {
       const normProv = normalizeSouthernProvinceCode(next.province)
       if (normProv) params.set('province', normProv)
       if (next.category.trim()) params.set('category', next.category.trim())
-      if (next.cropId) params.set('crop_id', next.cropId)
+      if (next.cropId) {
+        params.set('crop_id', next.cropId)
+      } else if (next.cropName?.trim()) {
+        params.set('crop_name', next.cropName.trim())
+      }
       if (next.harvestMonth) params.set('harvest_month', next.harvestMonth)
       setSearchParams(params, { replace })
     },
@@ -234,6 +243,7 @@ export function MapPage() {
           province_code: selectedProvinceFilter || undefined,
           category: selectedCategory || undefined,
           crop_id: parsedCropIdNum,
+          crop_name: selectedCropName || undefined,
           harvest_month: selectedHarvestMonth || undefined,
         }
 
@@ -274,6 +284,7 @@ export function MapPage() {
     selectedProvinceFilter,
     selectedCategory,
     parsedCropIdNum,
+    selectedCropName,
     selectedHarvestMonth,
     statsReloadTick,
   ])
@@ -284,6 +295,7 @@ export function MapPage() {
   )
   const categoryOptions = useMemo(() => optionsData?.categories ?? [], [optionsData])
   const cropOptions = useMemo(() => optionsData?.crops ?? [], [optionsData])
+  const supplyCropOptions = useMemo(() => optionsData?.supply_crops ?? [], [optionsData])
 
   const buyerCropNamesByCode = useMemo(() => {
     const map = new Map<string, string[]>()
@@ -306,18 +318,32 @@ export function MapPage() {
     }
 
     // For logged-in BUYER: synchronize supply layer strictly with Admin-approved Buyer supply summary
-    if (isBuyerUser) {
+    if (isBuyerUser && !selectedCropName) {
       for (const bp of buyerSupplyProvinces) {
         const existing = map.get(bp.province_code)
+        const buyerCrops = (bp.crops ?? []).map((c) => ({
+          crop_key: c.crop_name.trim().toLowerCase(),
+          crop_name: c.crop_name,
+          category: c.category,
+          listings_count: c.listings_count,
+          expected_quantity_kg: c.available_quantity_kg,
+          available_quantity_kg: c.available_quantity_kg,
+        }))
         if (existing) {
           map.set(bp.province_code, {
             ...existing,
             published_supply_stats: {
+              ...existing.published_supply_stats,
               disclosed: bp.approved_listings_count > 0,
               contributing_farmers_count: bp.contributing_farmers_count,
               approved_listings_count: bp.approved_listings_count,
               published_expected_quantity_kg: bp.published_expected_quantity_kg,
               published_available_quantity_kg: bp.published_available_quantity_kg,
+              crops:
+                existing.published_supply_stats.crops &&
+                existing.published_supply_stats.crops.length > 0
+                  ? existing.published_supply_stats.crops
+                  : buyerCrops,
             },
           })
         } else {
@@ -348,6 +374,8 @@ export function MapPage() {
               approved_listings_count: bp.approved_listings_count,
               published_expected_quantity_kg: bp.published_expected_quantity_kg,
               published_available_quantity_kg: bp.published_available_quantity_kg,
+              crops: buyerCrops,
+              harvest_months: [],
             },
             breakdown_disclosure: {
               crop_breakdown_disclosed: false,
@@ -362,7 +390,7 @@ export function MapPage() {
     }
 
     return map
-  }, [statsData, isBuyerUser, buyerSupplyProvinces])
+  }, [statsData, isBuyerUser, buyerSupplyProvinces, selectedCropName])
 
   const disclosedProvinces = useMemo(() => Array.from(statsByCode.values()), [statsByCode])
 
@@ -403,10 +431,10 @@ export function MapPage() {
     let count = 0
     if (selectedProvinceFilter) count++
     if (selectedCategory) count++
-    if (selectedCropId) count++
+    if (selectedCropId || selectedCropName) count++
     if (selectedHarvestMonth) count++
     return count
-  }, [selectedProvinceFilter, selectedCategory, selectedCropId, selectedHarvestMonth])
+  }, [selectedProvinceFilter, selectedCategory, selectedCropId, selectedCropName, selectedHarvestMonth])
 
   // Provincial markers: Backend verified centroid if present, else representative administrative center (never private garden GPS)
   const verifiedDisclosedProvinces = useMemo(() => {
@@ -747,7 +775,7 @@ export function MapPage() {
     const hadProvinceContext = Boolean(selectedProvinceFilter || selectedProvinceCode)
     setSelectedProvinceCode(null)
     updatePublicFilterParams(
-      { province: '', category: '', cropId: '', harvestMonth: '' },
+      { province: '', category: '', cropId: '', cropName: '', harvestMonth: '' },
       false
     )
     if (hadProvinceContext) {
@@ -778,6 +806,7 @@ export function MapPage() {
         province: normalized,
         category: selectedCategory,
         cropId: selectedCropId,
+        cropName: selectedCropName,
         harvestMonth: selectedHarvestMonth,
       },
       false
@@ -791,11 +820,18 @@ export function MapPage() {
       cropOptions.some(
         (c) => String(c.id) === selectedCropId && (!c.category_key || c.category_key === val)
       )
+    const keepCropName =
+      !val ||
+      !selectedCropName ||
+      supplyCropOptions.some(
+        (sc) => sc.crop_name === selectedCropName && (!sc.category_key || sc.category_key === val)
+      )
     updatePublicFilterParams(
       {
         province: selectedProvinceFilter,
         category: val,
         cropId: keepCrop ? selectedCropId : '',
+        cropName: keepCropName ? selectedCropName : '',
         harvestMonth: selectedHarvestMonth,
       },
       false
@@ -814,6 +850,26 @@ export function MapPage() {
         province: selectedProvinceFilter,
         category: shouldClearConflictingCategory ? '' : selectedCategory,
         cropId: val,
+        cropName: '',
+        harvestMonth: selectedHarvestMonth,
+      },
+      false
+    )
+  }
+
+  const handleSupplyCropNameChange = (cropName: string) => {
+    const chosen = supplyCropOptions.find((sc) => sc.crop_name === cropName)
+    const shouldClearConflictingCategory =
+      Boolean(selectedCategory) &&
+      Boolean(chosen?.category_key) &&
+      chosen?.category_key !== selectedCategory
+
+    updatePublicFilterParams(
+      {
+        province: selectedProvinceFilter,
+        category: shouldClearConflictingCategory ? '' : selectedCategory,
+        cropId: '',
+        cropName,
         harvestMonth: selectedHarvestMonth,
       },
       false
@@ -831,6 +887,25 @@ export function MapPage() {
         province: selectedProvinceFilter,
         category: hasCategoryConflict ? '' : selectedCategory,
         cropId: String(crop.id),
+        cropName: '',
+        harvestMonth: selectedHarvestMonth,
+      },
+      false
+    )
+  }
+
+  const handleSearchSelectSupplyCrop = (crop: PublicMapSupplyCropOption) => {
+    const hasCategoryConflict =
+      Boolean(selectedCategory) &&
+      Boolean(crop.category_key) &&
+      crop.category_key !== selectedCategory
+
+    updatePublicFilterParams(
+      {
+        province: selectedProvinceFilter,
+        category: hasCategoryConflict ? '' : selectedCategory,
+        cropId: crop.published_crop_id !== null ? String(crop.published_crop_id) : '',
+        cropName: crop.published_crop_id !== null ? '' : crop.crop_name,
         harvestMonth: selectedHarvestMonth,
       },
       false
@@ -843,6 +918,7 @@ export function MapPage() {
         province: selectedProvinceFilter,
         category: selectedCategory,
         cropId: selectedCropId,
+        cropName: selectedCropName,
         harvestMonth: sanitizeMonthParam(val),
       },
       false
@@ -906,6 +982,11 @@ export function MapPage() {
         key: 'crop',
         label: `Cây trồng: ${crop?.common_name ?? `#${selectedCropId}`}`,
       })
+    } else if (selectedCropName) {
+      chips.push({
+        key: 'crop',
+        label: `Cây trồng: ${selectedCropName}`,
+      })
     }
 
     if (selectedHarvestMonth) {
@@ -920,6 +1001,7 @@ export function MapPage() {
     selectedProvinceFilter,
     selectedCategory,
     selectedCropId,
+    selectedCropName,
     selectedHarvestMonth,
     canonicalProvinces,
     categoryOptions,
@@ -929,8 +1011,9 @@ export function MapPage() {
   const handleRemoveChip = (key: PublicMapFilterChip['key']) => {
     if (key === 'province') handleProvinceFilterChange('')
     else if (key === 'category') handleCategoryChange('')
-    else if (key === 'crop') handleCropFilterChange('')
-    else if (key === 'harvestMonth') handleHarvestMonthChange('')
+    else if (key === 'crop') {
+      handleCropFilterChange('')
+    } else if (key === 'harvestMonth') handleHarvestMonthChange('')
   }
 
   const combinedError = statsError ?? (statsData ? null : optionsError)
@@ -993,11 +1076,13 @@ export function MapPage() {
               <PublicMapSearchBar
                 provinces={canonicalProvinces}
                 crops={cropOptions}
+                supplyCrops={supplyCropOptions}
                 activeFiltersCount={activeFiltersCount}
                 isFilterOpen={isDesktopFilterOpen || isMobileFilterOpen}
                 onToggleFilter={handleToggleFilterButton}
                 onSelectProvince={handleProvinceFilterChange}
                 onSelectCrop={handleSearchSelectCrop}
+                onSelectSupplyCrop={handleSearchSelectSupplyCrop}
                 filterButtonRef={filterButtonRef}
               />
 
@@ -1027,14 +1112,17 @@ export function MapPage() {
                     provinces={canonicalProvinces}
                     categories={categoryOptions}
                     crops={cropOptions}
+                    supplyCrops={supplyCropOptions}
                     selectedProvince={selectedProvinceFilter}
                     selectedCategory={selectedCategory}
                     selectedCropId={selectedCropId}
+                    selectedCropName={selectedCropName}
                     selectedHarvestMonth={selectedHarvestMonth}
                     loadingOptions={loadingOptions}
                     onProvinceChange={handleProvinceFilterChange}
                     onCategoryChange={handleCategoryChange}
                     onCropChange={handleCropFilterChange}
+                    onSupplyCropNameChange={handleSupplyCropNameChange}
                     onHarvestMonthChange={handleHarvestMonthChange}
                   />
 
@@ -1411,14 +1499,17 @@ export function MapPage() {
             provinces={canonicalProvinces}
             categories={categoryOptions}
             crops={cropOptions}
+            supplyCrops={supplyCropOptions}
             selectedProvince={selectedProvinceFilter}
             selectedCategory={selectedCategory}
             selectedCropId={selectedCropId}
+            selectedCropName={selectedCropName}
             selectedHarvestMonth={selectedHarvestMonth}
             loadingOptions={loadingOptions}
             onProvinceChange={handleProvinceFilterChange}
             onCategoryChange={handleCategoryChange}
             onCropChange={handleCropFilterChange}
+            onSupplyCropNameChange={handleSupplyCropNameChange}
             onHarvestMonthChange={handleHarvestMonthChange}
           />
 
