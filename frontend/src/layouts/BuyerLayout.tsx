@@ -1,6 +1,11 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
+  ArrowRight,
+  ArrowUpRight,
+  BarChart3,
+  Bookmark,
+  CalendarClock,
   ChevronDown,
   ClipboardList,
   FileCheck2,
@@ -9,23 +14,130 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
-  MapPin,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
-  Truck,
+  Sparkles,
+  Target,
   User,
+  type LucideIcon,
 } from 'lucide-react'
 import { ChangePasswordModal } from '../components/auth/ChangePasswordModal'
 import { Drawer } from '../components/ui'
 import { useAuth } from '../features/auth'
 
+const SIDEBAR_STORAGE_KEY = 'mekagreen_buyer_sidebar_collapsed'
+
+interface BuyerNavItem {
+  id: string
+  label: string
+  to: string
+  icon: LucideIcon
+  isActive: (pathname: string) => boolean
+}
+
+interface BuyerNavGroup {
+  id: string
+  label: string
+  items: BuyerNavItem[]
+}
+
+const BUYER_NAV_GROUPS: BuyerNavGroup[] = [
+  {
+    id: 'overview',
+    label: 'Tổng quan',
+    items: [
+      {
+        id: 'dashboard',
+        label: 'Tổng quan',
+        to: '/buyer',
+        icon: LayoutDashboard,
+        isActive: (pathname) => pathname === '/buyer' || pathname === '/buyer/',
+      },
+      {
+        id: 'reports',
+        label: 'Thống kê thu mua',
+        to: '/buyer/reports',
+        icon: BarChart3,
+        isActive: (pathname) => pathname.startsWith('/buyer/reports'),
+      },
+    ],
+  },
+  {
+    id: 'sourcing',
+    label: 'Nguồn cung & Nhu cầu',
+    items: [
+      {
+        id: 'supply',
+        label: 'Khám phá nguồn cung',
+        to: '/buyer/supply',
+        icon: Search,
+        isActive: (pathname) => pathname.startsWith('/buyer/supply'),
+      },
+      {
+        id: 'matches',
+        label: 'Nguồn cung phù hợp',
+        to: '/buyer/matches',
+        icon: Target,
+        isActive: (pathname) => pathname.startsWith('/buyer/matches'),
+      },
+      {
+        id: 'saved',
+        label: 'Nguồn cung đã lưu',
+        to: '/buyer/saved',
+        icon: Bookmark,
+        isActive: (pathname) => pathname.startsWith('/buyer/saved'),
+      },
+      {
+        id: 'demands',
+        label: 'Nhu cầu thu mua',
+        to: '/buyer/demands',
+        icon: ClipboardList,
+        isActive: (pathname) => pathname.startsWith('/buyer/demands'),
+      },
+    ],
+  },
+  {
+    id: 'output',
+    label: 'Kết nối đầu ra',
+    items: [
+      {
+        id: 'proposals',
+        label: 'Đề nghị thu mua',
+        to: '/buyer/proposals',
+        icon: Handshake,
+        isActive: (pathname) => pathname.startsWith('/buyer/proposals'),
+      },
+      {
+        id: 'agreements',
+        label: 'Thỏa thuận cam kết',
+        to: '/buyer/agreements',
+        icon: FileCheck2,
+        isActive: (pathname) => pathname.startsWith('/buyer/agreements'),
+      },
+      {
+        id: 'calendar',
+        label: 'Lịch nhận hàng',
+        to: '/buyer/calendar',
+        icon: CalendarClock,
+        isActive: (pathname) => pathname.startsWith('/buyer/calendar'),
+      },
+    ],
+  },
+]
+
 function getBuyerPageTitle(pathname: string): string {
   if (pathname === '/buyer' || pathname === '/buyer/') return 'Tổng quan'
-  if (pathname.startsWith('/buyer/profile')) return 'Hồ sơ thương nhân'
+  if (pathname.startsWith('/buyer/reports')) return 'Thống kê thu mua'
   if (pathname.startsWith('/buyer/supply')) return 'Khám phá nguồn cung'
+  if (pathname.startsWith('/buyer/matches')) return 'Nguồn cung phù hợp'
+  if (pathname.startsWith('/buyer/saved')) return 'Nguồn cung đã lưu'
   if (pathname.startsWith('/buyer/demands')) return 'Nhu cầu thu mua'
   if (pathname.startsWith('/buyer/proposals')) return 'Đề nghị thu mua'
-  if (pathname.startsWith('/buyer/agreements')) return 'Thỏa thuận & Kết nối'
+  if (pathname.startsWith('/buyer/agreements')) return 'Thỏa thuận cam kết'
+  if (pathname.startsWith('/buyer/calendar')) return 'Lịch nhận hàng'
+  if (pathname.startsWith('/buyer/profile')) return 'Hồ sơ thương nhân'
   return 'Cổng Thương nhân'
 }
 
@@ -45,23 +157,37 @@ export function BuyerLayout() {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [changePasswordOpen, setChangePasswordOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
   const userMenuRef = useRef<HTMLDivElement>(null)
+
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0')
+      } catch {
+        // Ignore storage errors
+      }
+      return next
+    })
+  }
 
   useEffect(() => {
     if (!userMenuOpen) return
-
     const handleMouseDown = (e: MouseEvent) => {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
         setUserMenuOpen(false)
       }
     }
-
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setUserMenuOpen(false)
-      }
+      if (e.key === 'Escape') setUserMenuOpen(false)
     }
-
     document.addEventListener('mousedown', handleMouseDown)
     window.addEventListener('keydown', handleKeyDown)
     return () => {
@@ -77,98 +203,157 @@ export function BuyerLayout() {
     navigate('/', { replace: true })
   }
 
-  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-2.5 px-3 py-2.5 rounded-[var(--radius-md,8px)] text-sm transition-all ${
-      isActive
-        ? 'bg-emerald-50 text-[#14532D] font-semibold ring-1 ring-emerald-200/80 border-l-[3px] border-[var(--color-brand-primary)] shadow-[0_1px_2px_rgba(20,83,45,0.06)]'
-        : 'font-medium text-[var(--color-text-secondary)] hover:bg-slate-100/80 hover:text-[var(--color-text-primary)] border-l-[3px] border-transparent'
-    }`
+  const renderSidebarNavigation = (collapsed: boolean, onNavigate?: () => void) => (
+    <div className="flex-1 flex flex-col justify-between gap-5">
+      <nav aria-label="Điều hướng Cổng Thương nhân" className="space-y-4">
+        {BUYER_NAV_GROUPS.map((group) => (
+          <div key={group.id} className="space-y-1">
+            {!collapsed ? (
+              <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#52645C]">
+                {group.label}
+              </div>
+            ) : (
+              <div className="h-px bg-[#DFE7E2] mx-2 my-2" aria-hidden="true" />
+            )}
 
-  const renderSidebarNavigation = (onNavigate?: () => void) => (
-    <nav aria-label="Điều hướng Cổng Thương nhân" className="space-y-5">
-      <div>
-        <NavLink to="/buyer" end onClick={onNavigate} className={navLinkClass}>
-          <LayoutDashboard
-            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
-            aria-hidden="true"
-          />
-          <span>Tổng quan</span>
-        </NavLink>
-      </div>
+            {group.items.map((item) => {
+              const Icon = item.icon
+              const active = item.isActive(pathname)
+              return (
+                <Link
+                  key={item.id}
+                  to={item.to}
+                  title={collapsed ? item.label : undefined}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={onNavigate}
+                  className={`relative min-h-[42px] flex items-center ${
+                    collapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
+                  } py-2 rounded-lg text-[14px] transition-colors duration-150 ${
+                    active
+                      ? 'bg-[#E6F3EB] text-[#063D2C] font-semibold'
+                      : 'font-medium text-[#52645C] hover:bg-[#F5F7F6] hover:text-[#063D2C]'
+                  }`}
+                >
+                  {active && (
+                    <span
+                      className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-[#087F5B]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <Icon
+                    className={`w-[18px] h-[18px] shrink-0 ${
+                      active ? 'text-[#087F5B]' : 'text-[#52645C]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {!collapsed && <span className="truncate">{item.label}</span>}
+                </Link>
+              )
+            })}
+          </div>
+        ))}
+      </nav>
 
-      <div className="space-y-1">
-        <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-          Nguồn cung &amp; Nhu cầu
-        </div>
-        <NavLink to="/buyer/supply" onClick={onNavigate} className={navLinkClass}>
-          <Search
-            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
-            aria-hidden="true"
-          />
-          <span>Khám phá nguồn cung</span>
-        </NavLink>
-        <NavLink to="/buyer/demands" onClick={onNavigate} className={navLinkClass}>
-          <ClipboardList
-            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
-            aria-hidden="true"
-          />
-          <span>Nhu cầu thu mua</span>
-        </NavLink>
+      {/* Bottom: Meka AI Shortcut Card + Home Link */}
+      <div className="space-y-3 pt-4 border-t border-[#DFE7E2]">
+        {collapsed ? (
+          <Link
+            to="/farming-solutions/ai"
+            title="Hỏi Meka AI — Tư vấn thu mua và chất lượng nông sản"
+            aria-label="Hỏi Meka AI"
+            onClick={onNavigate}
+            className="min-h-[42px] w-full flex items-center justify-center rounded-xl bg-[#E6F3EB] hover:bg-[#D7EEDF] text-[#087F5B] border border-[#DFE7E2] transition-colors"
+          >
+            <Sparkles className="w-[18px] h-[18px]" aria-hidden="true" />
+          </Link>
+        ) : (
+          <div className="rounded-xl bg-[#E6F3EB] border border-[#DFE7E2] p-3.5 space-y-2.5">
+            <div>
+              <div className="text-[15px] font-semibold text-[#063D2C] leading-tight flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
+                <span>Meka AI</span>
+              </div>
+              <p className="text-[12px] text-[#52645C] mt-1 leading-snug">
+                Hỗ trợ thu mua &amp; đối chiếu nguồn cung
+              </p>
+            </div>
+            <Link
+              to="/farming-solutions/ai"
+              onClick={onNavigate}
+              className="min-h-[40px] w-full inline-flex items-center justify-between px-3 rounded-xl bg-white hover:bg-[#F5F7F6] text-[#063D2C] border border-[#DFE7E2] text-[13px] font-semibold transition-colors"
+            >
+              <span>Hỏi Meka AI</span>
+              <ArrowRight className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
+            </Link>
+          </div>
+        )}
+
         <Link
-          to="/map"
+          to="/"
+          title={collapsed ? 'Về trang chủ' : undefined}
           onClick={onNavigate}
-          className="flex items-center gap-2.5 px-3 py-2 rounded-[var(--radius-md,8px)] text-sm font-medium text-[var(--color-text-secondary)] hover:bg-slate-100 hover:text-[var(--color-text-primary)] transition-colors"
+          className={`min-h-[40px] flex items-center ${
+            collapsed ? 'justify-center px-2' : 'justify-between px-3.5'
+          } py-2 rounded-lg text-[14px] font-medium text-[#52645C] hover:bg-[#F5F7F6] hover:text-[#063D2C] transition-colors`}
         >
-          <MapPin
-            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
-            aria-hidden="true"
-          />
-          <span>Bản đồ nông nghiệp</span>
+          {collapsed ? (
+            <Globe className="w-[18px] h-[18px]" aria-hidden="true" />
+          ) : (
+            <>
+              <span>Về trang chủ</span>
+              <ArrowUpRight className="w-4 h-4 text-[#52645C]" aria-hidden="true" />
+            </>
+          )}
         </Link>
       </div>
-
-      <div className="space-y-1">
-        <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-          Đề nghị &amp; Kết nối
-        </div>
-        <NavLink to="/buyer/proposals" onClick={onNavigate} className={navLinkClass}>
-          <Handshake
-            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
-            aria-hidden="true"
-          />
-          <span>Đề nghị thu mua</span>
-        </NavLink>
-        <NavLink to="/buyer/agreements" onClick={onNavigate} className={navLinkClass}>
-          <FileCheck2
-            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
-            aria-hidden="true"
-          />
-          <span>Thỏa thuận &amp; Kết nối</span>
-        </NavLink>
-      </div>
-    </nav>
+    </div>
   )
 
   return (
-    <div className="min-h-screen flex bg-[var(--color-bg-page)]">
-      {/* Desktop Sidebar */}
+    <div className="min-h-screen flex bg-[#F5F7F6] text-[#172B24]">
+      {/* Desktop Sidebar (248px expanded / 76px collapsed — synced with Admin GĐ4C & Farmer GĐ5) */}
       <aside
         data-testid="buyer-desktop-sidebar"
-        className="hidden md:flex md:w-64 md:sticky md:top-0 md:h-screen md:overflow-y-auto border-r border-slate-200/90 bg-white p-4 flex-col shrink-0"
+        className={`hidden md:flex ${
+          sidebarCollapsed ? 'md:w-[76px] px-2.5' : 'md:w-[248px] px-3'
+        } py-5 md:sticky md:top-0 md:h-screen md:overflow-y-auto border-r border-[#DFE7E2] bg-white flex-col shrink-0 transition-[width] duration-150`}
       >
-        <div className="flex items-center gap-2.5 px-2 pb-5 mb-4 border-b border-[var(--color-border-subtle)]">
-          <div className="w-8 h-8 rounded-[var(--radius-md,8px)] bg-[var(--color-brand-primary)] text-white flex items-center justify-center shrink-0">
-            <Truck className="w-4 h-4" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <div className="font-heading font-bold text-sm text-[var(--color-brand-dark)] leading-tight">
-              MEKAGREEN
-            </div>
-            <div className="text-xs text-[var(--color-text-muted)] truncate">Cổng Thương nhân</div>
-          </div>
+        <div
+          className={`flex items-center ${
+            sidebarCollapsed ? 'justify-center' : 'justify-between gap-2 px-1.5'
+          } pb-5 mb-4 border-b border-[#DFE7E2]`}
+        >
+          {!sidebarCollapsed && (
+            <Link to="/buyer" className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-[10px] bg-[#063D2C] text-white flex items-center justify-center shrink-0 font-bold text-[19px]">
+                M
+              </div>
+              <div className="min-w-0">
+                <div className="font-bold text-[16px] text-[#063D2C] leading-tight tracking-tight">
+                  MEKAGREEN
+                </div>
+                <div className="text-[12px] text-[#52645C] truncate">Cổng Thương nhân</div>
+              </div>
+            </Link>
+          )}
+
+          <button
+            type="button"
+            id="buyer-sidebar-collapse-btn"
+            onClick={toggleSidebarCollapsed}
+            title={sidebarCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+            aria-label={sidebarCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+            className="w-8 h-8 rounded-lg border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[#52645C] hover:text-[#063D2C] inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" aria-hidden="true" />
+            )}
+          </button>
         </div>
 
-        {renderSidebarNavigation()}
+        {renderSidebarNavigation(sidebarCollapsed)}
       </aside>
 
       {/* Mobile Drawer Sidebar */}
@@ -178,160 +363,138 @@ export function BuyerLayout() {
         position="left"
         size="sm"
         title={
-          <span className="inline-flex items-center gap-2">
-            <span className="w-7 h-7 rounded-[var(--radius-md,8px)] bg-[var(--color-brand-primary)] text-white inline-flex items-center justify-center">
-              <Truck className="w-4 h-4" aria-hidden="true" />
+          <span className="inline-flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-[10px] bg-[#063D2C] text-white inline-flex items-center justify-center font-bold text-base">
+              M
             </span>
-            <span>MEKAGREEN — Cổng Thương nhân</span>
+            <span className="font-bold text-[#063D2C]">MEKAGREEN — Cổng Thương nhân</span>
           </span>
         }
       >
-        {renderSidebarNavigation(() => setMobileDrawerOpen(false))}
+        <div className="flex flex-col min-h-[calc(100vh-110px)]">
+          {renderSidebarNavigation(false, () => setMobileDrawerOpen(false))}
+        </div>
       </Drawer>
 
-      {/* Main Column: Topbar + Page Outlet */}
+      {/* Main Column: 72px Sticky Topbar + Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-xs border-b border-slate-200/85 px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
-          {/* Mobile menu trigger */}
-          <div className="flex items-center gap-2.5 md:hidden">
+        <header className="h-[72px] sticky top-0 z-30 bg-white border-b border-[#DFE7E2] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               id="buyer-mobile-menu-btn"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label="Mở menu điều hướng"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-md,8px)] border border-slate-200 bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
+              className="md:hidden w-10 h-10 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[#063D2C] inline-flex items-center justify-center cursor-pointer shrink-0"
             >
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-[var(--radius-md,8px)] bg-[var(--color-brand-primary)] text-white flex items-center justify-center shrink-0">
-                <Truck className="w-4 h-4" aria-hidden="true" />
-              </div>
-              <span className="font-heading font-bold text-sm text-[var(--color-brand-dark)]">
-                MEKAGREEN
-              </span>
+
+            <div className="min-w-0 text-[14px] font-medium text-[#52645C] truncate">
+              <span className="hidden sm:inline">Cổng Thương nhân / </span>
+              <span className="text-[#172B24] font-semibold">{currentPageTitle}</span>
             </div>
           </div>
 
-          {/* Desktop Page Context Breadcrumb */}
-          <div className="hidden md:flex items-center gap-2 text-sm min-w-0">
-            <span className="text-xs font-medium text-[var(--color-text-muted)] shrink-0">
-              Cổng Thương nhân
-            </span>
-            <span className="text-slate-300 select-none" aria-hidden="true">/</span>
-            <span className="font-heading font-semibold text-[var(--color-text-primary)] truncate">
-              {currentPageTitle}
-            </span>
-          </div>
-
-          {/* Topbar Right: Globe | User Profile Pill */}
-          <div className="flex items-center gap-2.5 ml-auto">
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
             <Link
-              to="/"
-              id="buyer-topbar-globe-btn"
-              title="Về website"
-              aria-label="Về website"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-md,8px)] border border-slate-200 bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:text-[var(--color-brand-primary)] transition-colors"
+              to="/farming-solutions/ai"
+              className="hidden lg:inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-[#CBEAD5] bg-[#E6F3EB]/70 hover:bg-[#E6F3EB] text-[13px] font-semibold text-[#063D2C] transition-colors"
             >
-              <Globe className="w-4 h-4" aria-hidden="true" />
+              <Sparkles className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
+              <span>Hỏi Meka AI</span>
             </Link>
 
-            <div
-              data-testid="buyer-topbar-divider"
-              className="h-5 w-px bg-slate-200"
-              aria-hidden="true"
-            />
+            <Link
+              to="/buyer/profile"
+              className={`hidden sm:inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border text-[13px] font-semibold transition-colors ${
+                pathname.startsWith('/buyer/profile')
+                  ? 'border-[#087F5B] bg-[#E6F3EB] text-[#063D2C]'
+                  : 'border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[#063D2C]'
+              }`}
+            >
+              <User className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
+              <span>Hồ sơ thương nhân</span>
+            </Link>
 
-            <div ref={userMenuRef} className="relative">
+            <div className="relative" ref={userMenuRef}>
               <button
                 type="button"
-                id="buyer-topbar-user-btn"
-                title="Tài khoản thương nhân"
-                aria-label="Tài khoản thương nhân"
-                aria-haspopup="menu"
-                aria-expanded={userMenuOpen}
+                id="buyer-user-menu-btn"
                 onClick={() => setUserMenuOpen((prev) => !prev)}
-                className="relative inline-flex items-center justify-center gap-2 h-9 px-2 sm:px-2.5 rounded-[var(--radius-md,8px)] border border-slate-200 bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:border-slate-300 hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
+                aria-expanded={userMenuOpen}
+                aria-haspopup="menu"
+                className="flex items-center gap-2.5 pl-1 pr-2 py-1 rounded-xl hover:bg-[#F5F7F6] transition-colors cursor-pointer"
               >
-                <span className="w-6 h-6 rounded-full bg-emerald-100 text-[#14532D] text-[11px] font-bold inline-flex items-center justify-center shrink-0">
+                <span className="w-10 h-10 rounded-full bg-[#E6F3EB] text-[#063D2C] text-[13px] font-bold inline-flex items-center justify-center shrink-0">
                   {getUserInitials(user?.full_name)}
                 </span>
-                {user?.full_name && (
-                  <span className="hidden sm:inline text-xs font-semibold text-[var(--color-text-primary)] max-w-[140px] truncate">
-                    {user.full_name}
-                  </span>
-                )}
-                {user?.is_profile_completed === false && (
-                  <span
-                    className="w-2 h-2 rounded-full bg-amber-500"
-                    aria-label="Hồ sơ chưa hoàn thiện"
-                  />
-                )}
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-[var(--color-text-muted)] transition-transform ${
-                    userMenuOpen ? 'rotate-180' : ''
-                  }`}
-                  aria-hidden="true"
-                />
+                <span className="hidden sm:inline text-[14px] font-medium text-[#172B24] max-w-[160px] truncate">
+                  {user?.full_name?.trim() || 'Tài khoản thương nhân'}
+                </span>
+                <ChevronDown className="w-4 h-4 text-[#52645C]" aria-hidden="true" />
               </button>
 
               {userMenuOpen && (
                 <div
                   role="menu"
-                  aria-label="Menu tài khoản thương nhân"
-                  className="absolute right-0 mt-2 w-56 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-default)] shadow-md py-1.5 z-40"
+                  className="absolute right-0 mt-2 w-60 rounded-2xl bg-white border border-[#DFE7E2] shadow-[0_12px_28px_rgba(6,61,44,0.12)] py-2 z-40"
                 >
-                  {user && (
-                    <div className="px-3.5 py-2 border-b border-[var(--color-border-subtle)]">
-                      <div className="text-xs font-semibold text-[var(--color-text-primary)] truncate">
-                        {user.full_name}
-                      </div>
-                      <div className="text-[11px] text-[var(--color-text-muted)] font-mono mt-0.5">
-                        {user.phone}
-                      </div>
+                  <div className="px-4 py-2.5 border-b border-[#DFE7E2]">
+                    <div className="text-sm font-semibold text-[#172B24] truncate">
+                      {user?.full_name || 'Thương nhân MEKAGREEN'}
                     </div>
-                  )}
+                    <div className="text-xs text-[#52645C] truncate mt-0.5">
+                      {user?.phone || user?.email || 'Tài khoản thu mua'}
+                    </div>
+                  </div>
 
-                  <Link
-                    to="/buyer/profile"
-                    role="menuitem"
-                    onClick={() => setUserMenuOpen(false)}
-                    className="flex items-center justify-between gap-2 px-3.5 py-2 text-sm text-[var(--color-text-primary)] hover:bg-slate-50 transition-colors"
-                  >
-                    <span className="inline-flex items-center gap-2.5">
-                      <User className="w-4 h-4 text-[var(--color-text-muted)] shrink-0" aria-hidden="true" />
+                  <div className="py-1">
+                    <Link
+                      to="/buyer/profile"
+                      role="menuitem"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[#172B24] hover:bg-[#F5F7F6] hover:text-[#063D2C]"
+                    >
+                      <User className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
                       <span>Hồ sơ thương nhân</span>
-                    </span>
-                    {user?.is_profile_completed === false && (
-                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
-                        Chưa xong
-                      </span>
-                    )}
-                  </Link>
+                    </Link>
 
-                  <button
-                    type="button"
-                    role="menuitem"
-                    id="buyer-change-password-menu-btn"
-                    onClick={() => {
-                      setUserMenuOpen(false)
-                      setChangePasswordOpen(true)
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-[var(--color-text-primary)] hover:bg-slate-50 transition-colors cursor-pointer text-left"
-                  >
-                    <KeyRound className="w-4 h-4 text-[var(--color-text-muted)] shrink-0" aria-hidden="true" />
-                    <span>Đổi mật khẩu</span>
-                  </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setUserMenuOpen(false)
+                        setChangePasswordOpen(true)
+                      }}
+                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[#172B24] hover:bg-[#F5F7F6] hover:text-[#063D2C] cursor-pointer text-left"
+                    >
+                      <KeyRound className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
+                      <span>Đổi mật khẩu</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleLogout}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors cursor-pointer text-left"
-                  >
-                    <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>Đăng xuất</span>
-                  </button>
+                    <Link
+                      to="/"
+                      role="menuitem"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[#172B24] hover:bg-[#F5F7F6] hover:text-[#063D2C]"
+                    >
+                      <Globe className="w-4 h-4 text-[#52645C]" aria-hidden="true" />
+                      <span>Về trang chủ MEKAGREEN</span>
+                    </Link>
+                  </div>
+
+                  <div className="pt-1 border-t border-[#DFE7E2]">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => void handleLogout()}
+                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 cursor-pointer text-left"
+                    >
+                      <LogOut className="w-4 h-4" aria-hidden="true" />
+                      <span>Đăng xuất</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -341,12 +504,8 @@ export function BuyerLayout() {
         <main className="flex-1 min-w-0">
           <Suspense
             fallback={
-              <div className="min-h-[50vh] flex flex-col items-center justify-center gap-3 p-8">
-                <div
-                  className="w-8 h-8 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin"
-                  aria-hidden="true"
-                />
-                <span className="text-xs font-medium text-stone-500">Đang tải...</span>
+              <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 text-sm text-[#52645C]">
+                Đang tải dữ liệu Cổng Thương nhân...
               </div>
             }
           >

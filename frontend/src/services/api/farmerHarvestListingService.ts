@@ -1,5 +1,6 @@
 import { apiClient, ensureCsrfCookie } from './client'
 import type { ApiPaginatedResponse } from '../../features/farming/types/apiContract'
+import type { FarmerListingCountsSummary } from '../../types/farmerPortal'
 import type {
   AdminHarvestListing,
   CreateHarvestListingPayload,
@@ -10,16 +11,21 @@ import type {
   UpdateHarvestListingPayload,
 } from '../../types/farmerHarvestListing'
 
+export interface FarmerMyListingsResponse extends ApiPaginatedResponse<FarmerHarvestListing> {
+  summary?: FarmerListingCountsSummary
+}
+
 export const farmerHarvestListingService = {
   // ---- Farmer Harvest Listings CRUD (Role: FARMER) ----
   async getMyListings(params?: {
     moderation_status?: HarvestListingModerationStatus | 'ALL'
     status?: HarvestListingBusinessStatus | 'ALL'
     crop_season_id?: number | string
+    include_terminal?: boolean
     page?: number
     per_page?: number
-  }): Promise<ApiPaginatedResponse<FarmerHarvestListing>> {
-    const query: Record<string, string | number> = {
+  }): Promise<FarmerMyListingsResponse> {
+    const query: Record<string, string | number | boolean> = {
       page: params?.page ?? 1,
       per_page: params?.per_page ?? 30,
     }
@@ -32,8 +38,11 @@ export const farmerHarvestListingService = {
     if (params?.crop_season_id) {
       query.crop_season_id = Number(params.crop_season_id)
     }
+    if (params?.include_terminal) {
+      query.include_terminal = true
+    }
 
-    const res = await apiClient.get<ApiPaginatedResponse<FarmerHarvestListing>>(
+    const res = await apiClient.get<FarmerMyListingsResponse>(
       '/farmer/harvest-listings',
       { params: query },
     )

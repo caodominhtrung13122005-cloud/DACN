@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Lock, Send, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Bookmark, BookmarkCheck, Lock, Send, ShieldCheck } from 'lucide-react'
 import {
   Alert,
   Badge,
@@ -19,6 +19,7 @@ import {
   canSubmitProposalForSupply,
   getSupplyStatusBadgeVariant,
 } from '../utils/buyerSupplyUtils'
+import { buyerPortalService } from '../../../services/api/buyerPortalService'
 import { connectionCoreService } from '../../../services/api/connectionCoreService'
 import type { ProposalPickupMethod } from '../../../types/connectionCore'
 import {
@@ -40,8 +41,10 @@ export interface BuyerSupplyDetailModalProps {
   supply: ApiApprovedHarvestSupply | null
   loading: boolean
   error: string | null
+  isSaved?: boolean
   onClose: () => void
   onOpenProposal: (supply: ApiApprovedHarvestSupply) => void
+  onOpenSave?: (supply: ApiApprovedHarvestSupply) => void
 }
 
 export function BuyerSupplyDetailModal({
@@ -49,14 +52,18 @@ export function BuyerSupplyDetailModal({
   supply,
   loading,
   error,
+  isSaved = false,
   onClose,
   onOpenProposal,
+  onOpenSave,
 }: BuyerSupplyDetailModalProps) {
+  const canPropose = supply ? canSubmitProposalForSupply(supply) : false
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Chi tiết nguồn cung nông sản"
+      title={supply && !canPropose ? 'Chi tiết nguồn cung (Tạm hết khả dụng)' : 'Chi tiết nguồn cung nông sản'}
       size="lg"
     >
       {loading && !supply ? (
@@ -160,10 +167,28 @@ export function BuyerSupplyDetailModal({
             <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-subtle)] space-y-1">
               <div className="text-[var(--color-text-muted)]">Giá tham khảo</div>
               <div className="font-semibold text-[var(--color-text-primary)]">
-                {supply.reference_price || 'Thỏa thuận khi gửi đề nghị'}
+                {supply.reference_price ? (
+                  <>
+                    <span>{supply.reference_price}</span>
+                    {/^\d+([.,]\d+)?$/.test(supply.reference_price.trim()) && (
+                      <span className="text-amber-700 font-medium ml-1">(chưa ghi đơn vị)</span>
+                    )}
+                  </>
+                ) : (
+                  'Thỏa thuận khi gửi đề nghị'
+                )}
               </div>
             </div>
           </div>
+
+          {!canPropose && (
+            <div className="flex items-start gap-2.5 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5">
+              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                Tin nguồn cung này hiện <strong>tạm hết khối lượng khả dụng</strong> (đã được giữ chỗ hoặc cam kết hết). Bạn không thể gửi thêm đề nghị lúc này nhưng có thể lưu theo dõi phòng trường hợp nhà vườn có lượng mở lại.
+              </span>
+            </div>
+          )}
 
           <div className="flex items-start gap-2 text-xs text-[var(--color-text-secondary)] bg-slate-50 border border-[var(--color-border-subtle)] rounded-[var(--radius-md,8px)] px-3.5 py-2.5">
             <Lock className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
@@ -173,21 +198,36 @@ export function BuyerSupplyDetailModal({
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[var(--color-border-subtle)]">
-            <Button type="button" variant="secondary" size="sm" onClick={onClose}>
-              Đóng
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              disabled={!canSubmitProposalForSupply(supply)}
-              icon={<Send className="w-3.5 h-3.5" />}
-              onClick={() => onOpenProposal(supply)}
-              data-testid="detail-modal-propose-btn"
-            >
-              Gửi đề nghị thu mua
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--color-border-subtle)]">
+            <div>
+              {onOpenSave && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  icon={isSaved ? <BookmarkCheck className="w-3.5 h-3.5 text-[#087F5B]" /> : <Bookmark className="w-3.5 h-3.5" />}
+                  onClick={() => onOpenSave(supply)}
+                >
+                  {isSaved ? 'Đã lưu · Sửa ghi chú' : 'Lưu nguồn cung'}
+                </Button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+                Đóng
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={!canPropose}
+                icon={<Send className="w-3.5 h-3.5" />}
+                onClick={() => onOpenProposal(supply)}
+                data-testid="detail-modal-propose-btn"
+              >
+                {canPropose ? 'Gửi đề nghị thu mua' : 'Tạm hết khối lượng'}
+              </Button>
+            </div>
           </div>
         </div>
       ) : null}
@@ -419,6 +459,124 @@ export function BuyerProposalSubmitModal({
           onClose={onClose}
           onSuccess={onSuccess}
         />
+      )}
+    </Modal>
+  )
+}
+
+
+export interface BuyerSaveSupplyModalProps {
+  supply: ApiApprovedHarvestSupply | null
+  isSaved: boolean
+  initialNote?: string | null
+  onClose: () => void
+  onSaved: (listingId: number, saved: boolean, message: string) => void
+}
+
+export function BuyerSaveSupplyModal({
+  supply,
+  isSaved,
+  initialNote,
+  onClose,
+  onSaved,
+}: BuyerSaveSupplyModalProps) {
+  const [note, setNote] = useState(initialNote || '')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const handleSave = async () => {
+    if (!supply || submitting) return
+    setSubmitting(true)
+    setError(null)
+    try {
+      const res = await buyerPortalService.saveListing(supply.id, note.trim() || null)
+      onSaved(supply.id, true, res.message)
+    } catch (err) {
+      const parsed = parseApiValidationError(err, 'Không thể lưu tin nguồn cung. Vui lòng thử lại.')
+      setError(parsed.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleUnsave = async () => {
+    if (!supply || submitting) return
+    setSubmitting(true)
+    setError(null)
+    try {
+      const res = await buyerPortalService.unsaveListing(supply.id)
+      onSaved(supply.id, false, res.message)
+    } catch (err) {
+      const parsed = parseApiValidationError(err, 'Không thể bỏ lưu tin nguồn cung.')
+      setError(parsed.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Modal
+      isOpen={supply !== null}
+      onClose={() => !submitting && onClose()}
+      title={isSaved ? 'Cập nhật nguồn cung đã lưu' : 'Lưu nguồn cung theo dõi'}
+      size="sm"
+    >
+      {supply && (
+        <div className="space-y-4 text-sm">
+          <div className="rounded-xl bg-[#F5F7F6] border border-[#DFE7E2] p-3 text-xs space-y-1">
+            <div className="font-semibold text-[#063D2C]">
+              {[supply.crop_name, supply.variety].filter(Boolean).join(' — ')} ({supply.code})
+            </div>
+            <div className="text-[#52645C]">
+              Còn khả dụng: <strong className="text-[#087F5B]">{formatKgValue(supply.available_quantity_kg)}</strong> ·{' '}
+              {[supply.location?.commune_name, supply.location?.province_name].filter(Boolean).join(', ') || 'Nam Bộ'}
+            </div>
+          </div>
+
+          {error && <Alert variant="error">{error}</Alert>}
+
+          <Textarea
+            label="Ghi chú riêng của bạn (không bắt buộc, tối đa 255 ký tự)"
+            value={note}
+            onChange={(e) => setNote(e.target.value.slice(0, 255))}
+            rows={3}
+            placeholder="VD: Nguồn đạt VietGAP, ưu tiên kiểm tra độ chín trước thu hoạch..."
+            disabled={submitting}
+          />
+
+          <p className="text-[11px] text-[#52645C] leading-relaxed">
+            Lưu nguồn cung chỉ dùng để đánh dấu theo dõi; không giữ chỗ, không trừ khối lượng khả dụng và không gửi đề nghị tự động.
+          </p>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#DFE7E2]">
+            {isSaved ? (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleUnsave()}
+                className="text-xs font-semibold text-red-700 hover:text-red-800 cursor-pointer disabled:opacity-50"
+              >
+                Bỏ lưu tin này
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="secondary" size="sm" disabled={submitting} onClick={onClose}>
+                Đóng
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                loading={submitting}
+                onClick={() => void handleSave()}
+              >
+                {isSaved ? 'Cập nhật ghi chú' : 'Lưu nguồn cung'}
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
     </Modal>
   )

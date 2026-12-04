@@ -12,6 +12,7 @@ import type {
   AdminManagedUserRole,
   AdminModerationLogItem,
   AdminModerationTargetType,
+  AdminReportData,
   AdminUserDetailResponse,
   AdminUserItem,
   AdminUserStatus,
@@ -20,6 +21,13 @@ import type {
 export const adminPortalService = {
   async getDashboard(): Promise<AdminDashboardData> {
     const res = await apiClient.get<{ data: AdminDashboardData }>('/admin/dashboard')
+    return res.data.data
+  },
+
+  async getReports(months: 3 | 6 | 12 = 6): Promise<AdminReportData> {
+    const res = await apiClient.get<{ data: AdminReportData }>('/admin/reports', {
+      params: { months },
+    })
     return res.data.data
   },
 

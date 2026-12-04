@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\MekaAi;
 
+use App\Models\BuyerDemand;
 use App\Models\Crop;
+use App\Models\CropSeason;
+use App\Models\FarmingLog;
+use App\Models\HarvestListing;
 use App\Models\ProductionArea;
 use App\Models\User;
 use Illuminate\Support\Str;
@@ -287,11 +291,15 @@ class AgronomyContextHelper
     }
 
     /**
-     * Build non-sensitive personal orchard & production-area context for an ACTIVE authenticated Farmer.
-     * Strictly excludes exact GPS coordinates (BR-033b), passwords, phone numbers, and Zalo links.
+     * Build non-sensitive personal orchard, production-area, and optional crop-season context for an ACTIVE authenticated Farmer.
+     * Strictly verifies ownership on selectedAreaId / selectedSeasonId and excludes exact GPS coordinates (BR-033b),
+     * passwords, phone numbers, and Zalo links.
      */
-    public static function buildFarmerPersonalContext(?User $user, mixed $selectedAreaId = null): string
-    {
+    public static function buildFarmerPersonalContext(
+        ?User $user,
+        mixed $selectedAreaId = null,
+        mixed $selectedSeasonId = null
+    ): string {
         if (! $user || ! $user->isFarmer()) {
             return '';
         }
@@ -357,6 +365,57 @@ class AgronomyContextHelper
                 $lines[] = "- Vùng trồng nhà vườn đang chọn để hỏi trực tiếp: {$selectedAreaLine}";
             }
 
+            // Optional owned CropSeason context (strictly ownership-checked, read-only, zero PII/GPS)
+            $targetSeasonId = is_numeric($selectedSeasonId) ? (int) $selectedSeasonId : null;
+            if ($targetSeasonId !== null && $targetSeasonId > 0) {
+                $season = CropSeason::query()
+                    ->forFarmer($user->id)
+                    ->with(['productionArea.commune.parent', 'crop'])
+                    ->find($targetSeasonId);
+
+                if ($season instanceof CropSeason) {
+                    $seasonCrop = $season->crop?->common_name ?: ($season->crop_name ?: 'Chưa rõ');
+                    $varietyPart = ! empty($season->variety) ? " ({$season->variety})" : '';
+                    $areaName = $season->productionArea?->name ?: 'Chưa rõ vùng trồng';
+                    $startStr = $season->start_date?->format('d/m/Y') ?: 'Chưa rõ';
+                    $harvestStart = $season->expected_harvest_start?->format('d/m/Y');
+                    $harvestEnd = $season->expected_harvest_end?->format('d/m/Y');
+                    $harvestWindow = implode(' - ', array_filter([$harvestStart, $harvestEnd]));
+                    $harvestPart = $harvestWindow !== '' ? " | Dự kiến thu hoạch: {$harvestWindow}" : '';
+                    $yieldPart = $season->expected_yield_kg !== null
+                        ? " | Sản lượng ước tính: {$season->expected_yield_kg} kg"
+                        : '';
+
+                    $lines[] = sprintf(
+                        '- Mùa vụ nhà vườn đang chọn để hỏi trực tiếp: %s — %s%s | Vùng trồng: %s | Trạng thái: %s | Bắt đầu: %s%s%s',
+                        $season->season_name,
+                        $seasonCrop,
+                        $varietyPart,
+                        $areaName,
+                        $season->status,
+                        $startStr,
+                        $harvestPart,
+                        $yieldPart
+                    );
+
+                    $recentLogs = FarmingLog::query()
+                        ->where('crop_season_id', $season->id)
+                        ->orderByDesc('log_date')
+                        ->orderByDesc('id')
+                        ->limit(3)
+                        ->get();
+
+                    if ($recentLogs->isNotEmpty()) {
+                        $lines[] = '- Nhật ký chăm sóc gần nhất của mùa vụ này (tham khảo, chỉ đọc):';
+                        foreach ($recentLogs as $log) {
+                            $logDate = $log->log_date?->format('d/m/Y') ?: '';
+                            $logTitle = self::truncateText((string) $log->title, 120);
+                            $lines[] = "  * [{$logDate} · {$log->activity_type}] {$logTitle}";
+                        }
+                    }
+                }
+            }
+
             if (count($areaLines) > 0) {
                 $lines[] = '- Danh sách vùng trồng đang hoạt động của nhà vườn (' . count($areaLines) . ' vùng):';
                 foreach ($areaLines as $al) {
@@ -370,6 +429,199 @@ class AgronomyContextHelper
         } catch (Throwable) {
             return '';
         }
+    }
+
+    /**
+     * Build non-sensitive procurement context for an ACTIVE authenticated Buyer (read-only).
+     * Strictly verifies ownership on selectedDemandId, surfaces only publicly approved
+     * HarvestListings with available_quantity_kg > 0, and NEVER exposes Farmer phone, Zalo,
+     * email, private seasons, or exact GPS coordinates.
+     */
+    public static function buildBuyerProcurementContext(
+        ?User $user,
+        mixed $selectedDemandId = null
+    ): string {
+        if (! $user || ! $user->isBuyer()) {
+            return '';
+        }
+        if (isset($user->status) && $user->status !== '' && $user->status !== 'ACTIVE') {
+            return '';
+        }
+
+        try {
+            $profile = $user->relationLoaded('buyerProfile')
+                ? $user->buyerProfile
+                : $user->buyerProfile()->with('commune.parent')->first();
+
+            $lines = [];
+            $headerParts = ['- Vai trò tài khoản: Đơn vị thu mua / Thương nhân'];
+            if ($profile && ! empty($profile->company_name)) {
+                $headerParts[] = 'Đơn vị: ' . self::truncateText((string) $profile->company_name, 100);
+            }
+            if ($profile && ! empty($profile->buyer_type)) {
+                $headerParts[] = 'Loại hình: ' . self::truncateText((string) $profile->buyer_type, 60);
+            }
+            $locName = implode(', ', array_filter([
+                $profile?->commune?->name,
+                $profile?->commune?->parent?->name,
+            ]));
+            if ($locName !== '') {
+                $headerParts[] = "Địa bàn: {$locName}";
+            }
+            $lines[] = implode(' | ', $headerParts);
+
+            if ($profile && ! empty($profile->target_crops)) {
+                $targetCropsText = is_array($profile->target_crops)
+                    ? implode(', ', array_slice(array_filter(array_map('strval', $profile->target_crops)), 0, 10))
+                    : self::truncateText((string) $profile->target_crops, 160);
+                if ($targetCropsText !== '') {
+                    $lines[] = '- Nông sản quan tâm theo hồ sơ: ' . $targetCropsText;
+                }
+            }
+
+            $selectedDemand = null;
+            $targetDemandId = is_numeric($selectedDemandId) ? (int) $selectedDemandId : null;
+            if ($targetDemandId !== null && $targetDemandId > 0) {
+                $found = BuyerDemand::query()
+                    ->forBuyer($user->id)
+                    ->with(['province', 'commune.parent', 'crop'])
+                    ->find($targetDemandId);
+                if ($found instanceof BuyerDemand) {
+                    $selectedDemand = $found;
+                }
+            }
+
+            $openDemands = BuyerDemand::query()
+                ->forBuyer($user->id)
+                ->where('status', BuyerDemand::STATUS_OPEN)
+                ->with(['province', 'commune.parent', 'crop'])
+                ->orderBy('needed_from_date', 'asc')
+                ->orderByDesc('id')
+                ->limit(5)
+                ->get();
+
+            if ($selectedDemand !== null) {
+                $lines[] = '- Nhu cầu thu mua thương nhân đang chọn để hỏi trực tiếp: ' . self::formatDemandSummaryLine($selectedDemand);
+            }
+
+            if ($openDemands->isNotEmpty()) {
+                $lines[] = '- Các nhu cầu thu mua đang mở của thương nhân (' . $openDemands->count() . ' nhu cầu):';
+                foreach ($openDemands as $demand) {
+                    $lines[] = '  * ' . self::formatDemandSummaryLine($demand);
+                }
+            } else {
+                $lines[] = '- Nhu cầu thu mua đang mở: Chưa có nhu cầu đang mở trên hệ thống.';
+            }
+
+            // Suggest up to 5 publicly approved, available HarvestListings (strictly publicVisible, zero private GPS/contact)
+            $cropHints = [];
+            if ($selectedDemand !== null && ! empty($selectedDemand->crop_name)) {
+                $cropHints[] = mb_strtolower(trim((string) $selectedDemand->crop_name));
+            }
+            foreach ($openDemands as $d) {
+                if (! empty($d->crop_name)) {
+                    $cropHints[] = mb_strtolower(trim((string) $d->crop_name));
+                }
+            }
+            $cropHints = array_values(array_unique(array_filter($cropHints)));
+
+            $suppliesQuery = HarvestListing::query()
+                ->publicVisible()
+                ->where('available_quantity_kg', '>', 0)
+                ->whereIn('status', [
+                    HarvestListing::STATUS_AVAILABLE,
+                    HarvestListing::STATUS_PARTIALLY_COMMITTED,
+                ])
+                ->with([
+                    'farmer.farmerProfile',
+                    'cropSeason.productionArea.commune.parent',
+                ])
+                ->orderBy('expected_harvest_date', 'asc')
+                ->orderByDesc('id');
+
+            $matchedSupplies = collect();
+            if (count($cropHints) > 0) {
+                $matchedSupplies = (clone $suppliesQuery)
+                    ->whereHas('cropSeason', function ($q) use ($cropHints) {
+                        $q->where(function ($sub) use ($cropHints) {
+                            foreach ($cropHints as $hint) {
+                                $like = '%' . addcslashes($hint, '\\%_') . '%';
+                                $sub->orWhereRaw('LOWER(crop_name) LIKE ?', [$like]);
+                            }
+                        });
+                    })
+                    ->limit(5)
+                    ->get();
+            }
+
+            if ($matchedSupplies->isEmpty()) {
+                $matchedSupplies = $suppliesQuery->limit(5)->get();
+            }
+
+            if ($matchedSupplies->isNotEmpty()) {
+                $lines[] = '- Một số tin nguồn cung đã kiểm duyệt đang mở kết nối trên MEKAGREEN (tham khảo, chỉ đọc, không chứa SĐT/Zalo/GPS):';
+                foreach ($matchedSupplies as $listing) {
+                    $season = $listing->cropSeason;
+                    $area = $season?->productionArea;
+                    $loc = implode(', ', array_filter([
+                        $area?->commune?->name,
+                        $area?->commune?->parent?->name,
+                    ]));
+                    $std = ! empty($area?->farming_standard) ? " | Tiêu chuẩn: {$area->farming_standard}" : '';
+                    $harvestDate = $listing->expected_harvest_date?->format('d/m/Y') ?: 'Chưa rõ';
+                    $avail = number_format((float) $listing->available_quantity_kg, 0, ',', '.');
+                    $variety = ! empty($season?->variety) ? " ({$season->variety})" : '';
+                    $refPrice = ! empty($listing->reference_price)
+                        ? ' | Giá tham khảo nhà vườn ghi: ' . self::truncateText((string) $listing->reference_price, 60)
+                        : '';
+                    $lines[] = sprintf(
+                        '  * [%s] %s%s — Còn khả dụng: %s kg | Thu hoạch dự kiến: %s | Địa bàn: %s%s%s',
+                        $listing->code,
+                        $season?->crop_name ?: 'Nông sản',
+                        $variety,
+                        $avail,
+                        $harvestDate,
+                        $loc !== '' ? $loc : 'Nam Bộ',
+                        $std,
+                        $refPrice
+                    );
+                }
+            }
+
+            $lines[] = '- Lưu ý nguyên tắc: Chỉ tư vấn tham khảo dựa trên dữ liệu công khai đã duyệt; không bịa giá thị trường, không tiết lộ SĐT/Zalo/GPS riêng tư của nhà vườn và không tự gửi đề nghị hay xác nhận thỏa thuận.';
+
+            return "\n\nHồ sơ & Ngữ cảnh thu mua thực tế của thương nhân đang đăng nhập (chỉ đọc, đã ẩn toàn bộ thông tin liên hệ và tọa độ GPS riêng tư của nhà vườn):\n" . implode("\n", $lines);
+        } catch (Throwable) {
+            return '';
+        }
+    }
+
+    private static function formatDemandSummaryLine(BuyerDemand $demand): string
+    {
+        $variety = ! empty($demand->variety) ? " ({$demand->variety})" : '';
+        $qty = number_format((float) $demand->required_quantity_kg, 0, ',', '.');
+        $from = $demand->needed_from_date?->format('d/m/Y') ?: '';
+        $to = $demand->needed_to_date?->format('d/m/Y') ?: '';
+        $window = implode(' - ', array_filter([$from, $to]));
+        $loc = implode(', ', array_filter([
+            $demand->commune?->name,
+            $demand->province?->name ?? $demand->commune?->parent?->name,
+        ]));
+        $quality = ! empty($demand->quality_requirements)
+            ? ' | Yêu cầu chất lượng: ' . self::truncateText((string) $demand->quality_requirements, 120)
+            : '';
+
+        return sprintf(
+            '[%s] %s — %s%s | Cần: %s kg | Thời gian: %s | Khu vực: %s%s',
+            $demand->code,
+            self::truncateText((string) $demand->title, 90),
+            $demand->crop_name,
+            $variety,
+            $qty,
+            $window !== '' ? $window : 'Linh hoạt',
+            $loc !== '' ? $loc : 'Toàn Nam Bộ',
+            $quality
+        );
     }
 
     /**

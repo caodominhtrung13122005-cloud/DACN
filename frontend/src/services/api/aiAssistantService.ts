@@ -159,6 +159,15 @@ export const aiAssistantService = {
     if (payload.clientRequestId?.trim()) {
       requestBody.client_request_id = payload.clientRequestId.trim()
     }
+    if (typeof payload.productionAreaId === 'number' && payload.productionAreaId > 0) {
+      requestBody.production_area_id = payload.productionAreaId
+    }
+    if (typeof payload.cropSeasonId === 'number' && payload.cropSeasonId > 0) {
+      requestBody.crop_season_id = payload.cropSeasonId
+    }
+    if (typeof payload.buyerDemandId === 'number' && payload.buyerDemandId > 0) {
+      requestBody.buyer_demand_id = payload.buyerDemandId
+    }
     if (trimmedImage) {
       requestBody.image_data_url = trimmedImage
     }

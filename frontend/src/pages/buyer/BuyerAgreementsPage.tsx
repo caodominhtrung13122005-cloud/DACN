@@ -26,6 +26,8 @@ import {
   Textarea,
 } from '../../components/ui'
 import type { BadgeVariant } from '../../components/ui'
+import { SOUTHERN_CROP_CATALOG } from '../../data/farming/cropCatalog'
+import { CropCatalogIcon } from '../../features/farming/components/CropCatalogIcon'
 import {
   ACTOR_ROLE_LABELS,
   AGREEMENT_STATUS_DISPLAY,
@@ -35,7 +37,9 @@ import {
   formatViDateTime,
   getPickupMethodLabel,
 } from '../../features/farming/constants/farmerLabels'
+import { normalizeVietnameseSearch } from '../../features/farming/utils/searchUtils'
 import { connectionCoreService } from '../../services/api/connectionCoreService'
+import { buyerDemandService } from '../../services/api/buyerDemandService'
 import type { ApiPaginationMeta } from '../../features/farming/types/apiContract'
 import type {
   AgreementStatus,
@@ -63,6 +67,79 @@ function getAgreementQuantityNote(status: AgreementStatus): string {
       return 'Đã hoàn tất (giữ nguyên khối lượng cam kết)'
     case 'CANCELLED':
       return 'Đã giải phóng khối lượng giữ chỗ về nguồn cung'
+  }
+}
+
+function resolveAgreementCropSlug(cropName?: string | null): string | null {
+  if (!cropName) return null
+  const normalized = normalizeVietnameseSearch(cropName)
+  if (!normalized) return null
+  const matched = SOUTHERN_CROP_CATALOG.find((item) => {
+    const candidates = [item.name, ...item.aliases].map(normalizeVietnameseSearch)
+    return candidates.some(
+      (c) => c === normalized || normalized.includes(c) || c.includes(normalized),
+    )
+  })
+  return matched?.slug ?? null
+}
+
+function isPureNumericPriceWithoutUnit(raw?: string | null): boolean {
+  if (!raw) return false
+  return /^\d+([.,]\d+)?$/.test(raw.trim())
+}
+
+function getAgreementTurnCue(agreement: ApiProcurementAgreement): {
+  tone: 'amber' | 'emerald' | 'slate'
+  text: string
+} {
+  if (agreement.status === 'PENDING_CONFIRMATION') {
+    if (agreement.buyer_confirmed_at === null && agreement.farmer_confirmed_at !== null) {
+      return {
+        tone: 'amber',
+        text: 'Nhà vườn đã xác nhận — Đang chờ bạn bấm Xác nhận thỏa thuận để chốt cam kết và mở liên hệ.',
+      }
+    }
+    if (agreement.buyer_confirmed_at === null) {
+      return {
+        tone: 'amber',
+        text: 'Cần bạn và nhà vườn cùng xác nhận thỏa thuận để chốt cam kết và mở thông tin liên hệ.',
+      }
+    }
+    return {
+      tone: 'slate',
+      text: 'Bạn đã xác nhận — Đang chờ nhà vườn xác nhận để chốt cam kết và mở thông tin liên hệ.',
+    }
+  }
+
+  if (agreement.status === 'CONFIRMED') {
+    if (agreement.buyer_completed_at === null && agreement.farmer_completed_at !== null) {
+      return {
+        tone: 'amber',
+        text: 'Nhà vườn đã xác nhận hoàn tất — Đang chờ bạn xác nhận hoàn tất giao nhận.',
+      }
+    }
+    if (agreement.buyer_completed_at !== null && agreement.farmer_completed_at === null) {
+      return {
+        tone: 'emerald',
+        text: 'Bạn đã xác nhận hoàn tất — Đang chờ nhà vườn xác nhận để đóng thỏa thuận.',
+      }
+    }
+    return {
+      tone: 'emerald',
+      text: 'Hai bên đã chốt cam kết — Bạn có thể xem liên hệ nhà vườn và xác nhận hoàn tất sau khi giao nhận.',
+    }
+  }
+
+  if (agreement.status === 'COMPLETED') {
+    return {
+      tone: 'emerald',
+      text: 'Thỏa thuận đã hoàn tất (cả hai bên đã xác nhận).',
+    }
+  }
+
+  return {
+    tone: 'slate',
+    text: 'Thỏa thuận đã hủy — Khối lượng giữ chỗ đã được giải phóng về nguồn cung.',
   }
 }
 
@@ -108,6 +185,14 @@ export function BuyerAgreementsPage() {
   const [loadingLogs, setLoadingLogs] = useState<boolean>(false)
   const [logsError, setLogsError] = useState<string | null>(null)
 
+  // KPI Summary (Figma 35:1302)
+  const [agreementKpi, setAgreementKpi] = useState({
+    pending_confirmation: 0,
+    confirmed: 0,
+    completed: 0,
+    total_committed_quantity_kg: '0.00',
+  })
+
   const reqSeqRef = useRef(0)
 
   const fetchAgreements = useCallback(async (filter: AgreementStatus | 'ALL', pageNum: number = 1) => {
@@ -117,14 +202,25 @@ export function BuyerAgreementsPage() {
     setLoadError(null)
 
     try {
-      const res = await connectionCoreService.getBuyerAgreements({
-        status: filter,
-        page: pageNum,
-        per_page: 20,
-      })
+      const [res, dash] = await Promise.all([
+        connectionCoreService.getBuyerAgreements({
+          status: filter,
+          page: pageNum,
+          per_page: 20,
+        }),
+        buyerDemandService.getBuyerDashboard().catch(() => null),
+      ])
       if (reqSeqRef.current !== reqId) return
       setAgreements(res.data ?? [])
       setAgreementsMeta(res.meta ?? null)
+      if (dash?.agreements) {
+        setAgreementKpi({
+          pending_confirmation: dash.agreements.pending_confirmation,
+          confirmed: dash.agreements.confirmed,
+          completed: dash.agreements.completed,
+          total_committed_quantity_kg: dash.agreements.total_committed_quantity_kg,
+        })
+      }
     } catch (err) {
       if (reqSeqRef.current !== reqId) return
       const parsed = parseApiValidationError(
@@ -348,14 +444,14 @@ export function BuyerAgreementsPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[var(--color-border-subtle)] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
         <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--color-text-primary)] tracking-tight">
+          <h1 className="font-heading text-2xl sm:text-[30px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
             Thỏa thuận &amp; Kết nối nhà vườn
           </h1>
-          <p className="text-sm text-[var(--color-text-muted)] mt-1">
+          <p className="text-sm text-slate-600 mt-1">
             Xác nhận thỏa thuận hai chiều, theo dõi khối lượng giữ chỗ/cam kết và mở thông tin liên
             hệ trực tiếp của nhà vườn sau khi cả hai bên xác nhận.
           </p>
@@ -367,11 +463,55 @@ export function BuyerAgreementsPage() {
           size="sm"
           onClick={() => void fetchAgreements(statusFilter)}
           disabled={loading}
-          icon={<RefreshCw className="w-4 h-4" />}
-          className="self-start sm:self-center shrink-0"
+          icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}
+          className="self-start sm:self-center shrink-0 rounded-xl min-h-[40px]"
         >
           Làm mới dữ liệu
         </Button>
+      </div>
+
+      {/* 4 KPI Cards + 4-Step Connection Flow Strip (Figma 35:1302) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5">
+          <div className="text-xs font-medium text-[#52645C]">Chờ xác nhận 2 phía</div>
+          <div className="font-heading text-2xl font-extrabold text-amber-700 mt-1 tabular-nums">
+            {agreementKpi.pending_confirmation}
+          </div>
+        </div>
+        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5">
+          <div className="text-xs font-medium text-[#52645C]">Đã xác nhận cam kết</div>
+          <div className="font-heading text-2xl font-extrabold text-[#087F5B] mt-1 tabular-nums">
+            {agreementKpi.confirmed}
+          </div>
+        </div>
+        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5">
+          <div className="text-xs font-medium text-[#52645C]">Đã hoàn tất 2 phía</div>
+          <div className="font-heading text-2xl font-extrabold text-[#063D2C] mt-1 tabular-nums">
+            {agreementKpi.completed}
+          </div>
+        </div>
+        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5">
+          <div className="text-xs font-medium text-[#52645C]">Tổng khối lượng cam kết</div>
+          <div className="font-heading text-2xl font-extrabold text-[#087F5B] mt-1 tabular-nums">
+            {formatKgValue(agreementKpi.total_committed_quantity_kg)}
+          </div>
+        </div>
+      </div>
+
+      <div className="rounded-2xl bg-white border border-[#DFE7E2] px-4 py-3 grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        {[
+          { step: '01', text: 'Nhà vườn chấp nhận đề nghị' },
+          { step: '02', text: 'Hai bên cùng xác nhận thỏa thuận' },
+          { step: '03', text: 'Mở liên hệ nhà vườn có kiểm soát' },
+          { step: '04', text: 'Xác nhận hoàn tất 2 phía' },
+        ].map((item) => (
+          <div key={item.step} className="flex items-center gap-2 text-[#172B24]">
+            <span className="w-6 h-6 rounded-lg bg-[#E6F3EB] text-[#087F5B] font-bold inline-flex items-center justify-center shrink-0">
+              {item.step}
+            </span>
+            <span className="font-medium leading-snug">{item.text}</span>
+          </div>
+        ))}
       </div>
 
       {/* Feedback Banner */}
@@ -390,9 +530,9 @@ export function BuyerAgreementsPage() {
         </Alert>
       )}
 
-      {/* Filter Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="w-full sm:w-64">
+      {/* Compact Filter Bar */}
+      <div className="rounded-2xl border border-slate-200/90 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+        <div className="w-full sm:w-72">
           <Select
             id="buyer-agreement-status-filter"
             aria-label="Lọc theo trạng thái thỏa thuận"
@@ -409,8 +549,8 @@ export function BuyerAgreementsPage() {
             <option value="CANCELLED">Đã hủy</option>
           </Select>
         </div>
-        <div className="text-xs text-[var(--color-text-muted)]">
-          Hiển thị {agreements.length} thỏa thuận
+        <div className="text-xs text-slate-500 tabular-nums shrink-0">
+          Hiển thị <strong className="text-[#063D2C]">{agreements.length}</strong> thỏa thuận
         </div>
       </div>
 
@@ -442,18 +582,18 @@ export function BuyerAgreementsPage() {
 
       {/* Empty */}
       {!loading && !loadError && agreements.length === 0 && (
-        <Card>
+        <Card className="rounded-2xl border-slate-200/90">
           <CardContent className="p-8 text-center space-y-3">
-            <div className="w-11 h-11 rounded-full bg-emerald-50 text-[var(--color-brand-primary)] flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-2xl bg-[#E8F5EC] text-[#087F5B] flex items-center justify-center mx-auto">
               <FileCheck2 className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="space-y-1">
-              <h2 className="text-base font-semibold text-[var(--color-text-primary)]">
+              <h2 className="font-heading text-base font-bold text-[#063D2C]">
                 {statusFilter === 'ALL'
                   ? 'Chưa có thỏa thuận thu mua nào'
                   : 'Không có thỏa thuận nào ở trạng thái đã chọn'}
               </h2>
-              <p className="text-sm text-[var(--color-text-muted)] max-w-md mx-auto">
+              <p className="text-sm text-slate-600 max-w-md mx-auto">
                 {statusFilter === 'ALL'
                   ? 'Thỏa thuận sẽ được khởi tạo ngay khi nhà vườn chấp nhận đề nghị thu mua của bạn.'
                   : 'Thử chuyển bộ lọc sang "Tất cả trạng thái thỏa thuận" để xem đầy đủ.'}
@@ -481,7 +621,7 @@ export function BuyerAgreementsPage() {
         </Card>
       )}
 
-      {/* Agreements List */}
+      {/* Agreements List (1-column, clear dual-party confirmation & contact-reveal guard) */}
       {!loading && !loadError && agreements.length > 0 && (
         <div data-testid="buyer-agreements-list" className="space-y-4">
           {agreements.map((agreement) => {
@@ -497,59 +637,79 @@ export function BuyerAgreementsPage() {
               agreement.buyer_completed_at === null
             const canCancel = agreement.status === 'PENDING_CONFIRMATION'
             const listing = agreement.listing_summary
+            const cropSlug = resolveAgreementCropSlug(agreement.agreed_crop_name)
+            const turnCue = getAgreementTurnCue(agreement)
 
             return (
               <Card
                 key={agreement.id}
                 data-testid={`buyer-agreement-card-${agreement.id}`}
-                className="overflow-hidden"
+                className={`rounded-2xl shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden transition-colors duration-150 ${
+                  canBuyerConfirm
+                    ? 'border-amber-300/90'
+                    : agreement.status === 'CONFIRMED'
+                      ? 'border-[#B7DFC4]'
+                      : 'border-slate-200/90'
+                }`}
               >
-                <CardContent className="p-5 space-y-4">
-                  {/* Top Row */}
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-mono font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                          {agreement.code}
-                        </span>
-                        <h2 className="font-heading text-base font-bold text-[var(--color-text-primary)]">
+                {/* Turn-clarity Status Cue Bar (clearly states WHO needs to act next) */}
+                <div
+                  className={`px-4 sm:px-5 py-2 border-b text-xs flex flex-wrap items-center justify-between gap-2 ${
+                    turnCue.tone === 'amber'
+                      ? 'bg-amber-50/80 border-amber-200/70 text-amber-950'
+                      : turnCue.tone === 'emerald'
+                        ? 'bg-[#E8F5EC]/75 border-[#CBEAD5] text-[#063D2C]'
+                        : 'bg-slate-50/90 border-slate-200/70 text-slate-600'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <Badge variant={statusMeta.variant} size="sm">
+                      {statusMeta.label}
+                    </Badge>
+                    <span className="font-medium leading-snug">{turnCue.text}</span>
+                  </div>
+                  <span className="text-[11px] font-mono font-semibold opacity-85 shrink-0">
+                    {agreement.code}
+                  </span>
+                </div>
+
+                <CardContent className="p-4 sm:p-5 space-y-3.5">
+                  {/* Top Row: Identity + Guarded Actions */}
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <div className="w-11 h-11 rounded-2xl bg-[#FAFAF7] border border-emerald-900/10 flex items-center justify-center shrink-0">
+                        {cropSlug ? (
+                          <CropCatalogIcon slug={cropSlug} className="w-8 h-8" />
+                        ) : (
+                          <Sprout className="w-5 h-5 text-[#087F5B]" aria-hidden="true" />
+                        )}
+                      </div>
+
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <h2 className="font-heading text-base sm:text-[17px] font-bold text-[#063D2C] leading-snug">
                           {agreement.agreed_crop_name} — {agreement.agreed_variety}
                         </h2>
-                        <Badge variant={statusMeta.variant} size="sm">
-                          {statusMeta.label}
-                        </Badge>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-text-muted)]">
-                        <span className="inline-flex items-center gap-1 font-medium text-[var(--color-text-secondary)]">
-                          <Sprout className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
-                          <span>{agreement.farmer_summary.farm_name}</span>
-                          {agreement.farmer_summary.farming_standard && (
-                            <span className="text-emerald-700">
-                              · {agreement.farmer_summary.farming_standard}
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                          <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                            <span>{agreement.farmer_summary.farm_name}</span>
+                            {agreement.farmer_summary.farming_standard && (
+                              <span className="text-[#087F5B]">
+                                · {agreement.farmer_summary.farming_standard}
+                              </span>
+                            )}
+                          </span>
+                          {listing?.code && (
+                            <span className="inline-flex items-center gap-1 text-slate-500 font-mono">
+                              <Package className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
+                              <span>Tin {listing.code}</span>
                             </span>
                           )}
-                        </span>
-                        {listing?.code && (
-                          <span className="inline-flex items-center gap-1">
-                            <Package className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-                            <span>Tin {listing.code}</span>
-                          </span>
-                        )}
+                        </div>
                       </div>
                     </div>
 
-                    {/* Actions (Dual-party confirm & dual-party completion) */}
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => void handleOpenDetail(agreement)}
-                        icon={<Eye className="w-3.5 h-3.5" />}
-                      >
-                        Chi tiết
-                      </Button>
-
+                    {/* Actions (Dual-party confirm, Contact Reveal Guard, Dual-party completion) */}
+                    <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
                       {canBuyerConfirm && (
                         <Button
                           type="button"
@@ -558,22 +718,9 @@ export function BuyerAgreementsPage() {
                           onClick={() => setConfirmTarget(agreement)}
                           icon={<CheckCircle2 className="w-3.5 h-3.5" />}
                           data-testid={`buyer-confirm-agreement-btn-${agreement.id}`}
+                          className="min-h-[38px] px-3.5 rounded-xl"
                         >
                           Xác nhận thỏa thuận
-                        </Button>
-                      )}
-
-                      {canCancel && (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => handleOpenCancel(agreement)}
-                          icon={<XCircle className="w-3.5 h-3.5 text-red-600" />}
-                          className="text-red-700 border-red-200 hover:bg-red-50"
-                          data-testid={`buyer-cancel-agreement-btn-${agreement.id}`}
-                        >
-                          Hủy thỏa thuận
                         </Button>
                       )}
 
@@ -585,6 +732,7 @@ export function BuyerAgreementsPage() {
                           onClick={() => void handleOpenContactModal(agreement, true)}
                           icon={<Phone className="w-3.5 h-3.5" />}
                           data-testid={`buyer-open-contact-btn-${agreement.id}`}
+                          className="min-h-[38px] px-3.5 rounded-xl"
                         >
                           Xem liên hệ nhà vườn
                         </Button>
@@ -596,43 +744,80 @@ export function BuyerAgreementsPage() {
                           variant="secondary"
                           size="sm"
                           onClick={() => setCompleteTarget(agreement)}
-                          icon={<FileCheck2 className="w-3.5 h-3.5 text-emerald-700" />}
-                          className="text-emerald-800 border-emerald-300 hover:bg-emerald-50"
+                          icon={<FileCheck2 className="w-3.5 h-3.5 text-[#087F5B]" />}
+                          className="min-h-[38px] px-3 rounded-xl text-[#063D2C] border-[#B7DFC4] hover:bg-[#E8F5EC]/60"
                           data-testid={`buyer-complete-agreement-btn-${agreement.id}`}
                         >
                           Xác nhận hoàn tất
                         </Button>
                       )}
+
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void handleOpenDetail(agreement)}
+                        icon={<Eye className="w-3.5 h-3.5" />}
+                        className="min-h-[38px] px-3 rounded-xl"
+                      >
+                        Chi tiết
+                      </Button>
+
+                      {canCancel && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => handleOpenCancel(agreement)}
+                          icon={<XCircle className="w-3.5 h-3.5 text-red-600" />}
+                          className="min-h-[38px] px-3 rounded-xl text-red-700 border-red-200 hover:bg-red-50"
+                          data-testid={`buyer-cancel-agreement-btn-${agreement.id}`}
+                        >
+                          Hủy thỏa thuận
+                        </Button>
+                      )}
                     </div>
                   </div>
 
-                  {/* Compact Dual-Party Progress Strip */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-[var(--radius-md,8px)] bg-slate-50/90 border border-slate-200/70 text-xs">
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  {/* Dual-Party Confirmation & Completion Progress Strip */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#FAFAF7] border border-slate-200/80 text-xs">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
                       <span className="inline-flex items-center gap-1.5">
                         <CheckCircle2
                           className={`w-3.5 h-3.5 shrink-0 ${
-                            agreement.buyer_confirmed_at ? 'text-emerald-600' : 'text-slate-300'
+                            agreement.buyer_confirmed_at ? 'text-[#087F5B]' : 'text-amber-500'
                           }`}
                           aria-hidden="true"
                         />
                         <span className="text-slate-700">
-                          Thương nhân:{' '}
-                          <strong className={agreement.buyer_confirmed_at ? 'text-emerald-800' : 'text-slate-500 font-medium'}>
-                            {agreement.buyer_confirmed_at ? 'Đã xác nhận' : 'Chưa xác nhận'}
+                          Thương nhân (bạn):{' '}
+                          <strong
+                            className={
+                              agreement.buyer_confirmed_at
+                                ? 'text-[#063D2C]'
+                                : 'text-amber-800 font-semibold'
+                            }
+                          >
+                            {agreement.buyer_confirmed_at ? 'Đã xác nhận' : 'Chờ bạn xác nhận'}
                           </strong>
                         </span>
                       </span>
                       <span className="inline-flex items-center gap-1.5">
                         <CheckCircle2
                           className={`w-3.5 h-3.5 shrink-0 ${
-                            agreement.farmer_confirmed_at ? 'text-emerald-600' : 'text-slate-300'
+                            agreement.farmer_confirmed_at ? 'text-[#087F5B]' : 'text-slate-300'
                           }`}
                           aria-hidden="true"
                         />
                         <span className="text-slate-700">
                           Nhà vườn:{' '}
-                          <strong className={agreement.farmer_confirmed_at ? 'text-emerald-800' : 'text-slate-500 font-medium'}>
+                          <strong
+                            className={
+                              agreement.farmer_confirmed_at
+                                ? 'text-[#063D2C]'
+                                : 'text-slate-500 font-medium'
+                            }
+                          >
                             {agreement.farmer_confirmed_at ? 'Đã xác nhận' : 'Chưa xác nhận'}
                           </strong>
                         </span>
@@ -642,14 +827,14 @@ export function BuyerAgreementsPage() {
                           <FileCheck2
                             className={`w-3.5 h-3.5 shrink-0 ${
                               agreement.buyer_completed_at && agreement.farmer_completed_at
-                                ? 'text-emerald-600'
+                                ? 'text-[#087F5B]'
                                 : 'text-slate-400'
                             }`}
                             aria-hidden="true"
                           />
                           <span className="text-slate-700">
                             Hoàn tất:{' '}
-                            <strong className="text-slate-900">
+                            <strong className="text-[#063D2C]">
                               TN {agreement.buyer_completed_at ? '✓' : '—'} · NV{' '}
                               {agreement.farmer_completed_at ? '✓' : '—'}
                             </strong>
@@ -669,7 +854,7 @@ export function BuyerAgreementsPage() {
                       <button
                         type="button"
                         onClick={() => void handleOpenContactModal(agreement, false)}
-                        className="inline-flex items-center gap-1 font-semibold text-emerald-800 hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 font-semibold text-[#087F5B] hover:text-[#063D2C] cursor-pointer"
                       >
                         <History className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Lịch sử mở liên hệ</span>
@@ -677,42 +862,52 @@ export function BuyerAgreementsPage() {
                     )}
                   </div>
 
-                  {/* Terms */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
-                    <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-subtle)]">
-                      <div className="text-xs text-[var(--color-text-muted)]">Khối lượng</div>
-                      <div className="font-heading text-base font-bold text-[var(--color-text-primary)] tabular-nums mt-0.5">
+                  {/* Terms Band (compact 4-col inline strip instead of 4 separate boxes) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-xl bg-white border border-slate-200/80 px-4 py-3 text-xs sm:text-sm">
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Khối lượng thỏa thuận</div>
+                      <div className="font-heading text-base font-extrabold text-[#063D2C] tabular-nums mt-0.5">
                         {formatKgValue(agreement.agreed_quantity_kg)}
                       </div>
                     </div>
 
-                    <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-subtle)]">
-                      <div className="text-xs text-[var(--color-text-muted)]">Giá thống nhất</div>
-                      <div className="font-heading text-base font-bold text-[var(--color-text-primary)] mt-0.5">
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Giá &amp; Quy cách</div>
+                      <div className="font-heading text-base font-bold text-[#063D2C] mt-0.5">
                         {agreement.agreed_price}
+                        {isPureNumericPriceWithoutUnit(agreement.agreed_price) && (
+                          <span className="font-sans text-xs font-medium text-amber-700 ml-1">
+                            (chưa ghi đơn vị)
+                          </span>
+                        )}
                       </div>
-                      <div className="text-xs text-[var(--color-text-muted)] mt-0.5 truncate" title={agreement.agreed_packaging}>
+                      <div
+                        className="text-xs text-slate-500 mt-0.5 truncate"
+                        title={agreement.agreed_packaging}
+                      >
                         {agreement.agreed_packaging}
                       </div>
                     </div>
 
-                    <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-subtle)]">
-                      <div className="text-xs text-[var(--color-text-muted)]">Nhận hàng</div>
-                      <div className="font-semibold text-[var(--color-text-primary)] tabular-nums mt-0.5">
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Nhận hàng</div>
+                      <div className="font-semibold text-[#063D2C] tabular-nums mt-0.5">
                         {formatViDate(agreement.agreed_pickup_date)}
                       </div>
-                      <div className="text-xs text-[var(--color-text-muted)] mt-0.5">
+                      <div className="text-xs text-slate-500 mt-0.5">
                         {getPickupMethodLabel(agreement.agreed_pickup_method)}
                       </div>
                     </div>
 
                     {listing && (
-                      <div className="p-3 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-subtle)]">
-                        <div className="text-xs text-[var(--color-text-muted)]">Còn khả dụng</div>
-                        <div className="font-heading text-base font-bold text-emerald-800 tabular-nums mt-0.5">
+                      <div>
+                        <div className="text-[11px] font-medium text-slate-500">
+                          Nguồn cung còn khả dụng
+                        </div>
+                        <div className="font-heading text-base font-bold text-[#087F5B] tabular-nums mt-0.5">
                           {formatKgValue(listing.available_quantity_kg)}
                         </div>
-                        <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5 tabular-nums">
+                        <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
                           Giữ chỗ {formatKgValue(listing.reserved_quantity_kg)} · Cam kết{' '}
                           {formatKgValue(listing.committed_quantity_kg)}
                         </div>
@@ -721,7 +916,7 @@ export function BuyerAgreementsPage() {
                   </div>
 
                   {agreement.status === 'CANCELLED' && (
-                    <div className="text-xs text-red-900 bg-red-50/70 border border-red-200 rounded-[var(--radius-md,8px)] px-3.5 py-2.5 space-y-1">
+                    <div className="text-xs text-red-900 bg-red-50/70 border border-red-200 rounded-xl px-3.5 py-2.5 space-y-1">
                       <div>
                         <strong>
                           Đã hủy bởi{' '}
@@ -835,6 +1030,11 @@ export function BuyerAgreementsPage() {
                 <div className="text-xs text-[var(--color-text-muted)]">Mức giá thống nhất</div>
                 <div className="font-semibold text-[var(--color-text-primary)] mt-0.5">
                   {detailAgreement.agreed_price}
+                  {isPureNumericPriceWithoutUnit(detailAgreement.agreed_price) && (
+                    <span className="text-xs font-medium text-amber-700 ml-1">
+                      (chưa ghi đơn vị)
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)]">

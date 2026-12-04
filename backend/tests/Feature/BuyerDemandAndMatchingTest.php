@@ -690,13 +690,21 @@ class BuyerDemandAndMatchingTest extends TestCase
             'province_code' => null,
         ])->assertStatus(422)->assertJsonValidationErrors(['commune_code']);
 
-        // Clearing both province_code & commune_code resets moderation cleanly
+        // Clearing both province_code & commune_code on a CLOSED demand keeps APPROVED (GĐ6 fix: never auto-reset CLOSED demands to PENDING)
         $this->patchJson("/api/buyer/demands/{$demandId}", [
             'province_code' => null,
             'commune_code' => null,
         ])->assertStatus(200)
             ->assertJsonPath('data.province_code', null)
             ->assertJsonPath('data.commune_code', null)
+            ->assertJsonPath('data.moderation_status', 'APPROVED');
+
+        // Reopening to OPEN with a substantive edit resets moderation cleanly to PENDING for Admin re-review
+        $this->patchJson("/api/buyer/demands/{$demandId}", [
+            'status' => 'OPEN',
+            'notes' => 'Mở lại nhu cầu và cập nhật thông tin',
+        ])->assertStatus(200)
+            ->assertJsonPath('data.status', 'OPEN')
             ->assertJsonPath('data.moderation_status', 'PENDING');
 
         // P1-1: Terminal states FULFILLED and CANCELLED cannot be edited or reopened

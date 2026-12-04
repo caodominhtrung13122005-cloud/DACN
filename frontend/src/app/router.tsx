@@ -22,6 +22,8 @@ const NotFoundPage = lazy(() => import('../pages/NotFoundPage'))
 // Lazy-loaded farmer routes & layout
 const FarmerLayout = lazy(() => import('../layouts/FarmerLayout'))
 const FarmerPlaceholderPage = lazy(() => import('../pages/farmer/FarmerPlaceholderPage'))
+const FarmerReportsPage = lazy(() => import('../pages/farmer/FarmerReportsPage'))
+const FarmerCalendarPage = lazy(() => import('../pages/farmer/FarmerCalendarPage'))
 const FarmerProfilePage = lazy(() => import('../pages/farmer/FarmerProfilePage'))
 const ProductionAreaListPage = lazy(() => import('../pages/farmer/ProductionAreaListPage'))
 const ProductionAreaCreatePage = lazy(() => import('../pages/farmer/ProductionAreaCreatePage'))
@@ -34,6 +36,10 @@ const FarmerProposalsPage = lazy(() => import('../pages/farmer/FarmerProposalsPa
 // Lazy-loaded buyer routes & layout
 const BuyerLayout = lazy(() => import('../layouts/BuyerLayout'))
 const BuyerPlaceholderPage = lazy(() => import('../pages/buyer/BuyerPlaceholderPage'))
+const BuyerReportsPage = lazy(() => import('../pages/buyer/BuyerReportsPage'))
+const BuyerSavedSuppliesPage = lazy(() => import('../pages/buyer/BuyerSavedSuppliesPage'))
+const BuyerMatchesPage = lazy(() => import('../pages/buyer/BuyerMatchesPage'))
+const BuyerCalendarPage = lazy(() => import('../pages/buyer/BuyerCalendarPage'))
 const BuyerProfilePage = lazy(() => import('../pages/buyer/BuyerProfilePage'))
 const BuyerDemandsPage = lazy(() => import('../pages/buyer/BuyerDemandsPage'))
 const BuyerSupplyPage = lazy(() => import('../pages/buyer/BuyerSupplyPage'))
@@ -43,10 +49,12 @@ const BuyerAgreementsPage = lazy(() => import('../pages/buyer/BuyerAgreementsPag
 // Lazy-loaded admin & dev routes
 const AdminLayout = lazy(() => import('../layouts/AdminLayout'))
 const AdminDashboardPage = lazy(() => import('../pages/admin/AdminDashboardPage'))
+const AdminReportsPage = lazy(() => import('../pages/admin/AdminReportsPage'))
 const AdminUsersPage = lazy(() => import('../pages/admin/AdminUsersPage'))
 const AdminModerationPage = lazy(() => import('../pages/admin/AdminModerationPage'))
 const AdminCropsPage = lazy(() => import('../pages/admin/AdminCropsPage'))
 const AdminConnectionsPage = lazy(() => import('../pages/admin/AdminConnectionsPage'))
+const AdminModerationLogsPage = lazy(() => import('../pages/admin/AdminModerationLogsPage'))
 const DevPrimitivesPreviewPage = import.meta.env.DEV
   ? lazy(() => import('../pages/dev/DevPrimitivesPreviewPage'))
   : null
@@ -98,6 +106,8 @@ export const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <FarmerPlaceholderPage /> },
+      { path: 'reports', element: <FarmerReportsPage /> },
+      { path: 'calendar', element: <FarmerCalendarPage /> },
       { path: 'profile', element: <FarmerProfilePage /> },
       { path: 'production-areas', element: <ProductionAreaListPage /> },
       { path: 'production-areas/new', element: <ProductionAreaCreatePage /> },
@@ -105,7 +115,10 @@ export const router = createBrowserRouter([
       { path: 'seasons', element: <FarmerSeasonsPage /> },
       { path: 'logs', element: <FarmerLogsPage /> },
       { path: 'output-support', element: <FarmerOutputSupportPage /> },
+      { path: 'supply', element: <Navigate to="/farmer/output-support?tab=listings" replace /> },
+      { path: 'demands', element: <Navigate to="/farmer/output-support?tab=matches" replace /> },
       { path: 'proposals', element: <FarmerProposalsPage /> },
+      { path: 'agreements', element: <Navigate to="/farmer/proposals?tab=agreements" replace /> },
       { path: '*', element: <FarmerPlaceholderPage /> },
     ],
   },
@@ -120,6 +133,11 @@ export const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <BuyerPlaceholderPage /> },
+      { path: 'reports', element: <BuyerReportsPage /> },
+      { path: 'saved', element: <BuyerSavedSuppliesPage /> },
+      { path: 'matches', element: <BuyerMatchesPage /> },
+      { path: 'map', element: <Navigate to="/map" replace /> },
+      { path: 'calendar', element: <BuyerCalendarPage /> },
       { path: 'profile', element: <BuyerProfilePage /> },
       { path: 'demands', element: <BuyerDemandsPage /> },
       { path: 'supply', element: <BuyerSupplyPage /> },
@@ -140,10 +158,12 @@ export const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <AdminDashboardPage /> },
+      { path: 'reports', element: <AdminReportsPage /> },
       { path: 'users', element: <AdminUsersPage /> },
       { path: 'moderation', element: <AdminModerationPage /> },
       { path: 'crops', element: <AdminCropsPage /> },
       { path: 'connections', element: <AdminConnectionsPage /> },
+      { path: 'logs', element: <AdminModerationLogsPage /> },
       { path: '*', element: <AdminDashboardPage /> },
     ],
   },

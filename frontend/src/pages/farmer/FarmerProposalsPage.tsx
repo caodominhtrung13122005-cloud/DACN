@@ -250,6 +250,11 @@ export function FarmerProposalsPage() {
   )
 
   useEffect(() => {
+    const nextTab: PageTab = searchParams.get('tab') === 'agreements' ? 'agreements' : 'proposals'
+    void Promise.resolve().then(() => setActiveTab(nextTab))
+  }, [searchParams])
+
+  useEffect(() => {
     void Promise.resolve().then(() => fetchProposals(proposalStatusFilter, proposalsPage))
   }, [fetchProposals, proposalStatusFilter, proposalsPage])
 
@@ -643,16 +648,17 @@ export function FarmerProposalsPage() {
     confirmedAgreementCount !== null ? pendingAgreementCount + confirmedAgreementCount : null
 
   return (
-    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#DFE7E2] pb-5">
         <div>
-          <h1 className="font-heading text-2xl sm:text-[30px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
-            Đề nghị &amp; Cam kết thu mua
+          <h1 className="font-heading text-2xl sm:text-[30px] font-bold text-[#063D2C] tracking-[-0.02em]">
+            {activeTab === 'agreements' ? 'Thỏa thuận cam kết' : 'Đề nghị thu mua'}
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
-            Tiếp nhận đề nghị từ thương nhân, xác nhận thỏa thuận hai chiều và mở thông tin liên hệ
-            khi cả hai bên đã thống nhất.
+          <p className="text-sm text-[#52645C] mt-1">
+            {activeTab === 'agreements'
+              ? 'Theo dõi xác nhận hai bên, khối lượng cam kết và mở thông tin liên hệ khi đủ điều kiện.'
+              : 'Tiếp nhận và phản hồi đề nghị thu mua từ thương nhân cho các tin nguồn cung đã duyệt.'}
           </p>
         </div>
 

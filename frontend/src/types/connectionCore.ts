@@ -175,6 +175,8 @@ export interface CreatePurchaseProposalPayload {
   note?: string | null
 }
 
+import type { ApiApprovedHarvestSupply } from '../features/farming/types/apiContract'
+
 export interface ApiBuyerDashboardData {
   demands: {
     total: number
@@ -182,6 +184,7 @@ export interface ApiBuyerDashboardData {
     pending_moderation: number
     approved_open: number
     rejected: number
+    closed_or_cancelled?: number
   }
   proposals: {
     total: number
@@ -199,8 +202,19 @@ export interface ApiBuyerDashboardData {
     cancelled: number
     active_count: number
     total_committed_quantity_kg: string
+    confirmed_committed_quantity_kg?: string
+    completed_quantity_kg?: string
     total_reserved_quantity_kg: string
   }
+  saved_listings_count?: number
+  action_required?: {
+    pending_proposals: number
+    agreements_waiting_my_confirm: number
+    upcoming_pickups_7d: number
+  }
+  has_activity?: boolean
+  featured_supplies?: Array<ApiApprovedHarvestSupply & { is_saved?: boolean }>
+  upcoming_pickups?: ApiProcurementAgreement[]
   recent_proposals: ApiPurchaseProposal[]
   recent_agreements: ApiProcurementAgreement[]
 }

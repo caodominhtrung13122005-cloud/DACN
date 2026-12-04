@@ -31,6 +31,9 @@ export interface AiCropQuestionRequest {
   conversationHistory?: AiConversationTurnSummary[]
   conversationId?: number | null
   clientRequestId?: string
+  productionAreaId?: number | null
+  cropSeasonId?: number | null
+  buyerDemandId?: number | null
 }
 
 export interface AiReferenceSource {

@@ -4,16 +4,19 @@ namespace App\Services;
 
 use App\Models\AdministrativeUnit;
 use App\Models\BuyerDemand;
+use App\Models\BuyerSavedListing;
 use App\Models\Crop;
 use App\Models\CropSeason;
 use App\Models\HarvestListing;
 use App\Models\ProcurementAgreement;
 use App\Models\PurchaseProposal;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -37,8 +40,18 @@ class BuyerDemandService
         'notes',
     ];
 
+    /** @var array<int, string> */
+    public const TERMINAL_DEMAND_STATUSES = [
+        BuyerDemand::STATUS_CLOSED,
+        BuyerDemand::STATUS_CANCELLED,
+        BuyerDemand::STATUS_FULFILLED,
+    ];
+
     /**
      * List demands owned by a specific Buyer.
+     * When filtering moderation_status=PENDING without an explicit status filter,
+     * terminal business statuses (CLOSED, CANCELLED, FULFILLED) are excluded to stay
+     * consistent with KPI counts and the Admin moderation queue.
      *
      * @param  array{status?: string|null, moderation_status?: string|null}  $filters
      */
@@ -50,15 +63,53 @@ class BuyerDemandService
             ->orderByDesc('created_at')
             ->orderByDesc('id');
 
-        if (! empty($filters['status']) && $filters['status'] !== 'ALL') {
+        $hasExplicitStatus = ! empty($filters['status']) && $filters['status'] !== 'ALL';
+        if ($hasExplicitStatus) {
             $query->where('status', (string) $filters['status']);
         }
 
         if (! empty($filters['moderation_status']) && $filters['moderation_status'] !== 'ALL') {
-            $query->where('moderation_status', (string) $filters['moderation_status']);
+            $modStatus = (string) $filters['moderation_status'];
+            $query->where('moderation_status', $modStatus);
+
+            if ($modStatus === BuyerDemand::MODERATION_PENDING && ! $hasExplicitStatus) {
+                $query->whereNotIn('status', self::TERMINAL_DEMAND_STATUSES);
+            }
         }
 
         return $query->paginate($perPage);
+    }
+
+    /**
+     * Single source of truth for Buyer demand KPI counts across Dashboard, Demands list, and Reports.
+     * Strictly excludes CLOSED, CANCELLED, and FULFILLED from pending_moderation.
+     *
+     * @return array{total: int, open: int, pending_moderation: int, approved_open: int, rejected: int, closed_or_cancelled: int}
+     */
+    public function summarizeCountsForBuyer(User $buyer): array
+    {
+        $today = now()->toDateString();
+
+        $counts = BuyerDemand::query()
+            ->forBuyer($buyer->id)
+            ->selectRaw("
+                COUNT(*) as total,
+                SUM(CASE WHEN status = 'OPEN' THEN 1 ELSE 0 END) as open_count,
+                SUM(CASE WHEN moderation_status = 'PENDING' AND status NOT IN ('CLOSED', 'CANCELLED', 'FULFILLED') THEN 1 ELSE 0 END) as pending_moderation,
+                SUM(CASE WHEN moderation_status = 'APPROVED' AND status = 'OPEN' AND (needed_to_date IS NULL OR needed_to_date >= ?) THEN 1 ELSE 0 END) as approved_open,
+                SUM(CASE WHEN moderation_status = 'REJECTED' THEN 1 ELSE 0 END) as rejected_count,
+                SUM(CASE WHEN status IN ('CLOSED', 'CANCELLED', 'FULFILLED') THEN 1 ELSE 0 END) as closed_or_cancelled
+            ", [$today])
+            ->first();
+
+        return [
+            'total' => (int) ($counts->total ?? 0),
+            'open' => (int) ($counts->open_count ?? 0),
+            'pending_moderation' => (int) ($counts->pending_moderation ?? 0),
+            'approved_open' => (int) ($counts->approved_open ?? 0),
+            'rejected' => (int) ($counts->rejected_count ?? 0),
+            'closed_or_cancelled' => (int) ($counts->closed_or_cancelled ?? 0),
+        ];
     }
 
     /**
@@ -362,21 +413,10 @@ class BuyerDemandService
      */
     public function getDashboardSummaryForBuyer(User $buyer): array
     {
-        $demandsBase = BuyerDemand::query()->forBuyer($buyer->id);
         $proposalsBase = PurchaseProposal::query()->forBuyer($buyer->id);
         $agreementsBase = ProcurementAgreement::query()->forBuyer($buyer->id);
 
-        $today = now()->toDateString();
-
-        $demandCounts = (clone $demandsBase)
-            ->selectRaw("
-                COUNT(*) as total,
-                SUM(CASE WHEN status = 'OPEN' THEN 1 ELSE 0 END) as open_count,
-                SUM(CASE WHEN moderation_status = 'PENDING' THEN 1 ELSE 0 END) as pending_moderation,
-                SUM(CASE WHEN moderation_status = 'APPROVED' AND status = 'OPEN' AND (needed_to_date IS NULL OR needed_to_date >= ?) THEN 1 ELSE 0 END) as approved_open,
-                SUM(CASE WHEN moderation_status = 'REJECTED' THEN 1 ELSE 0 END) as rejected_count
-            ", [$today])
-            ->first();
+        $demandSummary = $this->summarizeCountsForBuyer($buyer);
 
         $proposalCounts = (clone $proposalsBase)
             ->selectRaw("
@@ -393,10 +433,13 @@ class BuyerDemandService
             ->selectRaw("
                 COUNT(*) as total,
                 SUM(CASE WHEN status = 'PENDING_CONFIRMATION' THEN 1 ELSE 0 END) as pending_confirmation,
+                SUM(CASE WHEN status = 'PENDING_CONFIRMATION' AND buyer_confirmed_at IS NULL THEN 1 ELSE 0 END) as waiting_my_confirm,
                 SUM(CASE WHEN status = 'CONFIRMED' THEN 1 ELSE 0 END) as confirmed_count,
                 SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) as completed_count,
                 SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END) as cancelled_count,
                 COALESCE(SUM(CASE WHEN status IN ('CONFIRMED', 'COMPLETED') THEN agreed_quantity_kg ELSE 0 END), 0) as committed_kg,
+                COALESCE(SUM(CASE WHEN status = 'CONFIRMED' THEN agreed_quantity_kg ELSE 0 END), 0) as confirmed_only_kg,
+                COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN agreed_quantity_kg ELSE 0 END), 0) as completed_only_kg,
                 COALESCE(SUM(CASE WHEN status = 'PENDING_CONFIRMATION' THEN agreed_quantity_kg ELSE 0 END), 0) as reserved_kg
             ")
             ->first();
@@ -415,19 +458,65 @@ class BuyerDemandService
             ->limit(5)
             ->get();
 
+        $savedListingIds = Schema::hasTable('buyer_saved_listings')
+            ? BuyerSavedListing::query()
+                ->forBuyer($buyer->id)
+                ->pluck('harvest_listing_id')
+                ->map(fn ($id) => (int) $id)
+                ->all()
+            : [];
+
+        $featuredSupplies = HarvestListing::query()
+            ->publicVisible()
+            ->where('available_quantity_kg', '>', 0)
+            ->whereIn('status', [
+                HarvestListing::STATUS_AVAILABLE,
+                HarvestListing::STATUS_PARTIALLY_COMMITTED,
+            ])
+            ->with([
+                'farmer.farmerProfile',
+                'cropSeason.productionArea.commune.parent',
+            ])
+            ->orderBy('expected_harvest_date', 'asc')
+            ->orderByDesc('id')
+            ->limit(4)
+            ->get();
+
+        $todayStr = CarbonImmutable::today()->format('Y-m-d');
+        $in7DaysStr = CarbonImmutable::today()->addDays(7)->format('Y-m-d');
+
+        $upcomingPickups = (clone $agreementsBase)
+            ->whereIn('status', [
+                ProcurementAgreement::STATUS_CONFIRMED,
+                ProcurementAgreement::STATUS_PENDING_CONFIRMATION,
+            ])
+            ->whereNotNull('agreed_pickup_date')
+            ->whereDate('agreed_pickup_date', '>=', $todayStr)
+            ->with(ProcurementAgreementService::DETAIL_RELATIONS)
+            ->orderBy('agreed_pickup_date', 'asc')
+            ->orderByDesc('id')
+            ->limit(4)
+            ->get();
+
+        $upcomingPickups7dCount = (clone $agreementsBase)
+            ->whereIn('status', [
+                ProcurementAgreement::STATUS_CONFIRMED,
+                ProcurementAgreement::STATUS_PENDING_CONFIRMATION,
+            ])
+            ->whereNotNull('agreed_pickup_date')
+            ->whereDate('agreed_pickup_date', '>=', $todayStr)
+            ->whereDate('agreed_pickup_date', '<=', $in7DaysStr)
+            ->count();
+
         $pendingConf = (int) ($agreementCounts->pending_confirmation ?? 0);
         $confirmed = (int) ($agreementCounts->confirmed_count ?? 0);
+        $proposalsTotal = (int) ($proposalCounts->total ?? 0);
+        $agreementsTotal = (int) ($agreementCounts->total ?? 0);
 
         return [
-            'demands' => [
-                'total' => (int) ($demandCounts->total ?? 0),
-                'open' => (int) ($demandCounts->open_count ?? 0),
-                'pending_moderation' => (int) ($demandCounts->pending_moderation ?? 0),
-                'approved_open' => (int) ($demandCounts->approved_open ?? 0),
-                'rejected' => (int) ($demandCounts->rejected_count ?? 0),
-            ],
+            'demands' => $demandSummary,
             'proposals' => [
-                'total' => (int) ($proposalCounts->total ?? 0),
+                'total' => $proposalsTotal,
                 'pending' => (int) ($proposalCounts->pending_count ?? 0),
                 'accepted' => (int) ($proposalCounts->accepted_count ?? 0),
                 'rejected' => (int) ($proposalCounts->rejected_count ?? 0),
@@ -435,15 +524,27 @@ class BuyerDemandService
                 'expired' => (int) ($proposalCounts->expired_count ?? 0),
             ],
             'agreements' => [
-                'total' => (int) ($agreementCounts->total ?? 0),
+                'total' => $agreementsTotal,
                 'pending_confirmation' => $pendingConf,
                 'confirmed' => $confirmed,
                 'completed' => (int) ($agreementCounts->completed_count ?? 0),
                 'cancelled' => (int) ($agreementCounts->cancelled_count ?? 0),
                 'active_count' => $pendingConf + $confirmed,
                 'total_committed_quantity_kg' => number_format((float) ($agreementCounts->committed_kg ?? 0), 2, '.', ''),
+                'confirmed_committed_quantity_kg' => number_format((float) ($agreementCounts->confirmed_only_kg ?? 0), 2, '.', ''),
+                'completed_quantity_kg' => number_format((float) ($agreementCounts->completed_only_kg ?? 0), 2, '.', ''),
                 'total_reserved_quantity_kg' => number_format((float) ($agreementCounts->reserved_kg ?? 0), 2, '.', ''),
             ],
+            'saved_listings_count' => count($savedListingIds),
+            'saved_listing_ids' => $savedListingIds,
+            'action_required' => [
+                'pending_proposals' => (int) ($proposalCounts->pending_count ?? 0),
+                'agreements_waiting_my_confirm' => (int) ($agreementCounts->waiting_my_confirm ?? 0),
+                'upcoming_pickups_7d' => $upcomingPickups7dCount,
+            ],
+            'has_activity' => ($demandSummary['total'] + $proposalsTotal + $agreementsTotal) > 0,
+            'featured_supplies' => $featuredSupplies,
+            'upcoming_pickups' => $upcomingPickups,
             'recent_proposals' => $recentProposals,
             'recent_agreements' => $recentAgreements,
         ];
@@ -512,13 +613,23 @@ class BuyerDemandService
             }
         }
 
-        DB::transaction(function () use ($demand, $payload, $substantiveEdited) {
+        $resultingStatus = (string) ($payload['status'] ?? $demand->status);
+        $wasClosed = $demand->status === BuyerDemand::STATUS_CLOSED;
+
+        DB::transaction(function () use ($demand, $payload, $substantiveEdited, $resultingStatus, $wasClosed) {
             $demand->fill($payload);
 
-            if ($substantiveEdited && in_array($demand->moderation_status, [
-                BuyerDemand::MODERATION_APPROVED,
-                BuyerDemand::MODERATION_REJECTED,
-            ], true)) {
+            // Only reset moderation_status back to PENDING when the demand will be OPEN
+            // and substantive fields changed (never re-queue CLOSED/CANCELLED/FULFILLED demands).
+            $shouldResetModeration = $substantiveEdited
+                && $resultingStatus === BuyerDemand::STATUS_OPEN
+                && ! ($wasClosed && $resultingStatus === BuyerDemand::STATUS_CLOSED)
+                && in_array($demand->moderation_status, [
+                    BuyerDemand::MODERATION_APPROVED,
+                    BuyerDemand::MODERATION_REJECTED,
+                ], true);
+
+            if ($shouldResetModeration) {
                 $demand->moderation_status = BuyerDemand::MODERATION_PENDING;
                 $demand->moderated_by = null;
                 $demand->moderated_at = null;

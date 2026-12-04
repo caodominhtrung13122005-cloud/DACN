@@ -3,74 +3,24 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\BuyerDemand;
-use App\Models\HarvestListing;
 use App\Models\ModerationLog;
-use App\Models\ProcurementAgreement;
-use App\Models\PurchaseProposal;
-use App\Models\User;
+use App\Services\AdminReportService;
 use Illuminate\Http\JsonResponse;
 
 class AdminDashboardController extends Controller
 {
+    public function __construct(
+        private readonly AdminReportService $adminReportService
+    ) {}
+
     /**
-     * Real-data system overview for Admin P0 Dashboard.
+     * Real-data system overview for Admin Dashboard.
+     * Shares core aggregates with AdminReportService so Dashboard & Reports numbers always match 100%.
      * Endpoint: GET /api/admin/dashboard
      */
     public function index(): JsonResponse
     {
-        $userStats = User::query()
-            ->selectRaw("
-                COUNT(*) as total,
-                SUM(CASE WHEN role = 'FARMER' THEN 1 ELSE 0 END) as farmers_total,
-                SUM(CASE WHEN role = 'FARMER' AND status = 'ACTIVE' THEN 1 ELSE 0 END) as farmers_active,
-                SUM(CASE WHEN role = 'FARMER' AND status = 'SUSPENDED' THEN 1 ELSE 0 END) as farmers_suspended,
-                SUM(CASE WHEN role = 'BUYER' THEN 1 ELSE 0 END) as buyers_total,
-                SUM(CASE WHEN role = 'BUYER' AND status = 'ACTIVE' THEN 1 ELSE 0 END) as buyers_active,
-                SUM(CASE WHEN role = 'BUYER' AND status = 'SUSPENDED' THEN 1 ELSE 0 END) as buyers_suspended,
-                SUM(CASE WHEN role = 'ADMIN' THEN 1 ELSE 0 END) as admins_total
-            ")
-            ->first();
-
-        $listingStats = HarvestListing::query()
-            ->selectRaw("
-                COUNT(*) as total,
-                SUM(CASE WHEN moderation_status = 'PENDING' THEN 1 ELSE 0 END) as pending_count,
-                SUM(CASE WHEN moderation_status = 'APPROVED' THEN 1 ELSE 0 END) as approved_count,
-                SUM(CASE WHEN moderation_status = 'HIDDEN' THEN 1 ELSE 0 END) as hidden_count,
-                SUM(CASE WHEN moderation_status = 'REJECTED' THEN 1 ELSE 0 END) as rejected_count
-            ")
-            ->first();
-
-        $demandStats = BuyerDemand::query()
-            ->selectRaw("
-                COUNT(*) as total,
-                SUM(CASE WHEN moderation_status = 'PENDING' THEN 1 ELSE 0 END) as pending_count,
-                SUM(CASE WHEN moderation_status = 'APPROVED' THEN 1 ELSE 0 END) as approved_count,
-                SUM(CASE WHEN moderation_status = 'HIDDEN' THEN 1 ELSE 0 END) as hidden_count,
-                SUM(CASE WHEN moderation_status = 'REJECTED' THEN 1 ELSE 0 END) as rejected_count
-            ")
-            ->first();
-
-        $proposalStats = PurchaseProposal::query()
-            ->selectRaw("
-                COUNT(*) as total,
-                SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) as pending_count,
-                SUM(CASE WHEN status = 'ACCEPTED' THEN 1 ELSE 0 END) as accepted_count
-            ")
-            ->first();
-
-        $agreementStats = ProcurementAgreement::query()
-            ->selectRaw("
-                COUNT(*) as total,
-                SUM(CASE WHEN status = 'PENDING_CONFIRMATION' THEN 1 ELSE 0 END) as pending_confirmation,
-                SUM(CASE WHEN status = 'CONFIRMED' THEN 1 ELSE 0 END) as confirmed_count,
-                SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) as completed_count,
-                SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END) as cancelled_count,
-                COALESCE(SUM(CASE WHEN status IN ('CONFIRMED', 'COMPLETED') THEN agreed_quantity_kg ELSE 0 END), 0) as committed_kg,
-                COALESCE(SUM(CASE WHEN status = 'PENDING_CONFIRMATION' THEN agreed_quantity_kg ELSE 0 END), 0) as reserved_kg
-            ")
-            ->first();
+        $core = $this->adminReportService->getCoreSummaries();
 
         $recentLogs = ModerationLog::query()
             ->with('admin:id,full_name')
@@ -90,44 +40,39 @@ class AdminDashboardController extends Controller
             ->values()
             ->all();
 
-        $pendingListings = (int) ($listingStats->pending_count ?? 0);
-        $pendingDemands = (int) ($demandStats->pending_count ?? 0);
-        $pendingConf = (int) ($agreementStats->pending_confirmation ?? 0);
-        $confirmed = (int) ($agreementStats->confirmed_count ?? 0);
-
         return response()->json([
             'data' => [
                 'accounts' => [
-                    'total' => (int) ($userStats->total ?? 0),
-                    'farmers_total' => (int) ($userStats->farmers_total ?? 0),
-                    'farmers_active' => (int) ($userStats->farmers_active ?? 0),
-                    'farmers_suspended' => (int) ($userStats->farmers_suspended ?? 0),
-                    'buyers_total' => (int) ($userStats->buyers_total ?? 0),
-                    'buyers_active' => (int) ($userStats->buyers_active ?? 0),
-                    'buyers_suspended' => (int) ($userStats->buyers_suspended ?? 0),
-                    'admins_total' => (int) ($userStats->admins_total ?? 0),
+                    'total' => $core['accounts']['total'],
+                    'farmers_total' => $core['accounts']['farmers_total'],
+                    'farmers_active' => $core['accounts']['farmers_active'],
+                    'farmers_suspended' => $core['accounts']['farmers_suspended'],
+                    'buyers_total' => $core['accounts']['buyers_total'],
+                    'buyers_active' => $core['accounts']['buyers_active'],
+                    'buyers_suspended' => $core['accounts']['buyers_suspended'],
+                    'admins_total' => $core['accounts']['admins_total'],
                 ],
                 'moderation' => [
-                    'pending_listings' => $pendingListings,
-                    'approved_listings' => (int) ($listingStats->approved_count ?? 0),
-                    'hidden_listings' => (int) ($listingStats->hidden_count ?? 0),
-                    'pending_demands' => $pendingDemands,
-                    'approved_demands' => (int) ($demandStats->approved_count ?? 0),
-                    'hidden_demands' => (int) ($demandStats->hidden_count ?? 0),
-                    'total_pending' => $pendingListings + $pendingDemands,
+                    'pending_listings' => $core['moderation']['pending_listings'],
+                    'approved_listings' => $core['moderation']['approved_listings'],
+                    'hidden_listings' => $core['moderation']['hidden_listings'],
+                    'pending_demands' => $core['moderation']['pending_demands'],
+                    'approved_demands' => $core['moderation']['approved_demands'],
+                    'hidden_demands' => $core['moderation']['hidden_demands'],
+                    'total_pending' => $core['moderation']['total_pending'],
                 ],
                 'connections' => [
-                    'proposals_total' => (int) ($proposalStats->total ?? 0),
-                    'proposals_pending' => (int) ($proposalStats->pending_count ?? 0),
-                    'proposals_accepted' => (int) ($proposalStats->accepted_count ?? 0),
-                    'agreements_total' => (int) ($agreementStats->total ?? 0),
-                    'agreements_pending_confirmation' => $pendingConf,
-                    'agreements_confirmed' => $confirmed,
-                    'agreements_completed' => (int) ($agreementStats->completed_count ?? 0),
-                    'agreements_cancelled' => (int) ($agreementStats->cancelled_count ?? 0),
-                    'agreements_active' => $pendingConf + $confirmed,
-                    'total_committed_quantity_kg' => number_format((float) ($agreementStats->committed_kg ?? 0), 2, '.', ''),
-                    'total_reserved_quantity_kg' => number_format((float) ($agreementStats->reserved_kg ?? 0), 2, '.', ''),
+                    'proposals_total' => $core['connections']['proposals_total'],
+                    'proposals_pending' => $core['connections']['proposals_pending'],
+                    'proposals_accepted' => $core['connections']['proposals_accepted'],
+                    'agreements_total' => $core['connections']['agreements_total'],
+                    'agreements_pending_confirmation' => $core['connections']['agreements_pending_confirmation'],
+                    'agreements_confirmed' => $core['connections']['agreements_confirmed'],
+                    'agreements_completed' => $core['connections']['agreements_completed'],
+                    'agreements_cancelled' => $core['connections']['agreements_cancelled'],
+                    'agreements_active' => $core['connections']['agreements_active'],
+                    'total_committed_quantity_kg' => $core['connections']['total_committed_quantity_kg'],
+                    'total_reserved_quantity_kg' => $core['connections']['total_reserved_quantity_kg'],
                 ],
                 'recent_moderation_logs' => $recentLogs,
             ],

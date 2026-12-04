@@ -116,6 +116,10 @@ class CropSeasonService
             if ($substantiveSupplyEdited) {
                 HarvestListing::query()
                     ->where('crop_season_id', $season->id)
+                    ->whereNotIn('status', [
+                        HarvestListing::STATUS_CANCELLED,
+                        HarvestListing::STATUS_CLOSED,
+                    ])
                     ->whereIn('moderation_status', [
                         HarvestListing::MODERATION_APPROVED,
                         HarvestListing::MODERATION_REJECTED,

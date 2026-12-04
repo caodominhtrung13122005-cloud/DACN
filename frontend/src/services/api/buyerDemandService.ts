@@ -10,6 +10,7 @@ import type {
   UpdateBuyerDemandPayload,
 } from '../../features/farming/types/apiContract'
 import type { ApiBuyerDashboardData } from '../../types/connectionCore'
+import type { BuyerDemandSummaryCounts } from '../../types/buyerPortal'
 
 export const buyerDemandService = {
   // ---- Buyer Demands CRUD (Role: BUYER) ----
@@ -18,16 +19,18 @@ export const buyerDemandService = {
     moderation_status?: BuyerDemandModerationStatus | 'ALL'
     page?: number
     per_page?: number
-  }): Promise<ApiPaginatedResponse<ApiBuyerDemand>> {
+  }): Promise<ApiPaginatedResponse<ApiBuyerDemand> & { summary?: BuyerDemandSummaryCounts }> {
     const query: Record<string, string | number> = {
       page: params?.page ?? 1,
       per_page: params?.per_page ?? 50,
     }
-    if (params?.status && params.status !== 'ALL') query.status = params.status
-    if (params?.moderation_status && params.moderation_status !== 'ALL') {
+    if (params?.status && params?.status !== 'ALL') query.status = params.status
+    if (params?.moderation_status && params?.moderation_status !== 'ALL') {
       query.moderation_status = params.moderation_status
     }
-    const res = await apiClient.get<ApiPaginatedResponse<ApiBuyerDemand>>('/buyer/demands', {
+    const res = await apiClient.get<
+      ApiPaginatedResponse<ApiBuyerDemand> & { summary?: BuyerDemandSummaryCounts }
+    >('/buyer/demands', {
       params: query,
     })
     return res.data
@@ -74,7 +77,7 @@ export const buyerDemandService = {
     q?: string
     page?: number
     per_page?: number
-  }): Promise<ApiPaginatedResponse<ApiApprovedHarvestSupply>> {
+  }): Promise<ApiPaginatedResponse<ApiApprovedHarvestSupply> & { saved_listing_ids?: number[] }> {
     const query: Record<string, string | number | boolean> = {
       page: params?.page ?? 1,
       per_page: params?.per_page ?? 20,
@@ -119,10 +122,9 @@ export const buyerDemandService = {
     if (params?.only_available) query.only_available = 1
     if (params?.q && params.q.trim() !== '') query.q = params.q.trim()
 
-    const res = await apiClient.get<ApiPaginatedResponse<ApiApprovedHarvestSupply>>(
-      '/buyer/approved-supplies',
-      { params: query },
-    )
+    const res = await apiClient.get<
+      ApiPaginatedResponse<ApiApprovedHarvestSupply> & { saved_listing_ids?: number[] }
+    >('/buyer/approved-supplies', { params: query })
     return res.data
   },
 

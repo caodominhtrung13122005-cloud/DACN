@@ -28,6 +28,16 @@ class FarmerHarvestListingService
         'reference_price',
     ];
 
+    /**
+     * Business statuses that are terminal / no longer actionable for pending moderation counts.
+     *
+     * @var array<int, string>
+     */
+    public const TERMINAL_STATUSES = [
+        HarvestListing::STATUS_CANCELLED,
+        HarvestListing::STATUS_CLOSED,
+    ];
+
     /** @var array<int, string> */
     private const DETAIL_RELATIONS = [
         'cropSeason.productionArea.commune.parent',
@@ -36,8 +46,11 @@ class FarmerHarvestListingService
 
     /**
      * List harvest listings belonging strictly to the authenticated Farmer.
+     * When filtering moderation_status = PENDING without an explicit terminal status,
+     * CANCELLED and CLOSED listings are excluded by default so the pending queue matches
+     * Admin moderation and Farmer KPI counts. Full history remains queryable via ALL or status=CANCELLED/CLOSED.
      *
-     * @param  array{moderation_status?: string|null, status?: string|null, crop_season_id?: int|null}  $filters
+     * @param  array{moderation_status?: string|null, status?: string|null, crop_season_id?: int|null, include_terminal?: bool}  $filters
      */
     public function listForFarmer(User $farmer, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
@@ -47,12 +60,28 @@ class FarmerHarvestListingService
             ->orderByDesc('created_at')
             ->orderByDesc('id');
 
-        if (! empty($filters['moderation_status']) && $filters['moderation_status'] !== 'ALL') {
-            $query->where('moderation_status', (string) $filters['moderation_status']);
+        $moderationStatus = ! empty($filters['moderation_status']) && $filters['moderation_status'] !== 'ALL'
+            ? (string) $filters['moderation_status']
+            : null;
+        $businessStatus = ! empty($filters['status']) && $filters['status'] !== 'ALL'
+            ? (string) $filters['status']
+            : null;
+        $includeTerminal = (bool) ($filters['include_terminal'] ?? false);
+
+        if ($moderationStatus !== null) {
+            $query->where('moderation_status', $moderationStatus);
+
+            if (
+                $moderationStatus === HarvestListing::MODERATION_PENDING
+                && $businessStatus === null
+                && ! $includeTerminal
+            ) {
+                $query->whereNotIn('status', self::TERMINAL_STATUSES);
+            }
         }
 
-        if (! empty($filters['status']) && $filters['status'] !== 'ALL') {
-            $query->where('status', (string) $filters['status']);
+        if ($businessStatus !== null) {
+            $query->where('status', $businessStatus);
         }
 
         if (! empty($filters['crop_season_id'])) {
@@ -60,6 +89,45 @@ class FarmerHarvestListingService
         }
 
         return $query->paginate($perPage);
+    }
+
+    /**
+     * Summarize Farmer harvest listing counts with unified actionable rules:
+     * CANCELLED and CLOSED listings are excluded from pending (actionable) and active approved counts,
+     * while total & terminal counts keep full historical visibility.
+     *
+     * @return array<string, int>
+     */
+    public function summarizeCountsForFarmer(User $farmer): array
+    {
+        $stats = HarvestListing::query()
+            ->forFarmer($farmer->id)
+            ->selectRaw("
+                COUNT(*) as total,
+                SUM(CASE WHEN moderation_status = 'PENDING' AND status NOT IN ('CANCELLED', 'CLOSED') THEN 1 ELSE 0 END) as pending_count,
+                SUM(CASE WHEN moderation_status = 'APPROVED' AND status NOT IN ('CANCELLED', 'CLOSED') THEN 1 ELSE 0 END) as approved_active_count,
+                SUM(CASE WHEN moderation_status = 'APPROVED' THEN 1 ELSE 0 END) as approved_total_count,
+                SUM(CASE WHEN moderation_status = 'REJECTED' THEN 1 ELSE 0 END) as rejected_count,
+                SUM(CASE WHEN moderation_status = 'HIDDEN' AND status NOT IN ('CANCELLED', 'CLOSED') THEN 1 ELSE 0 END) as hidden_count,
+                SUM(CASE WHEN moderation_status = 'FLAGGED' AND status NOT IN ('CANCELLED', 'CLOSED') THEN 1 ELSE 0 END) as flagged_count,
+                SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END) as cancelled_count,
+                SUM(CASE WHEN status = 'CLOSED' THEN 1 ELSE 0 END) as closed_count,
+                SUM(CASE WHEN status IN ('CANCELLED', 'CLOSED') THEN 1 ELSE 0 END) as terminal_count
+            ")
+            ->first();
+
+        return [
+            'total' => (int) ($stats->total ?? 0),
+            'pending' => (int) ($stats->pending_count ?? 0),
+            'approved' => (int) ($stats->approved_active_count ?? 0),
+            'approved_total' => (int) ($stats->approved_total_count ?? 0),
+            'rejected' => (int) ($stats->rejected_count ?? 0),
+            'hidden' => (int) ($stats->hidden_count ?? 0),
+            'flagged' => (int) ($stats->flagged_count ?? 0),
+            'cancelled' => (int) ($stats->cancelled_count ?? 0),
+            'closed' => (int) ($stats->closed_count ?? 0),
+            'terminal' => (int) ($stats->terminal_count ?? 0),
+        ];
     }
 
     /**

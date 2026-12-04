@@ -25,6 +25,8 @@ import {
   Textarea,
 } from '../../components/ui'
 import type { BadgeVariant } from '../../components/ui'
+import { SOUTHERN_CROP_CATALOG } from '../../data/farming/cropCatalog'
+import { CropCatalogIcon } from '../../features/farming/components/CropCatalogIcon'
 import {
   PROPOSAL_STATUS_DISPLAY,
   formatViDate,
@@ -32,7 +34,9 @@ import {
   getListingStatusLabel,
   getPickupMethodLabel,
 } from '../../features/farming/constants/farmerLabels'
+import { normalizeVietnameseSearch } from '../../features/farming/utils/searchUtils'
 import { connectionCoreService } from '../../services/api/connectionCoreService'
+import { buyerDemandService } from '../../services/api/buyerDemandService'
 import type { ApiPaginationMeta } from '../../features/farming/types/apiContract'
 import type { ApiPurchaseProposal, ProposalStatus } from '../../types/connectionCore'
 import { formatKgValue, parseApiValidationError } from '../../utils/apiError'
@@ -43,6 +47,59 @@ function getHttpStatus(err: unknown): number | null {
     if (typeof resp?.status === 'number') return resp.status
   }
   return null
+}
+
+function resolveProposalCropSlug(cropName?: string | null): string | null {
+  if (!cropName) return null
+  const normalized = normalizeVietnameseSearch(cropName)
+  if (!normalized) return null
+  const matched = SOUTHERN_CROP_CATALOG.find((item) => {
+    const candidates = [item.name, ...item.aliases].map(normalizeVietnameseSearch)
+    return candidates.some(
+      (c) => c === normalized || normalized.includes(c) || c.includes(normalized),
+    )
+  })
+  return matched?.slug ?? null
+}
+
+function isPureNumericPriceWithoutUnit(raw?: string | null): boolean {
+  if (!raw) return false
+  return /^\d+([.,]\d+)?$/.test(raw.trim())
+}
+
+function getProposalNextStepBanner(proposal: ApiPurchaseProposal): {
+  tone: 'amber' | 'emerald' | 'slate'
+  text: string
+} {
+  switch (proposal.status) {
+    case 'PENDING':
+      return {
+        tone: 'amber',
+        text: 'Đang chờ nhà vườn phản hồi — Bạn có thể xem chi tiết hoặc rút đề nghị nếu thay đổi kế hoạch.',
+      }
+    case 'ACCEPTED':
+      return {
+        tone: 'emerald',
+        text: proposal.agreement_summary
+          ? 'Nhà vườn đã chấp nhận — Mở thỏa thuận để hoàn tất xác nhận hai chiều và kết nối.'
+          : 'Nhà vườn đã chấp nhận đề nghị thu mua của bạn.',
+      }
+    case 'REJECTED':
+      return {
+        tone: 'slate',
+        text: 'Nhà vườn chưa thể đáp ứng đề nghị này.',
+      }
+    case 'WITHDRAWN':
+      return {
+        tone: 'slate',
+        text: 'Bạn đã rút đề nghị thu mua này.',
+      }
+    case 'EXPIRED':
+      return {
+        tone: 'slate',
+        text: 'Đề nghị đã hết hiệu lực do nguồn cung đóng hoặc thay đổi.',
+      }
+  }
 }
 
 export function BuyerProposalsPage() {
@@ -70,6 +127,9 @@ export function BuyerProposalsPage() {
   const [withdrawReason, setWithdrawReason] = useState<string>('')
   const [withdrawing, setWithdrawing] = useState<boolean>(false)
 
+  // KPI Summary (Figma 35:1196)
+  const [proposalKpi, setProposalKpi] = useState({ total: 0, pending: 0, accepted: 0 })
+
   const reqSeqRef = useRef(0)
 
   const fetchProposals = useCallback(async (filter: ProposalStatus | 'ALL', pageNum: number = 1) => {
@@ -79,14 +139,24 @@ export function BuyerProposalsPage() {
     setLoadError(null)
 
     try {
-      const res = await connectionCoreService.getBuyerProposals({
-        status: filter,
-        page: pageNum,
-        per_page: 20,
-      })
+      const [res, dash] = await Promise.all([
+        connectionCoreService.getBuyerProposals({
+          status: filter,
+          page: pageNum,
+          per_page: 20,
+        }),
+        buyerDemandService.getBuyerDashboard().catch(() => null),
+      ])
       if (reqSeqRef.current !== reqId) return
       setProposals(res.data ?? [])
       setProposalsMeta(res.meta ?? null)
+      if (dash?.proposals) {
+        setProposalKpi({
+          total: dash.proposals.total,
+          pending: dash.proposals.pending,
+          accepted: dash.proposals.accepted,
+        })
+      }
     } catch (err) {
       if (reqSeqRef.current !== reqId) return
       const parsed = parseApiValidationError(
@@ -162,14 +232,14 @@ export function BuyerProposalsPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[var(--color-border-subtle)] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
         <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--color-text-primary)] tracking-tight">
+          <h1 className="font-heading text-2xl sm:text-[30px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
             Đề nghị thu mua đã gửi
           </h1>
-          <p className="text-sm text-[var(--color-text-muted)] mt-1">
+          <p className="text-sm text-slate-600 mt-1">
             Theo dõi phản hồi từ nhà vườn và chuyển sang xác nhận thỏa thuận khi được chấp nhận.
           </p>
         </div>
@@ -181,15 +251,43 @@ export function BuyerProposalsPage() {
             size="sm"
             onClick={() => void fetchProposals(statusFilter)}
             disabled={loading}
-            icon={<RefreshCw className="w-4 h-4" />}
+            icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}
+            className="rounded-xl min-h-[40px]"
           >
             Làm mới
           </Button>
           <Link to="/buyer/supply">
-            <Button variant="primary" size="sm" icon={<Search className="w-4 h-4" />}>
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<Search className="w-4 h-4" />}
+              className="rounded-xl min-h-[40px] px-4"
+            >
               Tìm nguồn cung để gửi đề nghị
             </Button>
           </Link>
+        </div>
+      </div>
+
+      {/* 3 KPI Summary Cards (Figma 35:1196) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5">
+          <div className="text-xs font-medium text-[#52645C]">Tổng đề nghị đã gửi</div>
+          <div className="font-heading text-2xl font-extrabold text-[#063D2C] mt-1 tabular-nums">
+            {proposalKpi.total}
+          </div>
+        </div>
+        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5">
+          <div className="text-xs font-medium text-[#52645C]">Đang chờ nhà vườn phản hồi</div>
+          <div className="font-heading text-2xl font-extrabold text-amber-700 mt-1 tabular-nums">
+            {proposalKpi.pending}
+          </div>
+        </div>
+        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5">
+          <div className="text-xs font-medium text-[#52645C]">Đã được chấp nhận</div>
+          <div className="font-heading text-2xl font-extrabold text-[#087F5B] mt-1 tabular-nums">
+            {proposalKpi.accepted}
+          </div>
         </div>
       </div>
 
@@ -209,9 +307,9 @@ export function BuyerProposalsPage() {
         </Alert>
       )}
 
-      {/* Filter Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="w-full sm:w-64">
+      {/* Compact Filter Bar */}
+      <div className="rounded-2xl border border-slate-200/90 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+        <div className="w-full sm:w-72">
           <Select
             id="buyer-proposal-status-filter"
             aria-label="Lọc theo trạng thái đề nghị"
@@ -229,8 +327,8 @@ export function BuyerProposalsPage() {
             <option value="EXPIRED">Đã hết hiệu lực</option>
           </Select>
         </div>
-        <div className="text-xs text-[var(--color-text-muted)]">
-          Hiển thị {proposals.length} đề nghị
+        <div className="text-xs text-slate-500 tabular-nums shrink-0">
+          Hiển thị <strong className="text-[#063D2C]">{proposals.length}</strong> đề nghị
         </div>
       </div>
 
@@ -262,18 +360,18 @@ export function BuyerProposalsPage() {
 
       {/* Empty */}
       {!loading && !loadError && proposals.length === 0 && (
-        <Card>
+        <Card className="rounded-2xl border-slate-200/90">
           <CardContent className="p-8 text-center space-y-3">
-            <div className="w-11 h-11 rounded-full bg-emerald-50 text-[var(--color-brand-primary)] flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-2xl bg-[#E8F5EC] text-[#087F5B] flex items-center justify-center mx-auto">
               <Handshake className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="space-y-1">
-              <h2 className="text-base font-semibold text-[var(--color-text-primary)]">
+              <h2 className="font-heading text-base font-bold text-[#063D2C]">
                 {statusFilter === 'ALL'
                   ? 'Bạn chưa gửi đề nghị thu mua nào'
                   : 'Không có đề nghị nào ở trạng thái đã chọn'}
               </h2>
-              <p className="text-sm text-[var(--color-text-muted)] max-w-md mx-auto">
+              <p className="text-sm text-slate-600 max-w-md mx-auto">
                 {statusFilter === 'ALL'
                   ? 'Hãy chọn nguồn cung phù hợp tại mục Khám phá nguồn cung để gửi đề nghị thu mua trực tiếp đến nhà vườn.'
                   : 'Thử chuyển bộ lọc sang "Tất cả trạng thái đề nghị" để xem toàn bộ lịch sử.'}
@@ -301,9 +399,9 @@ export function BuyerProposalsPage() {
         </Card>
       )}
 
-      {/* List */}
+      {/* Status-First 1-Column Proposal Cards */}
       {!loading && !loadError && proposals.length > 0 && (
-        <div data-testid="buyer-proposals-list" className="space-y-4">
+        <div data-testid="buyer-proposals-list" className="space-y-3.5">
           {proposals.map((proposal) => {
             const statusMeta = PROPOSAL_STATUS_DISPLAY[proposal.status] ?? {
               label: proposal.status,
@@ -311,51 +409,97 @@ export function BuyerProposalsPage() {
             }
             const listing = proposal.listing_summary
             const cropTitle = [listing?.crop_name, listing?.variety].filter(Boolean).join(' — ')
+            const cropSlug = resolveProposalCropSlug(listing?.crop_name)
+            const nextStep = getProposalNextStepBanner(proposal)
 
             return (
               <Card
                 key={proposal.id}
                 data-testid={`buyer-proposal-card-${proposal.id}`}
-                className="overflow-hidden"
+                className={`rounded-2xl shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden transition-colors duration-150 ${
+                  proposal.status === 'PENDING'
+                    ? 'border-amber-300/90'
+                    : proposal.status === 'ACCEPTED'
+                      ? 'border-[#B7DFC4]'
+                      : 'border-slate-200/90'
+                }`}
               >
-                <CardContent className="p-5 space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="font-heading text-base font-bold text-[var(--color-text-primary)]">
+                {/* Status & Next-Step Cue Bar (answers: Status? Waiting on whom? Next action?) */}
+                <div
+                  className={`px-4 sm:px-5 py-2 border-b text-xs flex flex-wrap items-center justify-between gap-2 ${
+                    nextStep.tone === 'amber'
+                      ? 'bg-amber-50/75 border-amber-200/70 text-amber-950'
+                      : nextStep.tone === 'emerald'
+                        ? 'bg-[#E8F5EC]/75 border-[#CBEAD5] text-[#063D2C]'
+                        : 'bg-slate-50/90 border-slate-200/70 text-slate-600'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <Badge variant={statusMeta.variant} size="sm">
+                      {statusMeta.label}
+                    </Badge>
+                    <span className="font-medium leading-snug">{nextStep.text}</span>
+                  </div>
+                  {proposal.created_at && (
+                    <span className="inline-flex items-center gap-1 text-[11px] opacity-80 shrink-0 tabular-nums">
+                      <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span>Gửi lúc {formatViDateTime(proposal.created_at)}</span>
+                    </span>
+                  )}
+                </div>
+
+                <CardContent className="p-4 sm:p-5 space-y-3.5">
+                  {/* Top Content Row: Identity + Action Priority */}
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <div className="w-11 h-11 rounded-2xl bg-[#FAFAF7] border border-emerald-900/10 flex items-center justify-center shrink-0">
+                        {cropSlug ? (
+                          <CropCatalogIcon slug={cropSlug} className="w-8 h-8" />
+                        ) : (
+                          <Sprout className="w-5 h-5 text-[#087F5B]" aria-hidden="true" />
+                        )}
+                      </div>
+
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <h2 className="font-heading text-base sm:text-[17px] font-bold text-[#063D2C] leading-snug">
                           {cropTitle || 'Đề nghị thu mua nông sản'}
                         </h2>
-                        <Badge variant={statusMeta.variant} size="sm">
-                          {statusMeta.label}
-                        </Badge>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-text-muted)]">
-                        <span className="inline-flex items-center gap-1 font-medium text-[var(--color-text-secondary)]">
-                          <Sprout className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
-                          <span>{proposal.farmer_summary.farm_name}</span>
-                        </span>
-                        {listing?.code && (
-                          <span className="inline-flex items-center gap-1">
-                            <Package className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-                            <span>Tin {listing.code}</span>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                          <span className="font-semibold text-slate-700">
+                            {proposal.farmer_summary.farm_name}
                           </span>
-                        )}
-                        {proposal.created_at && (
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-                            <span>Gửi lúc {formatViDateTime(proposal.created_at)}</span>
-                          </span>
-                        )}
+                          {listing?.code && (
+                            <span className="inline-flex items-center gap-1 text-slate-500 font-mono">
+                              <Package className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
+                              <span>Tin {listing.code}</span>
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {/* Prioritized Next Actions */}
+                    <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                      {proposal.agreement_summary && (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          onClick={() => navigate('/buyer/agreements')}
+                          icon={<FileCheck2 className="w-3.5 h-3.5" />}
+                          className="min-h-[38px] px-3.5 rounded-xl"
+                        >
+                          Mở thỏa thuận
+                        </Button>
+                      )}
+
                       <Button
                         type="button"
                         variant="secondary"
                         size="sm"
                         onClick={() => void handleOpenDetail(proposal)}
                         icon={<Eye className="w-3.5 h-3.5" />}
+                        className="min-h-[38px] px-3 rounded-xl"
                       >
                         Chi tiết
                       </Button>
@@ -367,61 +511,57 @@ export function BuyerProposalsPage() {
                           size="sm"
                           onClick={() => handleOpenWithdraw(proposal)}
                           icon={<Undo2 className="w-3.5 h-3.5 text-red-600" />}
-                          className="text-red-700 border-red-200 hover:bg-red-50"
+                          className="min-h-[38px] px-3 rounded-xl text-red-700 border-red-200 hover:bg-red-50"
                           data-testid={`withdraw-proposal-btn-${proposal.id}`}
                         >
                           Rút đề nghị
                         </Button>
                       )}
-
-                      {proposal.agreement_summary && (
-                        <Button
-                          type="button"
-                          variant="primary"
-                          size="sm"
-                          onClick={() => navigate('/buyer/agreements')}
-                          icon={<FileCheck2 className="w-3.5 h-3.5" />}
-                        >
-                          Mở thỏa thuận
-                        </Button>
-                      )}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-[var(--color-border-subtle)] text-sm">
-                    <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-[var(--color-border-subtle)]">
-                      <div className="text-xs text-[var(--color-text-muted)]">Khối lượng đề nghị</div>
-                      <div className="font-heading text-base font-bold text-[var(--color-text-primary)] tabular-nums mt-0.5">
+                  {/* Single Compact Metrics Band (replaces 4 heavy boxed cards) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-xl bg-[#FAFAF7] border border-slate-200/80 px-4 py-3 text-xs sm:text-sm">
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Khối lượng đề nghị</div>
+                      <div className="font-heading text-base font-extrabold text-[#063D2C] tabular-nums mt-0.5">
                         {formatKgValue(proposal.proposed_quantity_kg)}
                       </div>
                     </div>
 
-                    <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-[var(--color-border-subtle)]">
-                      <div className="text-xs text-[var(--color-text-muted)]">Giá đề xuất</div>
-                      <div className="font-heading text-base font-bold text-[var(--color-text-primary)] mt-0.5">
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Giá đề xuất</div>
+                      <div className="font-heading text-base font-bold text-[#063D2C] mt-0.5">
                         {proposal.proposed_price}
+                        {isPureNumericPriceWithoutUnit(proposal.proposed_price) && (
+                          <span className="font-sans text-xs font-medium text-amber-700 ml-1">
+                            (chưa ghi đơn vị)
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-[var(--color-border-subtle)]">
-                      <div className="text-xs text-[var(--color-text-muted)]">Ngày nhận hàng</div>
-                      <div className="font-semibold text-[var(--color-text-primary)] tabular-nums mt-0.5">
-                        {formatViDate(proposal.pickup_date)}
-                      </div>
-                      <div className="text-xs text-[var(--color-text-muted)] mt-0.5">
-                        {getPickupMethodLabel(proposal.pickup_method)}
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Ngày &amp; hình thức nhận</div>
+                      <div className="font-semibold text-[#063D2C] tabular-nums mt-0.5">
+                        {formatViDate(proposal.pickup_date)} ·{' '}
+                        <span className="font-medium text-slate-600">
+                          {getPickupMethodLabel(proposal.pickup_method)}
+                        </span>
                       </div>
                     </div>
 
                     {listing && (
-                      <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-[var(--color-border-subtle)]">
-                        <div className="text-xs text-[var(--color-text-muted)]">Còn khả dụng</div>
-                        <div className="font-heading text-base font-bold text-emerald-800 tabular-nums mt-0.5">
+                      <div>
+                        <div className="text-[11px] font-medium text-slate-500">
+                          Nguồn cung còn khả dụng
+                        </div>
+                        <div className="font-heading text-base font-bold text-[#087F5B] tabular-nums mt-0.5">
                           {formatKgValue(listing.available_quantity_kg)}
                         </div>
                         {(Number(listing.reserved_quantity_kg || 0) > 0 ||
                           Number(listing.committed_quantity_kg || 0) > 0) && (
-                          <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5 tabular-nums">
+                          <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
                             Giữ chỗ {formatKgValue(listing.reserved_quantity_kg)} · Cam kết{' '}
                             {formatKgValue(listing.committed_quantity_kg)}
                           </div>
@@ -431,8 +571,8 @@ export function BuyerProposalsPage() {
                   </div>
 
                   {proposal.decision_reason && (
-                    <div className="text-xs text-[var(--color-text-secondary)] bg-slate-50 border border-[var(--color-border-subtle)] rounded-[var(--radius-md,8px)] px-3.5 py-2.5">
-                      <span className="font-semibold text-[var(--color-text-primary)]">
+                    <div className="text-xs text-slate-700 bg-slate-50 border border-slate-200/80 rounded-xl px-3.5 py-2.5">
+                      <span className="font-semibold text-[#063D2C]">
                         {proposal.status === 'REJECTED'
                           ? 'Lý do nhà vườn từ chối: '
                           : proposal.status === 'WITHDRAWN'
@@ -524,6 +664,9 @@ export function BuyerProposalsPage() {
                 <div className="text-xs text-[var(--color-text-muted)]">Mức giá đề xuất</div>
                 <div className="font-semibold text-[var(--color-text-primary)] mt-0.5">
                   {detailProposal.proposed_price}
+                  {isPureNumericPriceWithoutUnit(detailProposal.proposed_price) && (
+                    <span className="text-xs font-medium text-amber-700 ml-1">(chưa ghi đơn vị)</span>
+                  )}
                 </div>
               </div>
               <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)]">

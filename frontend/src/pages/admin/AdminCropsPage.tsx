@@ -1,33 +1,27 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
-  BookOpen,
   CheckCircle2,
   Edit3,
   ExternalLink,
-  Eye,
-  EyeOff,
-  FileText,
   Plus,
+  RotateCcw,
   RotateCw,
   Save,
   Search,
-  ShieldCheck,
-  Sprout,
   Trash2,
   XCircle,
 } from 'lucide-react'
 import {
   Alert,
-  Badge,
   Button,
-  Card,
-  CardContent,
   Input,
   Modal,
   Select,
   Skeleton,
   Textarea,
 } from '../../components/ui'
+import { normalizeVietnameseSearchText } from '../../features/farming/utils/southernVietnamGeo'
 import {
   cropLibraryService,
   type AdminCropCategoryItem,
@@ -37,10 +31,10 @@ import {
   type AdminKnowledgeSourceItem,
   type SaveAdminCropPayload,
 } from '../../services/api/cropLibraryService'
-import { formatAdminDateTime } from '../../types/adminPortal'
 import { parseApiValidationError } from '../../utils/apiError'
 
 type CropFormTab = 'basic' | 'agronomy' | 'stages' | 'sources'
+type AdminCropsSectionTab = 'crops' | 'sources'
 
 interface StageDraft {
   stage_code: string
@@ -162,9 +156,14 @@ function cropToDraft(crop: AdminCropItem): CropFormDraft {
 }
 
 export function AdminCropsPage() {
+  const [searchParams] = useSearchParams()
+  const activeSectionTab: AdminCropsSectionTab =
+    searchParams.get('tab') === 'sources' ? 'sources' : 'crops'
+
   // Reference lists from MySQL
   const [categories, setCategories] = useState<AdminCropCategoryItem[]>([])
   const [sources, setSources] = useState<AdminKnowledgeSourceItem[]>([])
+  const [sourceSearchInput, setSourceSearchInput] = useState('')
 
   // Filters & Pagination
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL')
@@ -172,6 +171,19 @@ export function AdminCropsPage() {
   const [searchInput, setSearchInput] = useState('')
   const [appliedQuery, setAppliedQuery] = useState('')
   const [page, setPage] = useState(1)
+
+  const filteredSources = useMemo(() => {
+    const q = normalizeVietnameseSearchText(sourceSearchInput)
+    if (!q) return sources
+    return sources.filter((src) => {
+      const hay = normalizeVietnameseSearchText(
+        [src.title, src.author_organization, src.publisher, src.legal_decision_no, src.code]
+          .filter(Boolean)
+          .join(' '),
+      )
+      return hay.includes(q)
+    })
+  }, [sources, sourceSearchInput])
 
   // List state
   const [crops, setCrops] = useState<AdminCropItem[]>([])
@@ -204,6 +216,7 @@ export function AdminCropsPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [savingCrop, setSavingCrop] = useState(false)
+  const editorReqSeqRef = useRef(0)
 
   // Quick Publish / Hide Modal
   const [visibilityModal, setVisibilityModal] = useState<{
@@ -221,6 +234,31 @@ export function AdminCropsPage() {
   const [sourceDraft, setSourceDraft] = useState<SourceFormDraft>(() => emptySourceDraft())
   const [sourceError, setSourceError] = useState<string | null>(null)
   const [savingSource, setSavingSource] = useState(false)
+
+  // Modal 8: Quick-view Crop Detail (Figma 11:573)
+  const [detailCrop, setDetailCrop] = useState<AdminCropItem | null>(null)
+  const [detailCropLoading, setDetailCropLoading] = useState(false)
+  const detailCropSeqRef = useRef(0)
+
+  // Modal 9: Quick-view Source Detail (Figma 11:590)
+  const [detailSource, setDetailSource] = useState<AdminKnowledgeSourceItem | null>(null)
+
+  const openDetailCropModal = async (crop: AdminCropItem) => {
+    const seq = ++detailCropSeqRef.current
+    setDetailCrop(crop)
+    setDetailCropLoading(true)
+    try {
+      const full = await cropLibraryService.getAdminCropDetail(crop.id)
+      if (seq !== detailCropSeqRef.current) return
+      setDetailCrop(full)
+    } catch {
+      // Keep summary item already shown
+    } finally {
+      if (seq === detailCropSeqRef.current) {
+        setDetailCropLoading(false)
+      }
+    }
+  }
 
   const loadReferenceData = useCallback(async () => {
     try {
@@ -281,7 +319,22 @@ export function AdminCropsPage() {
     setAppliedQuery(searchInput.trim())
   }
 
+  const hasActiveCropFilters =
+    categoryFilter !== 'ALL' ||
+    publicFilter !== 'ALL' ||
+    appliedQuery !== '' ||
+    searchInput.trim() !== ''
+
+  const handleResetCropFilters = () => {
+    setCategoryFilter('ALL')
+    setPublicFilter('ALL')
+    setSearchInput('')
+    setAppliedQuery('')
+    setPage(1)
+  }
+
   const openCreateModal = () => {
+    editorReqSeqRef.current++
     setEditorMode('create')
     setEditingCropId(null)
     setEditorTab('basic')
@@ -289,11 +342,13 @@ export function AdminCropsPage() {
     setCodeTouched(false)
     setFieldErrors({})
     setFormError(null)
+    setEditorLoading(false)
     setDraft(emptyCropDraft(categories[0] ? String(categories[0].id) : ''))
     setEditorOpen(true)
   }
 
   const openEditModal = async (cropId: number) => {
+    const seq = ++editorReqSeqRef.current
     setEditorMode('edit')
     setEditingCropId(cropId)
     setEditorTab('basic')
@@ -306,11 +361,15 @@ export function AdminCropsPage() {
 
     try {
       const detail = await cropLibraryService.getAdminCropDetail(cropId)
+      if (seq !== editorReqSeqRef.current) return
       setDraft(cropToDraft(detail))
     } catch (err) {
+      if (seq !== editorReqSeqRef.current) return
       setFormError(parseApiValidationError(err, 'Không thể tải chi tiết hồ sơ cây trồng.').message)
     } finally {
-      setEditorLoading(false)
+      if (seq === editorReqSeqRef.current) {
+        setEditorLoading(false)
+      }
     }
   }
 
@@ -613,59 +672,47 @@ export function AdminCropsPage() {
     )
 
   return (
-    <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-6">
+    <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold font-heading text-slate-900">
-            Quản lý Thư viện cây trồng
-          </h1>
-          <p className="text-sm text-slate-600 mt-1">
-            Thêm, cập nhật kiến thức canh tác và quản lý trạng thái hiển thị công khai cho Thư viện, Nông dân, Thương nhân và Bản đồ.
-          </p>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <h1 className="text-[28px] sm:text-[30px] font-bold font-heading text-[#063D2C] tracking-tight leading-tight">
+          {activeSectionTab === 'crops' ? 'Hồ sơ cây trồng' : 'Nguồn tài liệu'}
+        </h1>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={openCreateSourceModal}
-            icon={<BookOpen className="w-3.5 h-3.5" />}
-          >
-            Thêm nguồn tài liệu
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            id="admin-create-crop-btn"
-            onClick={openCreateModal}
-            icon={<Plus className="w-4 h-4" />}
-          >
-            Thêm cây trồng
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {activeSectionTab === 'sources' && (
+            <button
+              type="button"
+              onClick={openCreateSourceModal}
+              className="h-[42px] inline-flex items-center justify-center gap-2 px-4 rounded-[12px] bg-[#087F5B] hover:bg-[#063D2C] text-white text-[14px] font-semibold transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Thêm nguồn tài liệu</span>
+            </button>
+          )}
+          <button
+            type="button"
             onClick={() => {
               void fetchCrops()
               void loadReferenceData()
             }}
             disabled={loading}
-            icon={<RotateCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />}
+            className="h-[42px] inline-flex items-center justify-center gap-2 px-4 rounded-[12px] bg-white border border-[#DFE7E2] text-[14px] font-semibold text-[#063D2C] hover:bg-[#F5F7F6] hover:border-[#087F5B]/40 transition-colors cursor-pointer disabled:opacity-60"
           >
-            Làm mới
-          </Button>
+            <RotateCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <span>Làm mới</span>
+          </button>
         </div>
       </div>
 
       {banner && (
         <Alert variant={banner.variant}>
-          <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+          <div className="flex items-center justify-between gap-2 text-[13.5px]">
             <span>{banner.text}</span>
             <button
               type="button"
               onClick={() => setBanner(null)}
-              className="text-xs font-semibold underline cursor-pointer shrink-0"
+              className="font-semibold underline cursor-pointer shrink-0"
             >
               Đóng
             </button>
@@ -675,7 +722,7 @@ export function AdminCropsPage() {
 
       {error && (
         <Alert variant="error">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[13.5px]">
             <span>{error}</span>
             <Button size="sm" variant="secondary" onClick={fetchCrops}>
               Thử lại
@@ -684,393 +731,533 @@ export function AdminCropsPage() {
         </Alert>
       )}
 
-      {/* Clean 3-Card KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-              <span>Tổng hồ sơ cây trồng</span>
-              <Sprout className="w-4 h-4 text-slate-400" aria-hidden="true" />
+      {/* ================================================================== */}
+      {/* VIEW 1: CROP PROFILES (Figma 06 · 7:326)                           */}
+      {/* ================================================================== */}
+      {activeSectionTab === 'crops' && (
+        <div className="space-y-6">
+          {/* 3 KPI Summary Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-[920px]">
+            <div className="flex flex-col justify-between rounded-[12px] bg-white border border-[#E1E7E3] p-5 min-h-[136px]">
+              <span className="text-[15px] font-medium text-[#52645C]">Tổng hồ sơ</span>
+              <div className="font-heading text-[38px] font-bold text-[#063D2C] tabular-nums leading-none my-2">
+                {summary.total}
+              </div>
+              <span className="text-[13px] text-[#52645C]">
+                Thư viện cây trồng · {categories.length} nhóm
+              </span>
             </div>
-            <div className="mt-2 text-2xl font-bold font-heading text-slate-900 tabular-nums">
-              {summary.total}
-            </div>
-            <div className="mt-1 text-xs text-slate-500">
-              {categories.length} nhóm cây trồng Nam Bộ
-            </div>
-          </CardContent>
-        </Card>
 
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between text-xs font-medium text-emerald-700">
-              <span>Đang hiển thị công khai</span>
-              <ShieldCheck className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+            <div className="flex flex-col justify-between rounded-[12px] bg-white border border-[#E1E7E3] p-5 min-h-[136px]">
+              <span className="text-[15px] font-medium text-[#52645C]">Đang công khai</span>
+              <div className="font-heading text-[38px] font-bold text-[#063D2C] tabular-nums leading-none my-2">
+                {summary.published}
+              </div>
+              <span className="text-[13px] text-[#52645C]">Hồ sơ đã công khai</span>
             </div>
-            <div className="mt-2 text-2xl font-bold font-heading text-emerald-800 tabular-nums">
-              {summary.published}
-            </div>
-            <div className="mt-1 text-xs text-slate-500">
-              Đọc ngay trên Thư viện &amp; dùng trong bộ lọc
-            </div>
-          </CardContent>
-        </Card>
 
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between text-xs font-medium text-amber-700">
-              <span>Bản nháp / Đang ẩn</span>
-              <FileText className="w-4 h-4 text-amber-600" aria-hidden="true" />
+            <div className="flex flex-col justify-between rounded-[12px] bg-white border border-[#E1E7E3] p-5 min-h-[136px]">
+              <span className="text-[15px] font-medium text-[#52645C]">Bản nháp / đang ẩn</span>
+              <div className="font-heading text-[38px] font-bold text-[#063D2C] tabular-nums leading-none my-2">
+                {draftOrHiddenCount}
+              </div>
+              <span className="text-[13px] text-[#52645C]">Nội bộ</span>
             </div>
-            <div className="mt-2 text-2xl font-bold font-heading text-slate-900 tabular-nums">
-              {draftOrHiddenCount}
-            </div>
-            <div className="mt-1 text-xs text-slate-500">
-              Chỉ hiển thị nội bộ trong Cổng Quản trị
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+          </div>
 
-      {/* Filter Bar */}
-      <Card>
-        <CardContent className="p-4">
+          {/* Inline Filter + Create Bar */}
           <form
             onSubmit={handleSearchSubmit}
-            className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
+            className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3"
           >
-            <div className="md:col-span-5">
-              <Input
-                label="Tìm cây trồng"
-                placeholder="Tên cây, tên khoa học hoặc slug..."
+            <div className="relative flex-1">
+              <Search
+                className="w-4 h-4 text-[#52645C] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                icon={<Search className="w-4 h-4" />}
+                placeholder="Tìm tên cây hoặc tên khoa học…"
+                aria-label="Tìm cây trồng"
+                className="w-full h-[44px] pl-10 pr-3.5 rounded-[12px] bg-white border border-[#DFE7E2] text-[14px] text-[#172B24] placeholder:text-[#52645C] focus:outline-none focus:border-[#087F5B]"
               />
             </div>
 
-            <div className="md:col-span-3">
-              <Select
-                label="Nhóm cây trồng"
-                value={categoryFilter}
-                onChange={(e) => {
-                  setCategoryFilter(e.target.value)
-                  setPage(1)
-                }}
-              >
-                <option value="ALL">Tất cả nhóm cây</option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={String(cat.id)}>
-                    {cat.name} ({cat.crops_count})
-                  </option>
-                ))}
-              </Select>
-            </div>
+            <select
+              value={categoryFilter}
+              aria-label="Lọc nhóm cây trồng"
+              onChange={(e) => {
+                setCategoryFilter(e.target.value)
+                setPage(1)
+              }}
+              className="h-[44px] lg:w-[220px] px-3.5 rounded-[12px] bg-white border border-[#DFE7E2] text-[14px] text-[#172B24] focus:outline-none focus:border-[#087F5B]"
+            >
+              <option value="ALL">Tất cả nhóm cây</option>
+              {categories.map((cat) => (
+                <option key={cat.id} value={String(cat.id)}>
+                  {cat.name} ({cat.crops_count})
+                </option>
+              ))}
+            </select>
 
-            <div className="md:col-span-3">
-              <Select
-                label="Trạng thái hiển thị"
-                value={publicFilter}
-                onChange={(e) => {
-                  setPublicFilter(e.target.value as 'ALL' | 'true' | 'false')
-                  setPage(1)
-                }}
-              >
-                <option value="ALL">Tất cả trạng thái</option>
-                <option value="true">Đang hiển thị công khai</option>
-                <option value="false">Bản nháp / Đang ẩn</option>
-              </Select>
-            </div>
+            <select
+              value={publicFilter}
+              aria-label="Lọc trạng thái hồ sơ"
+              onChange={(e) => {
+                setPublicFilter(e.target.value as 'ALL' | 'true' | 'false')
+                setPage(1)
+              }}
+              className="h-[44px] lg:w-[200px] px-3.5 rounded-[12px] bg-white border border-[#DFE7E2] text-[14px] text-[#172B24] focus:outline-none focus:border-[#087F5B]"
+            >
+              <option value="ALL">Tất cả trạng thái</option>
+              <option value="true">Đang công khai</option>
+              <option value="false">Bản nháp / Ẩn</option>
+            </select>
 
-            <div className="md:col-span-1">
-              <Button type="submit" variant="primary" size="md" className="w-full">
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="submit"
+                className="h-[44px] px-4 rounded-[12px] bg-white border border-[#DFE7E2] text-[14px] font-semibold text-[#063D2C] hover:bg-[#F5F7F6] transition-colors cursor-pointer"
+              >
                 Lọc
-              </Button>
+              </button>
+              {hasActiveCropFilters && (
+                <button
+                  type="button"
+                  onClick={handleResetCropFilters}
+                  title="Xóa bộ lọc"
+                  aria-label="Xóa bộ lọc"
+                  className="h-[44px] px-3 rounded-[12px] bg-white border border-[#DFE7E2] text-[#52645C] hover:text-[#063D2C] inline-flex items-center justify-center cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
+              <button
+                type="button"
+                id="admin-create-crop-btn"
+                onClick={openCreateModal}
+                className="h-[44px] inline-flex items-center justify-center gap-2 px-5 rounded-[12px] bg-[#087F5B] hover:bg-[#063D2C] text-white text-[14px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                <span>Thêm cây</span>
+              </button>
             </div>
           </form>
-        </CardContent>
-      </Card>
 
-      {/* Crop Records Table */}
-      <Card>
-        <CardContent className="p-0">
-          {loading ? (
-            <div className="p-5 space-y-3">
-              <Skeleton variant="rectangular" height={56} />
-              <Skeleton variant="rectangular" height={56} />
-              <Skeleton variant="rectangular" height={56} />
-            </div>
-          ) : crops.length === 0 ? (
-            <div className="p-10 text-center space-y-3">
-              <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
-                <Sprout className="w-6 h-6" aria-hidden="true" />
+          {/* Crop Records Table (Desktop 6-Col + Mobile Cards) */}
+          <div className="rounded-[12px] border border-[#DFE7E2] bg-white overflow-hidden">
+            {loading ? (
+              <div className="p-5 space-y-3">
+                <Skeleton variant="rectangular" height={56} />
+                <Skeleton variant="rectangular" height={56} />
+                <Skeleton variant="rectangular" height={56} />
               </div>
-              <div className="space-y-1">
-                <h2 className="font-heading font-semibold text-base text-slate-900">
-                  Chưa có hồ sơ cây trồng phù hợp bộ lọc
+            ) : crops.length === 0 ? (
+              <div className="p-10 text-center space-y-3">
+                <div className="w-11 h-11 rounded-[12px] bg-[#E6F3EB] text-[#087F5B] font-bold text-[20px] inline-flex items-center justify-center">
+                  0
+                </div>
+                <h2 className="font-heading font-semibold text-[18px] text-[#172B24]">
+                  Chưa có hồ sơ cây trồng phù hợp
                 </h2>
-                <p className="text-sm text-slate-600 max-w-md mx-auto">
-                  Bạn có thể thêm mới hồ sơ cây trồng, lưu bản nháp hoặc đính kèm nguồn tham khảo để hiển thị công khai ngay.
+                <p className="text-[14px] text-[#52645C] max-w-md mx-auto">
+                  Thử xóa bộ lọc hiện tại hoặc thêm mới hồ sơ cây trồng.
                 </p>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  {hasActiveCropFilters && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={handleResetCropFilters}
+                      icon={<RotateCcw className="w-3.5 h-3.5" />}
+                    >
+                      Xóa bộ lọc
+                    </Button>
+                  )}
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={openCreateModal}
+                    icon={<Plus className="w-4 h-4" />}
+                  >
+                    Thêm cây
+                  </Button>
+                </div>
               </div>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={openCreateModal}
-                icon={<Plus className="w-4 h-4" />}
-              >
-                Thêm cây trồng đầu tiên
-              </Button>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    <th className="py-3 px-4">Cây trồng</th>
-                    <th className="py-3 px-4">Nhóm cây</th>
-                    <th className="py-3 px-4">Trạng thái</th>
-                    <th className="py-3 px-4">Nội dung &amp; Nguồn</th>
-                    <th className="py-3 px-4 text-right">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
+            ) : (
+              <>
+                <div className="hidden lg:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-[14px]">
+                    <thead>
+                      <tr className="bg-[#F0F4F1] text-[13px] font-semibold text-[#52645C] border-b border-[#DFE7E2]">
+                        <th className="py-3.5 px-5">Cây trồng</th>
+                        <th className="py-3.5 px-4">Nhóm cây</th>
+                        <th className="py-3.5 px-4">Trạng thái</th>
+                        <th className="py-3.5 px-4 text-center">Giai đoạn</th>
+                        <th className="py-3.5 px-4 text-center">Nguồn</th>
+                        <th className="py-3.5 px-5 text-right">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#DFE7E2]">
+                      {crops.map((crop) => {
+                        const isPublished = Boolean(crop.is_public && crop.is_public_eligible)
+                        return (
+                          <tr
+                            key={crop.id}
+                            data-testid={`admin-crop-row-${crop.slug}`}
+                            className="hover:bg-[#F5F7F6]/70 transition-colors"
+                          >
+                            <td className="py-4 px-5">
+                              <div className="font-semibold text-[#172B24]">{crop.common_name}</div>
+                              {crop.scientific_name && (
+                                <div className="text-[12.5px] italic text-[#52645C] mt-0.5">
+                                  {crop.scientific_name}
+                                </div>
+                              )}
+                            </td>
+
+                            <td className="py-4 px-4 text-[#52645C]">
+                              {crop.category?.name || 'Chưa phân nhóm'}
+                            </td>
+
+                            <td className="py-4 px-4 whitespace-nowrap">
+                              <span
+                                className={`font-medium ${
+                                  isPublished ? 'text-[#087F5B]' : 'text-[#52645C]'
+                                }`}
+                              >
+                                {isPublished ? 'Đang công khai' : 'Bản nháp / Ẩn'}
+                              </span>
+                            </td>
+
+                            <td className="py-4 px-4 text-center font-medium text-[#172B24] tabular-nums">
+                              {crop.growth_stages_count ?? 0}
+                            </td>
+
+                            <td className="py-4 px-4 text-center font-medium text-[#172B24] tabular-nums">
+                              {crop.sources_count ?? 0}
+                            </td>
+
+                            <td className="py-4 px-5 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-2 text-[14px] font-semibold">
+                                <button
+                                  type="button"
+                                  onClick={() => void openEditModal(crop.id)}
+                                  className="text-[#087F5B] hover:text-[#063D2C] cursor-pointer"
+                                >
+                                  Sửa
+                                </button>
+                                <span className="text-[#DFE7E2]">·</span>
+                                <button
+                                  type="button"
+                                  onClick={() => void openDetailCropModal(crop)}
+                                  className="text-[#087F5B] hover:text-[#063D2C] cursor-pointer"
+                                >
+                                  Xem
+                                </button>
+                                <span className="text-[#DFE7E2]">·</span>
+                                {isPublished ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openVisibilityModal('unpublish', crop)}
+                                    className="text-[#52645C] hover:text-[#A52D30] cursor-pointer"
+                                  >
+                                    Ẩn
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => openVisibilityModal('publish', crop)}
+                                    className="text-[#087F5B] hover:text-[#063D2C] cursor-pointer"
+                                  >
+                                    Công khai
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile & Tablet Cards */}
+                <div className="lg:hidden divide-y divide-[#DFE7E2]">
                   {crops.map((crop) => {
                     const isPublished = Boolean(crop.is_public && crop.is_public_eligible)
                     return (
-                      <tr
-                        key={crop.id}
-                        data-testid={`admin-crop-row-${crop.slug}`}
-                        className="hover:bg-slate-50/60 transition-colors"
-                      >
-                        <td className="py-3.5 px-4 align-top">
-                          <div className="font-semibold text-slate-900">{crop.common_name}</div>
-                          {crop.scientific_name && (
-                            <div className="text-xs italic text-slate-500 mt-0.5">
-                              {crop.scientific_name}
+                      <div key={crop.id} className="p-4 space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[15px] text-[#172B24]">
+                              {crop.common_name}
                             </div>
-                          )}
-                          <div className="text-[11px] font-mono text-slate-400 mt-1">
-                            /{crop.slug}
-                          </div>
-                        </td>
-
-                        <td className="py-3.5 px-4 align-top">
-                          <span className="text-xs font-medium text-slate-700">
-                            {crop.category?.name || 'Chưa phân nhóm'}
-                          </span>
-                          <div className="text-[11px] text-slate-500 mt-0.5">
-                            {crop.regional_suitability}
-                          </div>
-                        </td>
-
-                        <td className="py-3.5 px-4 align-top space-y-1">
-                          {isPublished ? (
-                            <>
-                              <Badge variant="success" size="sm" className="whitespace-nowrap">
-                                Đang công khai
-                              </Badge>
-                              {crop.reviewed_by && (
-                                <div className="text-[11px] text-slate-500 max-w-[220px]">
-                                  Xác nhận: {crop.reviewed_by}
-                                </div>
-                              )}
-                              {crop.publication_approved_at && (
-                                <div className="text-[11px] text-slate-400">
-                                  {formatAdminDateTime(crop.publication_approved_at)}
-                                </div>
-                              )}
-                            </>
-                          ) : (
-                            <Badge variant="neutral" size="sm" className="whitespace-nowrap">
-                              Bản nháp / Ẩn
-                            </Badge>
-                          )}
-                        </td>
-
-                        <td className="py-3.5 px-4 align-top">
-                          <div className="text-xs text-slate-700 space-y-0.5">
-                            <div>
-                              <span className="font-semibold tabular-nums">
-                                {crop.growth_stages_count ?? 0}
-                              </span>{' '}
-                              giai đoạn sinh trưởng
-                            </div>
-                            <div>
-                              <span className="font-semibold tabular-nums">
-                                {crop.sources_count ?? 0}
-                              </span>{' '}
-                              nguồn tham khảo
-                            </div>
-                            <div className="text-[11px] text-slate-500">
-                              {crop.crop_seasons_count ?? 0} mùa vụ liên kết
-                            </div>
-                          </div>
-                        </td>
-
-                        <td className="py-3.5 px-4 align-top text-right">
-                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => void openEditModal(crop.id)}
-                              icon={<Edit3 className="w-3.5 h-3.5" />}
-                            >
-                              Sửa
-                            </Button>
-
-                            {isPublished ? (
-                              <>
-                                <a
-                                  href={`/farming-solutions/crops/${crop.slug}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[var(--radius-md,8px)] border border-slate-200 bg-white text-xs font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors whitespace-nowrap"
-                                  title="Xem trang kiến thức công khai"
-                                >
-                                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                                  <span>Xem</span>
-                                </a>
-                                <Button
-                                  variant="secondary"
-                                  size="sm"
-                                  onClick={() => openVisibilityModal('unpublish', crop)}
-                                  icon={<EyeOff className="w-3.5 h-3.5" />}
-                                >
-                                  Ẩn
-                                </Button>
-                              </>
-                            ) : (
-                              <Button
-                                variant="primary"
-                                size="sm"
-                                onClick={() => openVisibilityModal('publish', crop)}
-                                icon={<Eye className="w-3.5 h-3.5" />}
-                              >
-                                Hiển thị công khai
-                              </Button>
+                            {crop.scientific_name && (
+                              <div className="text-[12.5px] italic text-[#52645C] mt-0.5">
+                                {crop.scientific_name}
+                              </div>
                             )}
                           </div>
-                        </td>
-                      </tr>
+                          <span
+                            className={`text-[13px] font-medium shrink-0 ${
+                              isPublished ? 'text-[#087F5B]' : 'text-[#52645C]'
+                            }`}
+                          >
+                            {isPublished ? 'Đang công khai' : 'Bản nháp / Ẩn'}
+                          </span>
+                        </div>
+
+                        <div className="text-[13px] text-[#52645C] flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
+                          <span>{crop.category?.name || 'Chưa phân nhóm'}</span>
+                          <span>·</span>
+                          <span>{crop.growth_stages_count ?? 0} giai đoạn</span>
+                          <span>·</span>
+                          <span>{crop.sources_count ?? 0} nguồn</span>
+                        </div>
+
+                        <div className="flex items-center gap-3 pt-2 border-t border-[#DFE7E2]/70 text-[13.5px] font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => void openEditModal(crop.id)}
+                            className="text-[#087F5B] cursor-pointer"
+                          >
+                            Sửa
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void openDetailCropModal(crop)}
+                            className="text-[#087F5B] cursor-pointer"
+                          >
+                            Xem
+                          </button>
+                          {isPublished ? (
+                            <button
+                              type="button"
+                              onClick={() => openVisibilityModal('unpublish', crop)}
+                              className="text-[#52645C] cursor-pointer"
+                            >
+                              Ẩn
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openVisibilityModal('publish', crop)}
+                              className="text-[#087F5B] cursor-pointer"
+                            >
+                              Công khai
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     )
                   })}
-                </tbody>
-              </table>
-            </div>
-          )}
+                </div>
+              </>
+            )}
 
-          {/* Pagination Footer */}
-          {meta.last_page > 1 && (
-            <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 text-xs text-slate-600">
-              <span>
-                Trang {meta.current_page} / {meta.last_page} (Tổng {meta.total} hồ sơ)
+            {/* Footer Summary & Pagination */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-t border-[#DFE7E2] bg-white text-[13px] text-[#52645C]">
+              <span className="tabular-nums">
+                {meta.total} hồ sơ
+                {meta.last_page > 1 ? ` · Trang ${meta.current_page} / ${meta.last_page}` : ''}
               </span>
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={meta.current_page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  Trang trước
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={meta.current_page >= meta.last_page}
-                  onClick={() => setPage((p) => Math.min(meta.last_page, p + 1))}
-                >
-                  Trang sau
-                </Button>
-              </div>
+              {meta.last_page > 1 && (
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={meta.current_page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    Trang trước
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={meta.current_page >= meta.last_page}
+                    onClick={() => setPage((p) => Math.min(meta.last_page, p + 1))}
+                  >
+                    Trang sau
+                  </Button>
+                </div>
+              )}
             </div>
-          )}
-        </CardContent>
-      </Card>
+          </div>
+        </div>
+      )}
 
-      {/* Knowledge Sources Reference Table (View, Create & Edit) */}
-      <Card>
-        <CardContent className="p-0">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 border-b border-slate-200">
-            <div>
-              <h2 className="text-sm sm:text-base font-bold font-heading text-slate-900">
-                Nguồn tài liệu tham khảo ({sources.length})
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Quản lý tiêu đề, số quyết định và đường dẫn tài liệu gốc dùng để đối chiếu cho các hồ sơ cây trồng.
-              </p>
+      {/* ================================================================== */}
+      {/* VIEW 2: KNOWLEDGE SOURCES DIRECTORY (Figma 07 · 7:410)             */}
+      {/* ================================================================== */}
+      {activeSectionTab === 'sources' && (
+        <div className="space-y-6">
+          {/* 2 KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-[600px]">
+            <div className="flex flex-col justify-between rounded-[12px] bg-white border border-[#E1E7E3] p-5 min-h-[136px]">
+              <span className="text-[15px] font-medium text-[#52645C]">Nguồn tham khảo</span>
+              <div className="font-heading text-[38px] font-bold text-[#063D2C] tabular-nums leading-none my-2">
+                {sources.length}
+              </div>
+              <span className="text-[13px] text-[#52645C]">Theo số liệu thư viện</span>
             </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={openCreateSourceModal}
-              icon={<Plus className="w-3.5 h-3.5" />}
-            >
-              Thêm nguồn mới
-            </Button>
+
+            <div className="flex flex-col justify-between rounded-[12px] bg-white border border-[#E1E7E3] p-5 min-h-[136px]">
+              <span className="text-[15px] font-medium text-[#52645C]">Hồ sơ cây trồng</span>
+              <div className="font-heading text-[38px] font-bold text-[#063D2C] tabular-nums leading-none my-2">
+                {summary.published}
+              </div>
+              <span className="text-[13px] text-[#52645C]">Đang công khai</span>
+            </div>
           </div>
 
-          {sources.length === 0 ? (
-            <div className="p-6 text-center text-xs text-slate-500">
-              Chưa có nguồn tài liệu nào trong hệ thống.
+          {/* Search Input */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="relative flex-1 max-w-[700px]">
+              <Search
+                className="w-4 h-4 text-[#52645C] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={sourceSearchInput}
+                onChange={(e) => setSourceSearchInput(e.target.value)}
+                placeholder="Tìm nguồn tài liệu…"
+                aria-label="Tìm nguồn tài liệu"
+                className="w-full h-[44px] pl-10 pr-3.5 rounded-[12px] bg-white border border-[#DFE7E2] text-[14px] text-[#172B24] placeholder:text-[#52645C] focus:outline-none focus:border-[#087F5B]"
+              />
             </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {sources.map((src) => (
-                <div
-                  key={src.id}
-                  data-testid={`admin-source-row-${src.code}`}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50/60 transition-colors"
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs sm:text-sm font-semibold text-slate-900">
-                        {src.title}
-                      </span>
-                      <Badge variant="neutral" size="sm">
-                        {src.crops_count ?? 0} cây
-                      </Badge>
-                    </div>
-                    <div className="text-xs text-slate-600">
-                      {src.author_organization} • {src.publisher}
-                      {src.legal_decision_no ? ` • ${src.legal_decision_no}` : ''}
-                    </div>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      {src.url ? (
-                        <a
-                          href={src.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-emerald-700 hover:underline"
-                        >
-                          <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
-                          <span className="truncate">{src.url}</span>
-                        </a>
-                      ) : (
-                        <span className="text-amber-700">Chưa có đường dẫn tài liệu gốc</span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      data-testid={`admin-edit-source-${src.code}`}
-                      onClick={() => openEditSourceModal(src)}
-                      icon={<Edit3 className="w-3.5 h-3.5" />}
-                    >
-                      Sửa nguồn
-                    </Button>
-                  </div>
+            {sourceSearchInput.trim() !== '' && (
+              <button
+                type="button"
+                onClick={() => setSourceSearchInput('')}
+                className="h-[44px] px-4 rounded-[12px] bg-white border border-[#DFE7E2] text-[14px] font-medium text-[#52645C] hover:text-[#063D2C] cursor-pointer shrink-0"
+              >
+                Xóa lọc
+              </button>
+            )}
+          </div>
+
+          {/* Knowledge Sources Table */}
+          <div className="rounded-[12px] border border-[#DFE7E2] bg-white overflow-hidden">
+            {filteredSources.length === 0 ? (
+              <div className="p-10 text-center space-y-2">
+                <div className="w-11 h-11 rounded-[12px] bg-[#E6F3EB] text-[#087F5B] font-bold text-[20px] inline-flex items-center justify-center">
+                  0
                 </div>
-              ))}
+                <p className="text-[14px] text-[#52645C]">
+                  {sources.length === 0
+                    ? 'Chưa có nguồn tài liệu nào trong hệ thống.'
+                    : 'Không tìm thấy nguồn tài liệu khớp từ khóa tìm kiếm.'}
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="hidden lg:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-[14px]">
+                    <thead>
+                      <tr className="bg-[#F0F4F1] text-[13px] font-semibold text-[#52645C] border-b border-[#DFE7E2]">
+                        <th className="py-3.5 px-5">Tên tài liệu</th>
+                        <th className="py-3.5 px-4">Thông tin nguồn</th>
+                        <th className="py-3.5 px-4 text-center">Hồ sơ liên quan</th>
+                        <th className="py-3.5 px-5 text-right">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#DFE7E2]">
+                      {filteredSources.map((src) => (
+                        <tr
+                          key={src.id}
+                          data-testid={`admin-source-row-${src.code}`}
+                          className="hover:bg-[#F5F7F6]/70 transition-colors"
+                        >
+                          <td className="py-4 px-5 max-w-[380px]">
+                            <div className="font-semibold text-[#172B24]">{src.title}</div>
+                            {src.legal_decision_no && (
+                              <div className="text-[12.5px] text-[#52645C] mt-0.5">
+                                {src.legal_decision_no}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-4 px-4 text-[#52645C]">
+                            <div>{src.author_organization}</div>
+                            <div className="text-[12.5px] mt-0.5">{src.publisher}</div>
+                          </td>
+                          <td className="py-4 px-4 text-center font-medium text-[#172B24] tabular-nums">
+                            {src.crops_count ?? 0}
+                          </td>
+                          <td className="py-4 px-5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-2.5 text-[14px] font-semibold">
+                              <button
+                                type="button"
+                                onClick={() => setDetailSource(src)}
+                                className="text-[#087F5B] hover:text-[#063D2C] cursor-pointer"
+                              >
+                                Xem chi tiết
+                              </button>
+                              <span className="text-[#DFE7E2]">·</span>
+                              <button
+                                type="button"
+                                data-testid={`admin-edit-source-${src.code}`}
+                                onClick={() => openEditSourceModal(src)}
+                                className="text-[#52645C] hover:text-[#063D2C] cursor-pointer"
+                              >
+                                Sửa
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile & Tablet Cards */}
+                <div className="lg:hidden divide-y divide-[#DFE7E2]">
+                  {filteredSources.map((src) => (
+                    <div
+                      key={src.id}
+                      data-testid={`admin-source-card-${src.code}`}
+                      className="p-4 space-y-2"
+                    >
+                      <div className="font-semibold text-[15px] text-[#172B24]">{src.title}</div>
+                      <div className="text-[13px] text-[#52645C]">
+                        {src.author_organization} · {src.publisher}
+                      </div>
+                      <div className="flex items-center justify-between pt-2 border-t border-[#DFE7E2]/70 text-[13px]">
+                        <span className="text-[#52645C] tabular-nums">
+                          {src.crops_count ?? 0} hồ sơ liên quan
+                        </span>
+                        <div className="inline-flex items-center gap-3 font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => setDetailSource(src)}
+                            className="text-[#087F5B] cursor-pointer"
+                          >
+                            Xem chi tiết
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditSourceModal(src)}
+                            className="text-[#52645C] cursor-pointer"
+                          >
+                            Sửa
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            <div className="px-5 py-3.5 border-t border-[#DFE7E2] text-[13px] text-[#52645C] tabular-nums">
+              Hiển thị {filteredSources.length} / {sources.length} nguồn tài liệu
             </div>
-          )}
-        </CardContent>
-      </Card>
+          </div>
+        </div>
+      )}
 
       {/* ================================================================== */}
       {/* CREATE / EDIT CROP MODAL (SIMPLIFIED 1-STEP WORKFLOW)              */}
@@ -1106,10 +1293,10 @@ export function AdminCropsPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setEditorTab(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                     editorTab === tab.id
-                      ? 'bg-emerald-700 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      ? 'bg-[#087F5B] text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-[#E8F5EC] hover:text-[#063D2C]'
                   }`}
                 >
                   {tab.label}
@@ -1394,7 +1581,7 @@ export function AdminCropsPage() {
             )}
 
             {/* Simplified Visibility & Source Verification Box */}
-            <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2.5">
+            <div className="p-3.5 rounded-xl border border-slate-200 bg-[#FAFAF7] space-y-2.5">
               <label className="flex items-start gap-2.5 cursor-pointer">
                 <input
                   id="crop-editor-is-public"
@@ -1687,6 +1874,214 @@ export function AdminCropsPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+      {/* ================================================================== */}
+      {/* MODAL 8: CHI TIẾT HỒ SƠ CÂY TRỒNG (Figma 11:573)                   */}
+      {/* ================================================================== */}
+      <Modal
+        isOpen={detailCrop !== null}
+        onClose={() => {
+          detailCropSeqRef.current++
+          setDetailCrop(null)
+        }}
+        title="Chi tiết hồ sơ cây trồng"
+        size="md"
+      >
+        {detailCrop && (
+          <div className="space-y-4 text-[14px]">
+            <div>
+              <h3 className="text-[20px] font-semibold text-[#063D2C]">{detailCrop.common_name}</h3>
+              {detailCrop.scientific_name && (
+                <p className="text-[13.5px] italic text-[#52645C] mt-0.5">
+                  {detailCrop.scientific_name}
+                </p>
+              )}
+            </div>
+
+            <div className="divide-y divide-[#DFE7E2] border-y border-[#DFE7E2]">
+              <div className="flex items-center justify-between gap-4 py-3">
+                <span className="text-[#52645C]">Nhóm cây</span>
+                <span className="font-medium text-[#172B24]">
+                  {detailCrop.category?.name || 'Chưa phân nhóm'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-3">
+                <span className="text-[#52645C]">Trạng thái</span>
+                <span
+                  className={`font-semibold ${
+                    detailCrop.is_public && detailCrop.is_public_eligible
+                      ? 'text-[#087F5B]'
+                      : 'text-[#52645C]'
+                  }`}
+                >
+                  {detailCrop.is_public && detailCrop.is_public_eligible
+                    ? 'Đang công khai'
+                    : 'Bản nháp / Ẩn'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-3">
+                <span className="text-[#52645C]">Giai đoạn sinh trưởng</span>
+                <span className="font-semibold text-[#063D2C] tabular-nums">
+                  {detailCrop.growth_stages?.length ?? detailCrop.growth_stages_count ?? 0} giai đoạn
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-3">
+                <span className="text-[#52645C]">Nguồn tham khảo</span>
+                <span className="font-semibold text-[#063D2C] tabular-nums">
+                  {detailCrop.sources?.length ?? detailCrop.sources_count ?? 0} nguồn
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-3">
+                <span className="text-[#52645C]">Vùng thích nghi</span>
+                <span className="font-medium text-[#172B24] text-right">
+                  {detailCrop.regional_suitability || 'Nam Bộ'}
+                </span>
+              </div>
+            </div>
+
+            {detailCrop.short_description && (
+              <p className="text-[13.5px] text-[#52645C] leading-relaxed bg-[#F5F7F6] border border-[#DFE7E2] rounded-[10px] p-3.5">
+                {detailCrop.short_description}
+              </p>
+            )}
+
+            {detailCropLoading ? (
+              <Skeleton variant="rectangular" height={56} />
+            ) : detailCrop.sources && detailCrop.sources.length > 0 ? (
+              <div className="space-y-1.5">
+                <div className="text-[12.5px] font-semibold uppercase tracking-wide text-[#52645C]">
+                  Tài liệu đính kèm
+                </div>
+                <ul className="space-y-1 text-[13px] text-[#172B24]">
+                  {detailCrop.sources.map((src) => (
+                    <li key={src.id} className="truncate">
+                      · {src.title} ({src.author_organization})
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#DFE7E2]">
+              {detailCrop.is_public && detailCrop.is_public_eligible && (
+                <a
+                  href={`/farming-solutions/crops/${detailCrop.slug}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 h-[36px] px-3.5 rounded-[10px] border border-[#DFE7E2] text-[13.5px] font-semibold text-[#087F5B] hover:bg-[#F5F7F6]"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Xem trang công khai</span>
+                </a>
+              )}
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  const id = detailCrop.id
+                  setDetailCrop(null)
+                  void openEditModal(id)
+                }}
+              >
+                Chỉnh sửa
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => setDetailCrop(null)}>
+                Đóng
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* ================================================================== */}
+      {/* MODAL 9: CHI TIẾT NGUỒN TÀI LIỆU (Figma 11:590)                    */}
+      {/* ================================================================== */}
+      <Modal
+        isOpen={detailSource !== null}
+        onClose={() => setDetailSource(null)}
+        title="Chi tiết nguồn tài liệu"
+        size="md"
+      >
+        {detailSource && (
+          <div className="space-y-4 text-[14px]">
+            <div className="divide-y divide-[#DFE7E2] border-y border-[#DFE7E2]">
+              <div className="py-3 space-y-1">
+                <span className="text-[12.5px] text-[#52645C] block">Tên tài liệu</span>
+                <span className="font-semibold text-[#063D2C] block">{detailSource.title}</span>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-3">
+                <span className="text-[#52645C]">Cơ quan biên soạn</span>
+                <span className="font-medium text-[#172B24] text-right">
+                  {detailSource.author_organization}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-3">
+                <span className="text-[#52645C]">Đơn vị ban hành</span>
+                <span className="font-medium text-[#172B24] text-right">
+                  {detailSource.publisher}
+                </span>
+              </div>
+              {detailSource.legal_decision_no && (
+                <div className="flex items-center justify-between gap-4 py-3">
+                  <span className="text-[#52645C]">Số quyết định</span>
+                  <span className="font-medium text-[#172B24] text-right">
+                    {detailSource.legal_decision_no}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-4 py-3">
+                <span className="text-[#52645C]">Hồ sơ liên quan</span>
+                <span className="font-semibold text-[#063D2C] tabular-nums">
+                  {detailSource.crops_count ?? 0} hồ sơ
+                </span>
+              </div>
+              <div className="py-3 space-y-1">
+                <span className="text-[12.5px] text-[#52645C] block">Đường dẫn nguồn</span>
+                {detailSource.url ? (
+                  <a
+                    href={detailSource.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#087F5B] hover:underline break-all"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{detailSource.url}</span>
+                  </a>
+                ) : (
+                  <span className="text-[13.5px] text-[#52645C]">Chưa cập nhật đường dẫn</span>
+                )}
+              </div>
+            </div>
+
+            {detailSource.supported_topics && detailSource.supported_topics.length > 0 && (
+              <div className="text-[13px] bg-[#F5F7F6] border border-[#DFE7E2] rounded-[10px] p-3.5 space-y-1">
+                <div className="font-semibold text-[#172B24]">Nội dung kỹ thuật hỗ trợ</div>
+                <ul className="list-disc pl-4 text-[#52645C] space-y-0.5">
+                  {detailSource.supported_topics.map((topic, i) => (
+                    <li key={i}>{topic}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#DFE7E2]">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  const target = detailSource
+                  setDetailSource(null)
+                  openEditSourceModal(target)
+                }}
+              >
+                Chỉnh sửa
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => setDetailSource(null)}>
+                Đóng
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   )

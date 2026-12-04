@@ -43,6 +43,7 @@ class FarmerHarvestListingController extends Controller
                 Rule::in(array_merge(['ALL'], HarvestListing::STATUSES)),
             ],
             'crop_season_id' => ['nullable', 'integer', 'min:1'],
+            'include_terminal' => ['nullable', 'boolean'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
         ]);
 
@@ -55,11 +56,14 @@ class FarmerHarvestListingController extends Controller
                 'moderation_status' => $validated['moderation_status'] ?? null,
                 'status' => $validated['status'] ?? null,
                 'crop_season_id' => isset($validated['crop_season_id']) ? (int) $validated['crop_season_id'] : null,
+                'include_terminal' => filter_var($validated['include_terminal'] ?? false, FILTER_VALIDATE_BOOLEAN),
             ],
             (int) ($validated['per_page'] ?? 15)
         );
 
-        return FarmerHarvestListingResource::collection($listings);
+        return FarmerHarvestListingResource::collection($listings)->additional([
+            'summary' => $this->listingService->summarizeCountsForFarmer($farmer),
+        ]);
     }
 
     /**

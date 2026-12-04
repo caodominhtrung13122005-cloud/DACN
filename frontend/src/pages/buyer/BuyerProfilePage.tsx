@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Building2, MapPin, RefreshCw, Save } from 'lucide-react'
+import { Building2, Edit3, MapPin, RefreshCw, Save, Warehouse } from 'lucide-react'
 import {
   Alert,
   Badge,
@@ -7,6 +7,7 @@ import {
   Card,
   CardContent,
   Input,
+  Modal,
   Select,
   Skeleton,
   Textarea,
@@ -44,6 +45,7 @@ export function BuyerProfilePage() {
   const [successMessage, setSuccessMessage] = useState<string>('')
   const [errorMessage, setErrorMessage] = useState<string>('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [editModalOpen, setEditModalOpen] = useState<boolean>(false)
 
   const initializedRef = useRef(false)
   const initialUserRef = useRef(user)
@@ -196,6 +198,7 @@ export function BuyerProfilePage() {
       const res = await profileService.updateBuyerProfile(payload)
       setSuccessMessage(res.message || 'Đã lưu hồ sơ thương nhân thành công.')
       setIsCompleted(Boolean(res.is_profile_completed))
+      setEditModalOpen(false)
       setFieldErrors({})
       await refreshUser()
     } catch (err) {
@@ -211,12 +214,12 @@ export function BuyerProfilePage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[var(--color-border-subtle)] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--color-text-primary)] tracking-tight">
+            <h1 className="font-heading text-2xl sm:text-[30px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
               Hồ sơ thương nhân
             </h1>
             {!loading && (
@@ -225,21 +228,21 @@ export function BuyerProfilePage() {
               </Badge>
             )}
           </div>
-          <p className="text-sm text-[var(--color-text-muted)] mt-1">
+          <p className="text-sm text-slate-600 mt-1">
             Cập nhật thông tin đơn vị thu mua, địa bàn hoạt động và năng lực kho bãi để nhà vườn nắm
             rõ khi xem đề nghị thu mua.
           </p>
         </div>
 
         {user?.phone && (
-          <div className="text-xs text-[var(--color-text-muted)] bg-white px-3 py-2 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] shrink-0 self-start sm:self-center">
-            Tài khoản: <strong className="text-[var(--color-text-primary)] font-mono">{user.phone}</strong>
+          <div className="text-xs text-slate-500 bg-white px-3.5 py-2 rounded-xl border border-slate-200/90 shadow-[0_1px_4px_rgba(15,23,42,0.03)] shrink-0 self-start sm:self-center">
+            Tài khoản: <strong className="text-[#063D2C] font-mono">{user.phone}</strong>
           </div>
         )}
       </div>
 
       {loading && (
-        <Card>
+        <Card className="rounded-2xl border-slate-200/90">
           <CardContent className="p-6 space-y-4">
             <Skeleton variant="rectangular" className="h-11 w-full" />
             <Skeleton variant="rectangular" className="h-11 w-full" />
@@ -268,18 +271,95 @@ export function BuyerProfilePage() {
       {!loading && !loadError && (
         <>
           {successMessage && <Alert variant="success">{successMessage}</Alert>}
-          {errorMessage && <Alert variant="error">{errorMessage}</Alert>}
+          {errorMessage && !editModalOpen && <Alert variant="error">{errorMessage}</Alert>}
 
-          <Card>
+          {/* Read-only Summary Card (Figma 35:1585) with Edit Modal (36:1140) when profile exists */}
+          {isCompleted && (
+            <Card className="rounded-2xl border-[#DFE7E2] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+              <CardContent className="p-5 sm:p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#DFE7E2]">
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wider text-[#087F5B]">
+                      {BUYER_TYPES[buyerType] || buyerType}
+                    </div>
+                    <h2 className="font-heading text-xl font-extrabold text-[#063D2C] mt-0.5">
+                      {companyName || 'Đơn vị thu mua MEKAGREEN'}
+                    </h2>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    icon={<Edit3 className="w-4 h-4" />}
+                    onClick={() => {
+                      setErrorMessage('')
+                      setEditModalOpen(true)
+                    }}
+                    className="rounded-xl min-h-[40px]"
+                  >
+                    Chỉnh sửa hồ sơ
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                  <div className="rounded-xl bg-[#F5F7F6] p-4 space-y-1">
+                    <div className="text-xs text-[#52645C] flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
+                      <span>Mã số thuế</span>
+                    </div>
+                    <div className="font-semibold text-[#063D2C]">
+                      {taxCode || 'Chưa khai báo'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-[#F5F7F6] p-4 space-y-1">
+                    <div className="text-xs text-[#52645C] flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
+                      <span>Địa bàn hoạt động</span>
+                    </div>
+                    <div className="font-semibold text-[#063D2C]">
+                      {[
+                        availableCommunes.find((c) => c.code === selectedCommuneCode)?.name,
+                        currentProvince
+                          ? normalizeSouthernProvinceDisplayName(
+                              currentProvince.code,
+                              currentProvince.name,
+                            )
+                          : '',
+                      ]
+                        .filter(Boolean)
+                        .join(', ') || 'Chưa cập nhật'}
+                    </div>
+                    <div className="text-xs text-[#52645C]">{addressDetail}</div>
+                  </div>
+                  <div className="rounded-xl bg-[#F5F7F6] p-4 space-y-1">
+                    <div className="text-xs text-[#52645C]">Nông sản quan tâm thu mua</div>
+                    <div className="font-semibold text-[#063D2C]">
+                      {targetCrops || 'Chưa khai báo'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-[#F5F7F6] p-4 space-y-1">
+                    <div className="text-xs text-[#52645C] flex items-center gap-1.5">
+                      <Warehouse className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
+                      <span>Quy mô kho bãi &amp; sơ chế</span>
+                    </div>
+                    <div className="font-semibold text-[#063D2C]">
+                      {warehouseInfo || 'Chưa khai báo'}
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Inline Form for First-Time Profile Completion, OR Edit Modal (Figma 36:1140) when completed */}
+          {!isCompleted ? (
+          <Card className="rounded-2xl border-slate-200/90 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
             <CardContent className="p-5 sm:p-6">
               <form onSubmit={handleSubmit} noValidate className="space-y-6">
                 {/* Section 1: Business Info */}
                 <div className="space-y-4">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-[var(--color-text-primary)]">
-                    <Building2
-                      className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
-                      aria-hidden="true"
-                    />
+                  <div className="flex items-center gap-2 font-heading text-sm sm:text-base font-bold text-[#063D2C]">
+                    <Building2 className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
                     <span>Thông tin đơn vị thu mua</span>
                   </div>
 
@@ -348,12 +428,9 @@ export function BuyerProfilePage() {
                 </div>
 
                 {/* Section 2: Location */}
-                <div className="space-y-4 pt-5 border-t border-[var(--color-border-subtle)]">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-[var(--color-text-primary)]">
-                    <MapPin
-                      className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
-                      aria-hidden="true"
-                    />
+                <div className="space-y-4 pt-5 border-t border-slate-100">
+                  <div className="flex items-center gap-2 font-heading text-sm sm:text-base font-bold text-[#063D2C]">
+                    <MapPin className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
                     <span>Địa bàn hoạt động chính</span>
                   </div>
 
@@ -431,8 +508,8 @@ export function BuyerProfilePage() {
                 </div>
 
                 {/* Submit Row */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-[var(--color-border-subtle)]">
-                  <span className="text-xs text-[var(--color-text-muted)]">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-100">
+                  <span className="text-xs text-slate-500">
                     Số điện thoại tài khoản chỉ được chia sẻ với nhà vườn sau khi hai bên xác nhận
                     thỏa thuận.
                   </span>
@@ -444,7 +521,7 @@ export function BuyerProfilePage() {
                     size="md"
                     disabled={saving}
                     icon={<Save className="w-4 h-4" />}
-                    className="sm:min-w-[170px] justify-center"
+                    className="sm:min-w-[170px] min-h-[42px] rounded-xl justify-center"
                   >
                     {saving ? 'Đang lưu...' : isCompleted ? 'Cập nhật hồ sơ' : 'Lưu hồ sơ'}
                   </Button>
@@ -452,6 +529,163 @@ export function BuyerProfilePage() {
               </form>
             </CardContent>
           </Card>
+          ) : (
+            <Modal
+              isOpen={editModalOpen}
+              onClose={() => !saving && setEditModalOpen(false)}
+              title="Chỉnh sửa hồ sơ thương nhân"
+              size="xl"
+            >
+              <form onSubmit={handleSubmit} noValidate className="space-y-5">
+                {errorMessage && <Alert variant="error">{errorMessage}</Alert>}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <Input
+                    id="company-name-input"
+                    label="Tên đơn vị / Doanh nghiệp thu mua"
+                    required
+                    value={companyName}
+                    onChange={(e) => {
+                      setCompanyName(e.target.value)
+                      clearFieldError('company_name')
+                    }}
+                    error={fieldErrors.company_name}
+                    disabled={saving}
+                  />
+
+                  <Select
+                    id="buyer-type-select"
+                    label="Loại hình thu mua"
+                    required
+                    value={buyerType}
+                    onChange={(e) => {
+                      setBuyerType(e.target.value as BuyerType)
+                      clearFieldError('buyer_type')
+                    }}
+                    error={fieldErrors.buyer_type}
+                    disabled={saving}
+                  >
+                    {Object.entries(BUYER_TYPES).map(([val, label]) => (
+                      <option key={val} value={val}>
+                        {label}
+                      </option>
+                    ))}
+                  </Select>
+
+                  <Input
+                    id="tax-code-input"
+                    label="Mã số thuế (không bắt buộc)"
+                    value={taxCode}
+                    onChange={(e) => {
+                      setTaxCode(e.target.value)
+                      clearFieldError('tax_code')
+                    }}
+                    error={fieldErrors.tax_code}
+                    disabled={saving}
+                  />
+
+                  <Input
+                    id="target-crops-input"
+                    label="Nông sản quan tâm thu mua"
+                    value={targetCrops}
+                    onChange={(e) => {
+                      setTargetCrops(e.target.value)
+                      clearFieldError('target_crops')
+                    }}
+                    error={fieldErrors.target_crops}
+                    disabled={saving}
+                  />
+
+                  <Select
+                    id="province-select"
+                    label="Tỉnh / Thành phố"
+                    required
+                    value={selectedProvinceCode}
+                    onChange={(e) => handleProvinceChange(e.target.value)}
+                    error={fieldErrors.province_code}
+                    disabled={saving}
+                  >
+                    <option value="">-- Chọn tỉnh / thành phố --</option>
+                    {administrativeUnits.map((u) => (
+                      <option key={u.code} value={u.code}>
+                        {normalizeSouthernProvinceDisplayName(u.code, u.name)}
+                      </option>
+                    ))}
+                  </Select>
+
+                  <Select
+                    id="commune-select"
+                    label="Xã / Phường"
+                    required
+                    value={selectedCommuneCode}
+                    onChange={(e) => {
+                      setSelectedCommuneCode(e.target.value)
+                      clearFieldError('commune_code')
+                    }}
+                    error={fieldErrors.commune_code}
+                    disabled={saving || !selectedProvinceCode}
+                  >
+                    <option value="">
+                      {selectedProvinceCode ? '-- Chọn xã / phường --' : 'Chọn tỉnh trước'}
+                    </option>
+                    {availableCommunes.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+
+                <Input
+                  id="address-detail-input"
+                  label="Địa chỉ trụ sở / Trạm thu mua"
+                  required
+                  value={addressDetail}
+                  onChange={(e) => {
+                    setAddressDetail(e.target.value)
+                    clearFieldError('address_detail')
+                  }}
+                  error={fieldErrors.address_detail}
+                  disabled={saving}
+                />
+
+                <Textarea
+                  id="warehouse-info-input"
+                  label="Quy mô kho bãi & năng lực sơ chế (không bắt buộc)"
+                  value={warehouseInfo}
+                  onChange={(e) => {
+                    setWarehouseInfo(e.target.value)
+                    clearFieldError('warehouse_info')
+                  }}
+                  rows={3}
+                  error={fieldErrors.warehouse_info}
+                  disabled={saving}
+                />
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-[#DFE7E2]">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={saving}
+                    onClick={() => setEditModalOpen(false)}
+                  >
+                    Hủy
+                  </Button>
+                  <Button
+                    id="submit-buyer-profile-btn"
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    loading={saving}
+                    icon={<Save className="w-4 h-4" />}
+                  >
+                    Lưu thay đổi
+                  </Button>
+                </div>
+              </form>
+            </Modal>
+          )}
         </>
       )}
     </div>

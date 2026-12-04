@@ -1,30 +1,146 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
+  ArrowLeftRight,
   ArrowRight,
+  ArrowUpRight,
+  BarChart3,
   Calendar,
+  CalendarClock,
   ChevronDown,
   ClipboardList,
+  FileCheck2,
   Globe,
-  Handshake,
-  Home,
   KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
+  Package,
   PanelLeftClose,
   PanelLeftOpen,
+  SearchCheck,
   Sparkles,
-  Sprout,
   Trees,
-  TrendingUp,
   User,
+  type LucideIcon,
 } from 'lucide-react'
 import { ChangePasswordModal } from '../components/auth/ChangePasswordModal'
 import { Drawer } from '../components/ui'
 import { useAuth } from '../features/auth'
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'mekagreen_farmer_sidebar_collapsed'
+
+interface FarmerNavItem {
+  id: string
+  label: string
+  to: string
+  icon: LucideIcon
+  isActive: (pathname: string, params: URLSearchParams) => boolean
+}
+
+interface FarmerNavGroup {
+  id: string
+  label: string
+  items: FarmerNavItem[]
+}
+
+const FARMER_NAV_GROUPS: FarmerNavGroup[] = [
+  {
+    id: 'overview',
+    label: 'Tổng quan',
+    items: [
+      {
+        id: 'dashboard',
+        label: 'Tổng quan',
+        to: '/farmer',
+        icon: LayoutDashboard,
+        isActive: (pathname) => pathname === '/farmer' || pathname === '/farmer/',
+      },
+      {
+        id: 'reports',
+        label: 'Thống kê canh tác',
+        to: '/farmer/reports',
+        icon: BarChart3,
+        isActive: (pathname) => pathname.startsWith('/farmer/reports'),
+      },
+    ],
+  },
+  {
+    id: 'cultivation',
+    label: 'Quản lý canh tác',
+    items: [
+      {
+        id: 'areas',
+        label: 'Vùng trồng của tôi',
+        to: '/farmer/production-areas',
+        icon: Trees,
+        isActive: (pathname) => pathname.startsWith('/farmer/production-areas'),
+      },
+      {
+        id: 'seasons',
+        label: 'Mùa vụ canh tác',
+        to: '/farmer/seasons',
+        icon: Calendar,
+        isActive: (pathname) => pathname.startsWith('/farmer/seasons'),
+      },
+      {
+        id: 'logs',
+        label: 'Nhật ký canh tác',
+        to: '/farmer/logs',
+        icon: ClipboardList,
+        isActive: (pathname) => pathname.startsWith('/farmer/logs'),
+      },
+      {
+        id: 'calendar',
+        label: 'Lịch & nhắc việc',
+        to: '/farmer/calendar',
+        icon: CalendarClock,
+        isActive: (pathname) => pathname.startsWith('/farmer/calendar'),
+      },
+    ],
+  },
+  {
+    id: 'output',
+    label: 'Kết nối đầu ra',
+    items: [
+      {
+        id: 'supply',
+        label: 'Tin nguồn cung',
+        to: '/farmer/output-support?tab=listings',
+        icon: Package,
+        isActive: (pathname, params) =>
+          pathname.startsWith('/farmer/output-support') &&
+          params.get('tab') !== 'matches' &&
+          params.get('tab') !== 'demands',
+      },
+      {
+        id: 'demands',
+        label: 'Nhu cầu thu mua',
+        to: '/farmer/output-support?tab=matches',
+        icon: SearchCheck,
+        isActive: (pathname, params) =>
+          pathname.startsWith('/farmer/output-support') &&
+          (params.get('tab') === 'matches' || params.get('tab') === 'demands'),
+      },
+      {
+        id: 'proposals',
+        label: 'Đề nghị thu mua',
+        to: '/farmer/proposals',
+        icon: ArrowLeftRight,
+        isActive: (pathname, params) =>
+          pathname.startsWith('/farmer/proposals') && params.get('tab') !== 'agreements',
+      },
+      {
+        id: 'agreements',
+        label: 'Thỏa thuận cam kết',
+        to: '/farmer/proposals?tab=agreements',
+        icon: FileCheck2,
+        isActive: (pathname, params) =>
+          pathname.startsWith('/farmer/proposals') && params.get('tab') === 'agreements',
+      },
+    ],
+  },
+]
 
 function getInitialSidebarCollapsed(): boolean {
   try {
@@ -35,16 +151,25 @@ function getInitialSidebarCollapsed(): boolean {
   }
 }
 
-function getFarmerPageTitle(pathname: string): string {
+function getFarmerPageTitle(pathname: string, search: string): string {
+  const params = new URLSearchParams(search)
   if (pathname === '/farmer' || pathname === '/farmer/') return 'Tổng quan'
+  if (pathname.startsWith('/farmer/reports')) return 'Thống kê canh tác'
   if (pathname.startsWith('/farmer/profile')) return 'Hồ sơ nông hộ'
   if (pathname.startsWith('/farmer/production-areas/new')) return 'Thêm vùng trồng mới'
   if (pathname.startsWith('/farmer/production-areas/')) return 'Chi tiết vùng trồng'
   if (pathname.startsWith('/farmer/production-areas')) return 'Vùng trồng của tôi'
   if (pathname.startsWith('/farmer/seasons')) return 'Mùa vụ canh tác'
   if (pathname.startsWith('/farmer/logs')) return 'Nhật ký canh tác'
-  if (pathname.startsWith('/farmer/output-support')) return 'Hỗ trợ đầu ra'
-  if (pathname.startsWith('/farmer/proposals')) return 'Đề nghị & Cam kết'
+  if (pathname.startsWith('/farmer/calendar')) return 'Lịch & nhắc việc'
+  if (pathname.startsWith('/farmer/output-support')) {
+    return params.get('tab') === 'matches' || params.get('tab') === 'demands'
+      ? 'Nhu cầu thu mua'
+      : 'Tin nguồn cung'
+  }
+  if (pathname.startsWith('/farmer/proposals')) {
+    return params.get('tab') === 'agreements' ? 'Thỏa thuận cam kết' : 'Đề nghị thu mua'
+  }
   return 'Cổng Nông dân'
 }
 
@@ -57,9 +182,10 @@ function getUserInitials(name?: string | null): string {
 
 export function FarmerLayout() {
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const { user, logout } = useAuth()
-  const currentPageTitle = getFarmerPageTitle(pathname)
+  const searchParams = new URLSearchParams(search)
+  const currentPageTitle = getFarmerPageTitle(pathname, search)
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(getInitialSidebarCollapsed)
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
@@ -81,19 +207,14 @@ export function FarmerLayout() {
 
   useEffect(() => {
     if (!userMenuOpen) return
-
     const handleMouseDown = (e: MouseEvent) => {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
         setUserMenuOpen(false)
       }
     }
-
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setUserMenuOpen(false)
-      }
+      if (e.key === 'Escape') setUserMenuOpen(false)
     }
-
     document.addEventListener('mousedown', handleMouseDown)
     window.addEventListener('keydown', handleKeyDown)
     return () => {
@@ -109,198 +230,136 @@ export function FarmerLayout() {
     navigate('/', { replace: true })
   }
 
-  const getNavLinkClass =
-    (collapsed: boolean) =>
-    ({ isActive }: { isActive: boolean }) =>
-      `group min-h-[44px] flex items-center ${
-        collapsed ? 'justify-center px-2.5' : 'gap-3 px-3.5'
-      } py-2.5 rounded-xl text-sm transition-all duration-150 ${
-        isActive
-          ? 'bg-[#E8F5EC] text-[#063D2C] font-semibold ring-1 ring-[#B7DFC4] border-l-[3px] border-[#087F5B] shadow-[0_1px_3px_rgba(6,61,44,0.06)]'
-          : 'font-medium text-slate-600 hover:bg-slate-100/85 hover:text-[#063D2C] border-l-[3px] border-transparent'
-      }`
-
-  const renderSidebarNavigation = (collapsed: boolean, onNavigate?: () => void) => {
-    const linkClass = getNavLinkClass(collapsed)
-
-    return (
-      <div className="flex-1 flex flex-col justify-between gap-6">
-        <nav aria-label="Điều hướng Cổng Nông dân" className="space-y-5">
-          <div>
-            <NavLink
-              to="/farmer"
-              end
-              title={collapsed ? 'Tổng quan' : undefined}
-              onClick={onNavigate}
-              className={linkClass}
-            >
-              <LayoutDashboard
-                className="w-[18px] h-[18px] text-[#087F5B] shrink-0"
-                aria-hidden="true"
-              />
-              {!collapsed && <span className="truncate">Tổng quan</span>}
-            </NavLink>
-          </div>
-
-          <div className="space-y-1">
+  const renderSidebarNavigation = (collapsed: boolean, onNavigate?: () => void) => (
+    <div className="flex-1 flex flex-col justify-between gap-5">
+      <nav aria-label="Điều hướng Cổng Nông dân" className="space-y-4">
+        {FARMER_NAV_GROUPS.map((group) => (
+          <div key={group.id} className="space-y-1">
             {!collapsed ? (
-              <div className="px-3.5 pb-1 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">
-                Quản lý canh tác
+              <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#52645C]">
+                {group.label}
               </div>
             ) : (
-              <div className="h-px bg-slate-200/80 mx-2 my-2" aria-hidden="true" />
+              <div className="h-px bg-[#DFE7E2] mx-2 my-2" aria-hidden="true" />
             )}
-            <NavLink
-              to="/farmer/production-areas"
-              title={collapsed ? 'Vùng trồng của tôi' : undefined}
-              onClick={onNavigate}
-              className={linkClass}
-            >
-              <Trees
-                className="w-[18px] h-[18px] text-[#087F5B] shrink-0"
-                aria-hidden="true"
-              />
-              {!collapsed && <span className="truncate">Vùng trồng của tôi</span>}
-            </NavLink>
-            <NavLink
-              to="/farmer/seasons"
-              title={collapsed ? 'Mùa vụ canh tác' : undefined}
-              onClick={onNavigate}
-              className={linkClass}
-            >
-              <Calendar
-                className="w-[18px] h-[18px] text-[#087F5B] shrink-0"
-                aria-hidden="true"
-              />
-              {!collapsed && <span className="truncate">Mùa vụ canh tác</span>}
-            </NavLink>
-            <NavLink
-              to="/farmer/logs"
-              title={collapsed ? 'Nhật ký canh tác' : undefined}
-              onClick={onNavigate}
-              className={linkClass}
-            >
-              <ClipboardList
-                className="w-[18px] h-[18px] text-[#087F5B] shrink-0"
-                aria-hidden="true"
-              />
-              {!collapsed && <span className="truncate">Nhật ký canh tác</span>}
-            </NavLink>
-          </div>
 
-          <div className="space-y-1">
-            {!collapsed ? (
-              <div className="px-3.5 pb-1 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">
-                Kết nối &amp; Hỗ trợ
+            {group.items.map((item) => {
+              const Icon = item.icon
+              const active = item.isActive(pathname, searchParams)
+              return (
+                <Link
+                  key={item.id}
+                  to={item.to}
+                  title={collapsed ? item.label : undefined}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={onNavigate}
+                  className={`relative min-h-[42px] flex items-center ${
+                    collapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
+                  } py-2 rounded-lg text-[14px] transition-colors duration-150 ${
+                    active
+                      ? 'bg-[#E6F3EB] text-[#063D2C] font-semibold'
+                      : 'font-medium text-[#52645C] hover:bg-[#F5F7F6] hover:text-[#063D2C]'
+                  }`}
+                >
+                  {active && (
+                    <span
+                      className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-[#087F5B]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <Icon
+                    className={`w-[18px] h-[18px] shrink-0 ${
+                      active ? 'text-[#087F5B]' : 'text-[#52645C]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {!collapsed && <span className="truncate">{item.label}</span>}
+                </Link>
+              )
+            })}
+          </div>
+        ))}
+      </nav>
+
+      {/* Bottom: Meka AI Shortcut Card + Home Link (per Figma 21:446) */}
+      <div className="space-y-3 pt-4 border-t border-[#DFE7E2]">
+        {collapsed ? (
+          <Link
+            to="/farming-solutions/ai"
+            title="Hỏi Meka AI — Hỗ trợ chăm sóc cây trồng"
+            aria-label="Hỏi Meka AI"
+            onClick={onNavigate}
+            className="min-h-[42px] w-full flex items-center justify-center rounded-xl bg-[#E6F3EB] hover:bg-[#D7EEDF] text-[#087F5B] border border-[#DFE7E2] transition-colors"
+          >
+            <Sparkles className="w-[18px] h-[18px]" aria-hidden="true" />
+          </Link>
+        ) : (
+          <div className="rounded-xl bg-[#E6F3EB] border border-[#DFE7E2] p-3.5 space-y-2.5">
+            <div>
+              <div className="text-[15px] font-semibold text-[#063D2C] leading-tight flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
+                <span>Meka AI</span>
               </div>
-            ) : (
-              <div className="h-px bg-slate-200/80 mx-2 my-2" aria-hidden="true" />
-            )}
-            <NavLink
-              to="/farmer/output-support"
-              title={collapsed ? 'Hỗ trợ đầu ra' : undefined}
-              onClick={onNavigate}
-              className={linkClass}
-            >
-              <TrendingUp
-                className="w-[18px] h-[18px] text-[#087F5B] shrink-0"
-                aria-hidden="true"
-              />
-              {!collapsed && <span className="truncate">Hỗ trợ đầu ra</span>}
-            </NavLink>
-            <NavLink
-              to="/farmer/proposals"
-              title={collapsed ? 'Đề nghị & Cam kết' : undefined}
-              onClick={onNavigate}
-              className={linkClass}
-            >
-              <Handshake
-                className="w-[18px] h-[18px] text-[#087F5B] shrink-0"
-                aria-hidden="true"
-              />
-              {!collapsed && <span className="truncate">Đề nghị &amp; Cam kết</span>}
-            </NavLink>
-          </div>
-        </nav>
-
-        {/* Bottom Sidebar: Quick Meka AI Shortcut + Clear Home Link */}
-        <div className="space-y-2.5 pt-4 border-t border-slate-200/80">
-          {collapsed ? (
+              <p className="text-[12px] text-[#52645C] mt-1 leading-snug">
+                Hỗ trợ chăm sóc cây trồng
+              </p>
+            </div>
             <Link
               to="/farming-solutions/ai"
-              title="Hỏi Meka AI — Hỗ trợ chăm sóc cây trồng"
-              aria-label="Hỏi Meka AI"
               onClick={onNavigate}
-              className="min-h-[44px] w-full flex items-center justify-center rounded-xl bg-[#E8F5EC] hover:bg-[#D7EEDF] text-[#087F5B] border border-[#CBEAD5] transition-colors duration-150"
+              className="min-h-[40px] w-full inline-flex items-center justify-between px-3 rounded-xl bg-white hover:bg-[#F5F7F6] text-[#063D2C] border border-[#DFE7E2] text-[13px] font-semibold transition-colors"
             >
-              <Sparkles className="w-[18px] h-[18px]" aria-hidden="true" />
+              <span>Hỏi Meka AI</span>
+              <ArrowRight className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
             </Link>
-          ) : (
-            <div className="rounded-2xl bg-[#E8F5EC]/85 border border-[#CBEAD5] p-3.5 space-y-2.5">
-              <div className="flex items-start gap-2.5">
-                <span className="w-8 h-8 rounded-xl bg-[#087F5B] text-white flex items-center justify-center shrink-0">
-                  <Sparkles className="w-4 h-4" aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <div className="font-heading text-sm font-bold text-[#063D2C] leading-tight">
-                    Meka AI
-                  </div>
-                  <p className="text-xs text-slate-600 mt-0.5 leading-snug">
-                    Hỗ trợ chăm sóc cây trồng.
-                  </p>
-                </div>
-              </div>
-              <Link
-                to="/farming-solutions/ai"
-                onClick={onNavigate}
-                className="min-h-[38px] w-full inline-flex items-center justify-center gap-1.5 px-3 rounded-xl bg-white hover:bg-[#F5FBF7] text-[#063D2C] border border-[#B7DFC4] text-xs font-semibold transition-colors duration-150"
-              >
-                <span>Hỏi Meka AI</span>
-                <ArrowRight className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
-              </Link>
-            </div>
-          )}
+          </div>
+        )}
 
-          <Link
-            to="/"
-            title={collapsed ? 'Về trang chủ' : undefined}
-            onClick={onNavigate}
-            className={`min-h-[42px] flex items-center ${
-              collapsed ? 'justify-center px-2.5' : 'gap-2.5 px-3.5'
-            } py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-[#063D2C] transition-colors duration-150`}
-          >
-            <Home className="w-[18px] h-[18px] text-slate-400 shrink-0" aria-hidden="true" />
-            {!collapsed && <span>Về trang chủ</span>}
-          </Link>
-        </div>
+        <Link
+          to="/"
+          title={collapsed ? 'Về trang chủ' : undefined}
+          onClick={onNavigate}
+          className={`min-h-[40px] flex items-center ${
+            collapsed ? 'justify-center px-2' : 'justify-between px-3.5'
+          } py-2 rounded-lg text-[14px] font-medium text-[#52645C] hover:bg-[#F5F7F6] hover:text-[#063D2C] transition-colors`}
+        >
+          {collapsed ? (
+            <Globe className="w-[18px] h-[18px]" aria-hidden="true" />
+          ) : (
+            <>
+              <span>Về trang chủ</span>
+              <ArrowUpRight className="w-4 h-4 text-[#52645C]" aria-hidden="true" />
+            </>
+          )}
+        </Link>
       </div>
-    )
-  }
+    </div>
+  )
 
   return (
-    <div className="min-h-screen flex bg-[#FAFAF7]">
-      {/* Desktop Sidebar (256px expanded / 76px collapsed) */}
+    <div className="min-h-screen flex bg-[#F5F7F6] text-[#172B24]">
+      {/* Desktop Sidebar (248px per Figma) */}
       <aside
         data-testid="farmer-desktop-sidebar"
         className={`hidden md:flex ${
-          sidebarCollapsed ? 'md:w-[76px] px-2.5' : 'md:w-64 px-4'
-        } py-4 md:sticky md:top-0 md:h-screen md:overflow-y-auto border-r border-slate-200/90 bg-white flex-col shrink-0 transition-[width] duration-150`}
+          sidebarCollapsed ? 'md:w-[76px] px-2.5' : 'md:w-[248px] px-3'
+        } py-5 md:sticky md:top-0 md:h-screen md:overflow-y-auto border-r border-[#DFE7E2] bg-white flex-col shrink-0 transition-[width] duration-150`}
       >
         <div
           className={`flex items-center ${
-            sidebarCollapsed ? 'justify-center' : 'justify-between gap-2'
-          } pb-4 mb-4 border-b border-slate-200/80`}
+            sidebarCollapsed ? 'justify-center' : 'justify-between gap-2 px-1.5'
+          } pb-5 mb-4 border-b border-[#DFE7E2]`}
         >
           {!sidebarCollapsed && (
-            <Link to="/farmer" className="flex items-center gap-2.5 min-w-0 group">
-              <div className="w-9 h-9 rounded-xl bg-[#087F5B] text-white flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(8,127,91,0.22)]">
-                <Sprout className="w-5 h-5" aria-hidden="true" />
+            <Link to="/farmer" className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-[10px] bg-[#063D2C] text-white flex items-center justify-center shrink-0 font-bold text-[19px]">
+                M
               </div>
               <div className="min-w-0">
-                <div className="font-heading font-extrabold text-[15px] text-[#063D2C] leading-tight tracking-tight">
+                <div className="font-bold text-[16px] text-[#063D2C] leading-tight tracking-tight">
                   MEKAGREEN
                 </div>
-                <div className="text-xs font-medium text-slate-500 truncate">Cổng Nông dân</div>
+                <div className="text-[12px] text-[#52645C] truncate">Cổng Nông dân</div>
               </div>
             </Link>
           )}
@@ -311,7 +370,7 @@ export function FarmerLayout() {
             onClick={handleToggleSidebar}
             title={sidebarCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
             aria-label={sidebarCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
-            className="w-9 h-9 rounded-xl border border-slate-200/90 bg-white hover:bg-[#F5FBF7] hover:border-[#087F5B]/40 text-slate-500 hover:text-[#063D2C] inline-flex items-center justify-center transition-colors duration-150 cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-lg border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[#52645C] hover:text-[#063D2C] inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
             {sidebarCollapsed ? (
               <PanelLeftOpen className="w-4 h-4" aria-hidden="true" />
@@ -332,12 +391,10 @@ export function FarmerLayout() {
         size="sm"
         title={
           <span className="inline-flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-xl bg-[#087F5B] text-white inline-flex items-center justify-center">
-              <Sprout className="w-4 h-4" aria-hidden="true" />
+            <span className="w-8 h-8 rounded-[10px] bg-[#063D2C] text-white inline-flex items-center justify-center font-bold text-base">
+              M
             </span>
-            <span className="font-heading font-bold text-[#063D2C]">
-              MEKAGREEN — Cổng Nông dân
-            </span>
+            <span className="font-bold text-[#063D2C]">MEKAGREEN — Cổng Nông dân</span>
           </span>
         }
       >
@@ -346,138 +403,98 @@ export function FarmerLayout() {
         </div>
       </Drawer>
 
-      {/* Main Column: 64px Sticky Topbar + Page Outlet */}
+      {/* Main Column: 72px Sticky Topbar + Page Outlet */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-xs border-b border-slate-200/85 px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
-          {/* Mobile menu trigger */}
-          <div className="flex items-center gap-2.5 md:hidden">
+        <header className="h-[72px] sticky top-0 z-30 bg-white border-b border-[#DFE7E2] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               id="farmer-mobile-menu-btn"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label="Mở menu điều hướng"
-              className="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-[#063D2C] transition-colors cursor-pointer"
+              className="md:hidden w-10 h-10 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[#063D2C] inline-flex items-center justify-center cursor-pointer shrink-0"
             >
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
-            <Link to="/farmer" className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-[#087F5B] text-white flex items-center justify-center shrink-0">
-                <Sprout className="w-4 h-4" aria-hidden="true" />
-              </div>
-              <span className="font-heading font-bold text-sm text-[#063D2C]">
-                MEKAGREEN
-              </span>
-            </Link>
+
+            <div className="min-w-0 text-[14px] font-medium text-[#52645C] truncate">
+              <span className="hidden sm:inline">Cổng Nông dân / </span>
+              <span className="text-[#172B24] font-semibold">{currentPageTitle}</span>
+            </div>
           </div>
 
-          {/* Desktop Page Context Breadcrumb */}
-          <div className="hidden md:flex items-center gap-2 text-sm min-w-0">
-            <Link
-              to="/farmer"
-              className="text-xs font-medium text-slate-500 hover:text-[#087F5B] transition-colors shrink-0"
-            >
-              Cổng Nông dân
-            </Link>
-            <span className="text-slate-300 select-none" aria-hidden="true">/</span>
-            <span className="font-heading font-bold text-[15px] text-[#063D2C] truncate">
-              {currentPageTitle}
-            </span>
-          </div>
-
-          {/* Topbar Right: Clear Home Link | User Profile Pill */}
-          <div className="flex items-center gap-2.5 ml-auto">
+          <div className="flex items-center gap-3 shrink-0">
             <Link
               to="/"
-              id="farmer-topbar-globe-btn"
-              title="Về trang chủ MEKAGREEN"
-              aria-label="Về trang chủ"
-              className="min-h-[40px] inline-flex items-center justify-center gap-2 px-2.5 sm:px-3.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-[#F5FBF7] hover:border-[#087F5B]/40 hover:text-[#063D2C] text-xs sm:text-sm font-medium transition-colors duration-150"
+              className="hidden sm:inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[14px] font-semibold text-[#063D2C] transition-colors"
             >
-              <Globe className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">Về trang chủ</span>
+              <span>Về trang chủ</span>
             </Link>
 
-            <div
-              data-testid="farmer-topbar-divider"
-              className="h-5 w-px bg-slate-200"
-              aria-hidden="true"
-            />
-
-            <div ref={userMenuRef} className="relative">
+            <div className="relative" ref={userMenuRef}>
               <button
                 type="button"
-                id="farmer-topbar-user-btn"
-                title="Tài khoản nông hộ"
-                aria-label="Tài khoản nông hộ"
-                aria-haspopup="menu"
-                aria-expanded={userMenuOpen}
+                id="farmer-user-menu-btn"
                 onClick={() => setUserMenuOpen((prev) => !prev)}
-                className="min-h-[40px] inline-flex items-center justify-center gap-2 px-2.5 sm:px-3 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 hover:text-[#063D2C] transition-colors duration-150 cursor-pointer"
+                aria-expanded={userMenuOpen}
+                aria-haspopup="menu"
+                className="flex items-center gap-2.5 pl-1 pr-2 py-1 rounded-xl hover:bg-[#F5F7F6] transition-colors cursor-pointer"
               >
-                <span className="w-7 h-7 rounded-full bg-[#E8F5EC] text-[#063D2C] border border-[#B7DFC4] text-xs font-bold inline-flex items-center justify-center shrink-0">
+                <span className="w-10 h-10 rounded-full bg-[#E6F3EB] text-[#063D2C] text-[13px] font-bold inline-flex items-center justify-center shrink-0">
                   {getUserInitials(user?.full_name)}
                 </span>
-                {user?.full_name && (
-                  <span className="hidden sm:inline text-xs sm:text-[13px] font-semibold text-[#063D2C] max-w-[150px] truncate">
-                    {user.full_name}
-                  </span>
-                )}
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 ${
-                    userMenuOpen ? 'rotate-180' : ''
-                  }`}
-                  aria-hidden="true"
-                />
+                <span className="hidden sm:inline text-[14px] font-medium text-[#172B24] max-w-[160px] truncate">
+                  {user?.full_name?.trim() || 'Tài khoản của tôi'}
+                </span>
+                <ChevronDown className="w-4 h-4 text-[#52645C]" aria-hidden="true" />
               </button>
 
               {userMenuOpen && (
                 <div
                   role="menu"
-                  aria-label="Menu tài khoản nông hộ"
-                  className="absolute right-0 mt-2 w-60 rounded-2xl bg-white border border-slate-200 shadow-lg py-1.5 z-40"
+                  className="absolute right-0 mt-2 w-60 rounded-xl bg-white border border-[#DFE7E2] shadow-lg py-1.5 z-50"
                 >
-                  {user && (
-                    <div className="px-4 py-2.5 border-b border-slate-100">
-                      <div className="text-sm font-semibold text-[#063D2C] truncate">
-                        {user.full_name}
-                      </div>
-                      <div className="text-xs text-slate-500 font-mono mt-0.5">
-                        {user.phone}
-                      </div>
-                    </div>
-                  )}
+                  <div className="px-4 py-2.5 border-b border-[#DFE7E2]">
+                    <p className="text-sm font-semibold text-[#063D2C] truncate">
+                      {user?.full_name || 'Nông dân MEKAGREEN'}
+                    </p>
+                    <p className="text-xs text-[#52645C] truncate mt-0.5">
+                      {user?.phone || 'Tài khoản Nông dân'}
+                    </p>
+                  </div>
 
                   <Link
                     to="/farmer/profile"
                     role="menuitem"
                     onClick={() => setUserMenuOpen(false)}
-                    className="min-h-[40px] flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-[#F5FBF7] hover:text-[#063D2C] transition-colors"
+                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-[#172B24] hover:bg-[#F5F7F6]"
                   >
-                    <User className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+                    <User className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
                     <span>Hồ sơ nông hộ</span>
                   </Link>
 
                   <button
                     type="button"
                     role="menuitem"
-                    id="farmer-change-password-menu-btn"
                     onClick={() => {
                       setUserMenuOpen(false)
                       setChangePasswordOpen(true)
                     }}
-                    className="w-full min-h-[40px] flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-[#F5FBF7] hover:text-[#063D2C] transition-colors cursor-pointer text-left"
+                    className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-[#172B24] hover:bg-[#F5F7F6] cursor-pointer text-left"
                   >
-                    <KeyRound className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+                    <KeyRound className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
                     <span>Đổi mật khẩu</span>
                   </button>
+
+                  <div className="my-1 border-t border-[#DFE7E2]" />
 
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={handleLogout}
-                    className="w-full min-h-[40px] flex items-center gap-2.5 px-4 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors cursor-pointer text-left"
+                    onClick={() => void handleLogout()}
+                    className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-red-700 hover:bg-red-50 cursor-pointer text-left"
                   >
-                    <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <LogOut className="w-4 h-4" aria-hidden="true" />
                     <span>Đăng xuất</span>
                   </button>
                 </div>
@@ -486,15 +503,11 @@ export function FarmerLayout() {
           </div>
         </header>
 
-        <main className="flex-1 min-w-0">
+        <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7">
           <Suspense
             fallback={
-              <div className="min-h-[50vh] flex flex-col items-center justify-center gap-3 p-8">
-                <div
-                  className="w-8 h-8 rounded-full border-2 border-[#087F5B] border-t-transparent animate-spin"
-                  aria-hidden="true"
-                />
-                <span className="text-xs font-medium text-slate-500">Đang tải...</span>
+              <div className="py-12 text-center text-sm text-[#52645C]">
+                Đang tải dữ liệu...
               </div>
             }
           >

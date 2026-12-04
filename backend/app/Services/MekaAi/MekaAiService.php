@@ -88,7 +88,12 @@ class MekaAiService
         $historyContext = AgronomyContextHelper::buildHistoryContext($data);
         $farmerContext = AgronomyContextHelper::buildFarmerPersonalContext(
             $user,
-            $data['production_area_id'] ?? $data['productionAreaId'] ?? null
+            $data['production_area_id'] ?? $data['productionAreaId'] ?? null,
+            $data['crop_season_id'] ?? $data['cropSeasonId'] ?? null
+        );
+        $buyerContext = AgronomyContextHelper::buildBuyerProcurementContext(
+            $user,
+            $data['buyer_demand_id'] ?? $data['buyerDemandId'] ?? null
         );
         $verifiedGrounding = AgronomyContextHelper::buildVerifiedCropGrounding($cropName, $question);
         $styleHint = in_array($preferredStyle, ['short', 'detailed'], true)
@@ -96,12 +101,13 @@ class MekaAiService
             : '';
 
         $userPrompt = sprintf(
-            "Ngữ cảnh canh tác hiện tại:\n- Cây trồng: %s\n- Nhóm cây: %s\n- Chủ đề / Giai đoạn: %s%s%s%s%s%s\n\nTin nhắn mới của người dùng: %s\n\nHãy trả lời bằng JSON theo đúng cấu trúc yêu cầu.",
+            "Ngữ cảnh canh tác hiện tại:\n- Cây trồng: %s\n- Nhóm cây: %s\n- Chủ đề / Giai đoạn: %s%s%s%s%s%s%s\n\nTin nhắn mới của người dùng: %s\n\nHãy trả lời bằng JSON theo đúng cấu trúc yêu cầu.",
             $cropName,
             $categoryKey,
             $growthStage !== '' ? $growthStage : 'Tổng quát',
             $styleHint,
             $farmerContext,
+            $buyerContext,
             $verifiedGrounding,
             $attachmentContext,
             $historyContext,
@@ -164,6 +170,7 @@ QUY TẮC BẮT BUỘC:
 4. TRUY XUẤT & NHẮC LẠI LỊCH SỬ TRÒ CHUYỆN + VÙNG TRỒNG CỦA NHÀ VƯỜN:
    - Dựa vào mục "Lịch sử hội thoại hiện tại" và "Lịch sử các lần trò chuyện trước đây của người dùng" (nếu có) để hiểu ngữ cảnh vấn đề trước đó một cách tự nhiên, hoặc tóm tắt/nhắc lại chính xác các vấn đề người dùng đã từng trao đổi khi người dùng hỏi lại. Tuyệt đối không nhắc giờ giấc cụ thể và không chép lại dài dòng toàn bộ nội dung cũ.
    - Nếu ngữ cảnh có mục "Hồ sơ & Vùng trồng thực tế của nhà vườn đang đăng nhập", hãy kết hợp địa bàn tỉnh/xã, quy mô diện tích và tiêu chuẩn canh tác (VietGAP/GlobalGAP/Hữu cơ...) của vùng trồng để tư vấn sát thực tế địa phương của nhà vườn đó.
+   - Nếu ngữ cảnh có mục "Hồ sơ & Ngữ cảnh thu mua thực tế của thương nhân đang đăng nhập", hãy hỗ trợ thương nhân phân tích tiêu chuẩn chất lượng, mùa vụ thu hoạch, bảo quản sau thu hoạch và đối chiếu các tin nguồn cung đã kiểm duyệt có mặt trong ngữ cảnh. TUYỆT ĐỐI KHÔNG tự bịa giá thị trường, không khẳng định giao dịch hay tự gửi đề nghị/xác nhận thỏa thuận, và không tiết lộ hay suy đoán SĐT, Zalo, email hay tọa độ GPS riêng tư của nhà vườn.
 5. PHÂN TÍCH HÌNH ẢNH (nếu người dùng đính kèm ảnh):
    - Quan sát kỹ triệu chứng trên lá/thân/trái để nhận định sơ bộ các khả năng bệnh hại, sâu hại hoặc thiếu dinh dưỡng.
    - TUYỆT ĐỐI KHÔNG khẳng định chắc chắn 100% tên bệnh chỉ từ hình ảnh; luôn diễn đạt rõ mức độ chưa chắc chắn (ví dụ: "dấu hiệu gợi ý khả năng...", "cần kiểm tra thêm tại vườn...") và hướng dẫn các dấu hiệu cần đối chiếu trực tiếp.

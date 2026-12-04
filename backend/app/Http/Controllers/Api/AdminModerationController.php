@@ -7,6 +7,7 @@ use App\Http\Resources\AdminHarvestListingResource;
 use App\Http\Resources\BuyerDemandResource;
 use App\Models\BuyerDemand;
 use App\Models\HarvestListing;
+use App\Services\AdminReportService;
 use App\Services\BuyerDemandModerationService;
 use App\Services\HarvestListingModerationService;
 use DomainException;
@@ -52,6 +53,9 @@ class AdminModerationController extends Controller
 
         if ($filterStatus !== 'ALL') {
             $query->where('moderation_status', $filterStatus);
+            if ($filterStatus === HarvestListing::MODERATION_PENDING) {
+                $query->whereNotIn('status', AdminReportService::LISTING_NON_ACTIONABLE_STATUSES);
+            }
         }
 
         $listings = $query->paginate(20);
@@ -150,6 +154,9 @@ class AdminModerationController extends Controller
 
         if ($filterStatus !== 'ALL') {
             $query->where('moderation_status', $filterStatus);
+            if ($filterStatus === BuyerDemand::MODERATION_PENDING) {
+                $query->whereNotIn('status', AdminReportService::DEMAND_NON_ACTIONABLE_STATUSES);
+            }
         }
 
         $demands = $query->paginate(20);

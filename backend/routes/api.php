@@ -4,16 +4,25 @@ use App\Http\Controllers\Api\AdminConnectionController;
 use App\Http\Controllers\Api\AdminCropController;
 use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\AdminModerationController;
+use App\Http\Controllers\Api\AdminReportController;
 use App\Http\Controllers\Api\AdminUserController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\BuyerCalendarController;
 use App\Http\Controllers\Api\BuyerDemandController;
+use App\Http\Controllers\Api\BuyerOutputMatchController;
 use App\Http\Controllers\Api\BuyerPurchaseProposalController;
+use App\Http\Controllers\Api\BuyerReportController;
+use App\Http\Controllers\Api\BuyerSavedListingController;
 use App\Http\Controllers\Api\CropController;
 use App\Http\Controllers\Api\CropSeasonController;
+use App\Http\Controllers\Api\FarmerCalendarController;
+use App\Http\Controllers\Api\FarmerDashboardController;
 use App\Http\Controllers\Api\FarmerFarmingLogController;
 use App\Http\Controllers\Api\FarmerHarvestListingController;
 use App\Http\Controllers\Api\FarmerOutputController;
 use App\Http\Controllers\Api\FarmerPurchaseProposalController;
+use App\Http\Controllers\Api\FarmerReminderController;
+use App\Http\Controllers\Api\FarmerReportController;
 use App\Http\Controllers\Api\FarmingAiController;
 use App\Http\Controllers\Api\ProcurementAgreementController;
 use App\Http\Controllers\Api\ProductionAreaController;
@@ -92,8 +101,20 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         ]);
     });
 
-    // Farmer Profile & Onboarding Endpoints
+    // Farmer Profile, Dashboard, Reports, Calendar & Farming Operations Endpoints
     Route::middleware('role:FARMER')->prefix('farmer')->group(function () {
+        Route::get('/dashboard', [FarmerDashboardController::class, 'index']);
+        Route::get('/reports', [FarmerReportController::class, 'index']);
+        Route::get('/calendar', [FarmerCalendarController::class, 'index']);
+
+        // Farmer Personal Reminders CRUD (GĐ5 — compatible with GĐ4.5 notification architecture)
+        Route::get('/reminders', [FarmerReminderController::class, 'index']);
+        Route::post('/reminders', [FarmerReminderController::class, 'store']);
+        Route::put('/reminders/{id}', [FarmerReminderController::class, 'update']);
+        Route::patch('/reminders/{id}', [FarmerReminderController::class, 'update']);
+        Route::patch('/reminders/{id}/complete', [FarmerReminderController::class, 'complete']);
+        Route::delete('/reminders/{id}', [FarmerReminderController::class, 'destroy']);
+
         Route::get('/profile', [ProfileController::class, 'getFarmerProfile']);
         Route::post('/profile', [ProfileController::class, 'updateFarmerProfile']);
         Route::put('/profile', [ProfileController::class, 'updateFarmerProfile']);
@@ -141,9 +162,15 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('/agreements', [ProcurementAgreementController::class, 'indexForFarmer']);
     });
 
-    // Buyer Profile, Dashboard, Demands & Approved Supply Discovery
+    // Buyer Profile, Dashboard, Reports, Calendar, Demands, Saved Supplies & Approved Supply Discovery
     Route::middleware('role:BUYER')->prefix('buyer')->group(function () {
         Route::get('/dashboard', [BuyerDemandController::class, 'dashboard']);
+        Route::get('/reports', [BuyerReportController::class, 'show']);
+        Route::get('/calendar', [BuyerCalendarController::class, 'index']);
+        Route::get('/output-matches', [BuyerOutputMatchController::class, 'index']);
+        Route::get('/saved-listings', [BuyerSavedListingController::class, 'index']);
+        Route::post('/saved-listings', [BuyerSavedListingController::class, 'store']);
+        Route::delete('/saved-listings/{harvestListingId}', [BuyerSavedListingController::class, 'destroy']);
         Route::get('/profile', [ProfileController::class, 'getBuyerProfile']);
         Route::post('/profile', [ProfileController::class, 'updateBuyerProfile']);
         Route::put('/profile', [ProfileController::class, 'updateBuyerProfile']);
@@ -180,6 +207,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     // Admin Management, Dashboard, Accounts, Content Moderation & Read-Only Connection Monitoring
     Route::middleware('role:ADMIN')->prefix('admin')->group(function () {
         Route::get('/dashboard', [AdminDashboardController::class, 'index']);
+        Route::get('/reports', [AdminReportController::class, 'index']);
 
         Route::get('/users', [AdminUserController::class, 'index']);
         Route::get('/users/{id}', [AdminUserController::class, 'show']);

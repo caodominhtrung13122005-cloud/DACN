@@ -162,7 +162,8 @@ export function FarmerOutputSupportPage() {
     total: number | null
     approved: number | null
     pending: number | null
-  }>({ total: null, approved: null, pending: null })
+    cancelled: number | null
+  }>({ total: null, approved: null, pending: null, cancelled: null })
   const [loadingListings, setLoadingListings] = useState<boolean>(true)
   const [listingsError, setListingsError] = useState<string | null>(null)
   const [moderationFilter, setModerationFilter] = useState<HarvestListingModerationStatus | 'ALL'>('ALL')
@@ -250,30 +251,27 @@ export function FarmerOutputSupportPage() {
     try {
       setLoadingListings(true)
       setListingsError(null)
-      const [res, allSummary, approvedSummary, pendingSummary] = await Promise.all([
-        farmerHarvestListingService.getMyListings({
-          moderation_status: moderationFilter,
-          status: statusFilter,
-          page: listingsPage,
-          per_page: 20,
-        }),
-        farmerHarvestListingService.getMyListings({ per_page: 1 }).catch(() => null),
-        farmerHarvestListingService
-          .getMyListings({ moderation_status: 'APPROVED', per_page: 1 })
-          .catch(() => null),
-        farmerHarvestListingService
-          .getMyListings({ moderation_status: 'PENDING', per_page: 1 })
-          .catch(() => null),
-      ])
+      const res = await farmerHarvestListingService.getMyListings({
+        moderation_status: moderationFilter,
+        status: statusFilter,
+        page: listingsPage,
+        per_page: 20,
+      })
       setListings(res.data || [])
       setListingsMeta(res.meta ?? null)
-      setListingCounts({
-        total: allSummary ? (allSummary.meta?.total ?? allSummary.data.length) : null,
-        approved: approvedSummary
-          ? (approvedSummary.meta?.total ?? approvedSummary.data.length)
-          : null,
-        pending: pendingSummary ? (pendingSummary.meta?.total ?? pendingSummary.data.length) : null,
-      })
+      if (res.summary) {
+        setListingCounts({
+          total: res.summary.total,
+          approved: res.summary.approved,
+          pending: res.summary.pending,
+          cancelled: res.summary.cancelled,
+        })
+      } else {
+        setListingCounts((prev) => ({
+          ...prev,
+          total: res.meta?.total ?? res.data.length,
+        }))
+      }
     } catch (err) {
       setListingsError(parseApiValidationError(err, 'Không thể tải danh sách tin nguồn cung.').message)
     } finally {
@@ -334,7 +332,7 @@ export function FarmerOutputSupportPage() {
     [eligibleSeasons],
   )
 
-  // Handle shortcut link from /farmer/seasons (?tab=create&season_id=...) and /output-support (?tab=matches&season_id=...)
+  // Sync URL query params with Sidebar navigation (?tab=listings | ?tab=matches | ?tab=create)
   useEffect(() => {
     if (urlTab === 'matches' || urlTab === 'demands') {
       void Promise.resolve().then(() => {
@@ -345,8 +343,15 @@ export function FarmerOutputSupportPage() {
       })
       return
     }
+    if (urlTab === 'listings' || !urlTab) {
+      void Promise.resolve().then(() => {
+        setActiveTab('listings')
+      })
+      return
+    }
     if (urlTab !== 'create' || loadingSeasons) return
     void Promise.resolve().then(() => {
+      setActiveTab('listings')
       openCreateModal(urlSeasonId || undefined)
       const next = new URLSearchParams(searchParams)
       next.set('tab', 'listings')
@@ -519,15 +524,17 @@ export function FarmerOutputSupportPage() {
   }
 
   return (
-    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
+    <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-slate-200/80">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-[#DFE7E2]">
         <div>
-          <h1 className="text-2xl sm:text-[30px] font-extrabold font-heading text-[#063D2C] tracking-[-0.02em]">
-            Hỗ trợ đầu ra
+          <h1 className="text-2xl sm:text-[30px] font-bold font-heading text-[#063D2C] tracking-[-0.02em]">
+            {activeTab === 'matches' ? 'Nhu cầu thu mua' : 'Tin nguồn cung'}
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
-            Đăng tin lượng cung ứng dự kiến từ mùa vụ để gửi duyệt và đối chiếu nhu cầu thu mua phù hợp.
+          <p className="text-sm text-[#52645C] mt-1">
+            {activeTab === 'matches'
+              ? 'Đối chiếu nhu cầu thu mua đã duyệt với các mùa vụ đang có của bạn.'
+              : 'Đăng sản lượng dự kiến từ mùa vụ, theo dõi kiểm duyệt và tình trạng kết nối đầu ra.'}
           </p>
         </div>
 
@@ -681,6 +688,65 @@ export function FarmerOutputSupportPage() {
       {/* TAB 1: FARMER HARVEST LISTINGS */}
       {activeTab === 'listings' && (
         <div className="space-y-4">
+          {/* Quick status pills (Figma 21:1401: Tất cả / Chờ duyệt / Đã duyệt / Đã hủy) */}
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              {
+                key: 'all',
+                label: `Tất cả (${listingCounts.total ?? 0})`,
+                active: moderationFilter === 'ALL' && statusFilter === 'ALL',
+                onClick: () => {
+                  setModerationFilter('ALL')
+                  setStatusFilter('ALL')
+                  setListingsPage(1)
+                },
+              },
+              {
+                key: 'pending',
+                label: `Chờ duyệt (${listingCounts.pending ?? 0})`,
+                active: moderationFilter === 'PENDING' && statusFilter === 'ALL',
+                onClick: () => {
+                  setModerationFilter('PENDING')
+                  setStatusFilter('ALL')
+                  setListingsPage(1)
+                },
+              },
+              {
+                key: 'approved',
+                label: `Đã duyệt (${listingCounts.approved ?? 0})`,
+                active: moderationFilter === 'APPROVED' && statusFilter === 'ALL',
+                onClick: () => {
+                  setModerationFilter('APPROVED')
+                  setStatusFilter('ALL')
+                  setListingsPage(1)
+                },
+              },
+              {
+                key: 'cancelled',
+                label: `Đã hủy (${listingCounts.cancelled ?? 0})`,
+                active: moderationFilter === 'ALL' && statusFilter === 'CANCELLED',
+                onClick: () => {
+                  setModerationFilter('ALL')
+                  setStatusFilter('CANCELLED')
+                  setListingsPage(1)
+                },
+              },
+            ].map((pill) => (
+              <button
+                key={pill.key}
+                type="button"
+                onClick={pill.onClick}
+                className={`px-3.5 h-9 rounded-lg text-[13px] transition-colors cursor-pointer ${
+                  pill.active
+                    ? 'bg-[#E6F3EB] text-[#063D2C] font-semibold border border-[#087F5B]/30'
+                    : 'bg-white text-[#52645C] font-medium border border-[#DFE7E2] hover:bg-[#F5F7F6]'
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+
           {/* Compact Filter Row (shown only when farmer has listings or active filters) */}
           {(listings.length > 0 || moderationFilter !== 'ALL' || statusFilter !== 'ALL') && (
             <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 bg-white border border-slate-200/90 rounded-[var(--radius-lg,12px)] px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">

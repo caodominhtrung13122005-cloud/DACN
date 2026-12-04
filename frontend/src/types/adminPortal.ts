@@ -62,6 +62,73 @@ export interface AdminDashboardData {
   recent_moderation_logs: AdminModerationLogItem[]
 }
 
+export interface AdminReportCropStructureItem {
+  crop_name: string
+  seasons_count: number
+  active_areas_count: number
+  area_ha: string
+}
+
+export interface AdminReportProvinceItem {
+  province_code: string
+  province_name: string
+  areas_count: number
+  area_ha: string
+  seasons_count: number
+}
+
+export interface AdminReportMonthlyTrendItem {
+  month: string
+  label: string
+  new_farmers: number
+  new_buyers: number
+  new_seasons: number
+  new_listings: number
+  new_agreements: number
+  committed_kg: string
+}
+
+export interface AdminReportData {
+  period_months: number
+  generated_at: string
+  accounts: AdminDashboardData['accounts'] & {
+    total_managed: number
+  }
+  moderation: AdminDashboardData['moderation'] & {
+    rejected_listings: number
+    flagged_listings: number
+    terminal_listings: number
+    total_listings: number
+    rejected_demands: number
+    terminal_demands: number
+    total_demands: number
+  }
+  cultivation: {
+    total_areas_count: number
+    active_areas_count: number
+    inactive_areas_count: number
+    total_area_ha: string
+    total_seasons_non_cancelled: number
+    seasons_by_status: {
+      PLANNING: number
+      ACTIVE: number
+      HARVESTING: number
+      COMPLETED: number
+      CANCELLED: number
+    }
+    registered_supply_kg: string
+    approved_supply_kg: string
+    crop_structure: AdminReportCropStructureItem[]
+    by_province: AdminReportProvinceItem[]
+  }
+  connections: AdminDashboardData['connections'] & {
+    proposals_rejected: number
+    proposals_withdrawn: number
+    proposals_expired: number
+  }
+  monthly_trends: AdminReportMonthlyTrendItem[]
+}
+
 export type AdminManagedUserRole = 'FARMER' | 'BUYER'
 export type AdminUserStatus = 'ACTIVE' | 'SUSPENDED' | 'PENDING_REVIEW'
 

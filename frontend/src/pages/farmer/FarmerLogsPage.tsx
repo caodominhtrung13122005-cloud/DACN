@@ -409,14 +409,14 @@ export function FarmerLogsPage() {
   const latestLogDateLabel = logs[0]?.log_date ? formatViDate(logs[0].log_date) : null
 
   return (
-    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#DFE7E2] pb-5">
         <div>
-          <h1 className="font-heading text-2xl sm:text-[30px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
+          <h1 className="font-heading text-2xl sm:text-[30px] font-bold text-[#063D2C] tracking-[-0.02em]">
             Nhật ký canh tác
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
+          <p className="text-sm text-[#52645C] mt-1">
             Theo dõi lịch sử chăm sóc vườn theo dòng thời gian, dễ ghi chép và dễ tra cứu lại.
           </p>
         </div>

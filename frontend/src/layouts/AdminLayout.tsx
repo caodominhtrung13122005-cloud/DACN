@@ -1,33 +1,175 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
+  ArrowLeftRight,
+  ArrowUpRight,
+  BarChart3,
+  BookOpen,
   ChevronDown,
-  ClipboardCheck,
+  ClipboardList,
+  FileCheck2,
   Globe,
-  Handshake,
+  History,
   KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
-  ShieldCheck,
+  Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   Sprout,
   Users,
+  type LucideIcon,
 } from 'lucide-react'
 import { ChangePasswordModal } from '../components/auth/ChangePasswordModal'
 import { Drawer } from '../components/ui'
 import { useAuth } from '../features/auth'
 
-function getAdminPageTitle(pathname: string): string {
-  if (pathname === '/admin' || pathname === '/admin/') return 'Tổng quan quản trị'
+const SIDEBAR_STORAGE_KEY = 'mekagreen_admin_sidebar_collapsed'
+
+interface AdminNavItem {
+  id: string
+  label: string
+  to: string
+  icon: LucideIcon
+  isActive: (pathname: string, params: URLSearchParams) => boolean
+}
+
+interface AdminNavGroup {
+  id: string
+  label: string
+  items: AdminNavItem[]
+}
+
+const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
+  {
+    id: 'overview',
+    label: 'Tổng quan',
+    items: [
+      {
+        id: 'dashboard',
+        label: 'Dashboard',
+        to: '/admin',
+        icon: LayoutDashboard,
+        isActive: (pathname) => pathname === '/admin' || pathname === '/admin/',
+      },
+      {
+        id: 'reports',
+        label: 'Thống kê & báo cáo',
+        to: '/admin/reports',
+        icon: BarChart3,
+        isActive: (pathname) => pathname.startsWith('/admin/reports'),
+      },
+    ],
+  },
+  {
+    id: 'operations',
+    label: 'Quản trị vận hành',
+    items: [
+      {
+        id: 'users',
+        label: 'Quản lý tài khoản',
+        to: '/admin/users',
+        icon: Users,
+        isActive: (pathname) => pathname.startsWith('/admin/users'),
+      },
+      {
+        id: 'moderation-listings',
+        label: 'Tin nguồn cung',
+        to: '/admin/moderation?tab=listings',
+        icon: Package,
+        isActive: (pathname, params) =>
+          pathname.startsWith('/admin/moderation') && params.get('tab') !== 'demands',
+      },
+      {
+        id: 'moderation-demands',
+        label: 'Nhu cầu thu mua',
+        to: '/admin/moderation?tab=demands',
+        icon: ClipboardList,
+        isActive: (pathname, params) =>
+          pathname.startsWith('/admin/moderation') && params.get('tab') === 'demands',
+      },
+    ],
+  },
+  {
+    id: 'knowledge',
+    label: 'Quản lý kiến thức',
+    items: [
+      {
+        id: 'crops-profiles',
+        label: 'Hồ sơ cây trồng',
+        to: '/admin/crops',
+        icon: Sprout,
+        isActive: (pathname, params) =>
+          pathname.startsWith('/admin/crops') && params.get('tab') !== 'sources',
+      },
+      {
+        id: 'crops-sources',
+        label: 'Nguồn tài liệu',
+        to: '/admin/crops?tab=sources',
+        icon: BookOpen,
+        isActive: (pathname, params) =>
+          pathname.startsWith('/admin/crops') && params.get('tab') === 'sources',
+      },
+    ],
+  },
+  {
+    id: 'connections',
+    label: 'Kết nối đầu ra',
+    items: [
+      {
+        id: 'connections-proposals',
+        label: 'Đề nghị thu mua',
+        to: '/admin/connections',
+        icon: ArrowLeftRight,
+        isActive: (pathname, params) =>
+          pathname.startsWith('/admin/connections') && params.get('tab') !== 'agreements',
+      },
+      {
+        id: 'connections-agreements',
+        label: 'Thỏa thuận cam kết',
+        to: '/admin/connections?tab=agreements',
+        icon: FileCheck2,
+        isActive: (pathname, params) =>
+          pathname.startsWith('/admin/connections') && params.get('tab') === 'agreements',
+      },
+    ],
+  },
+  {
+    id: 'system',
+    label: 'Hệ thống',
+    items: [
+      {
+        id: 'audit-logs',
+        label: 'Nhật ký quản trị',
+        to: '/admin/logs',
+        icon: History,
+        isActive: (pathname) => pathname.startsWith('/admin/logs'),
+      },
+    ],
+  },
+]
+
+function getAdminPageTitle(pathname: string, search: string): string {
+  const params = new URLSearchParams(search)
+  if (pathname === '/admin' || pathname === '/admin/') return 'Dashboard'
+  if (pathname.startsWith('/admin/reports')) return 'Thống kê & báo cáo'
   if (pathname.startsWith('/admin/users')) return 'Quản lý tài khoản'
-  if (pathname.startsWith('/admin/moderation')) return 'Kiểm duyệt nội dung'
-  if (pathname.startsWith('/admin/crops')) return 'Thư viện cây trồng'
-  if (pathname.startsWith('/admin/connections')) return 'Giám sát kết nối'
-  return 'Cổng Quản trị'
+  if (pathname.startsWith('/admin/moderation')) {
+    return params.get('tab') === 'demands' ? 'Nhu cầu thu mua' : 'Tin nguồn cung'
+  }
+  if (pathname.startsWith('/admin/crops')) {
+    return params.get('tab') === 'sources' ? 'Nguồn tài liệu' : 'Hồ sơ cây trồng'
+  }
+  if (pathname.startsWith('/admin/connections')) {
+    return params.get('tab') === 'agreements' ? 'Thỏa thuận cam kết' : 'Đề nghị thu mua'
+  }
+  if (pathname.startsWith('/admin/logs')) return 'Nhật ký quản trị'
+  return 'Cổng quản trị'
 }
 
 function getUserInitials(name?: string | null): string {
-  if (!name?.trim()) return 'QT'
+  if (!name?.trim()) return 'QM'
   const parts = name.trim().split(/\s+/)
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
   return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase()
@@ -35,14 +177,34 @@ function getUserInitials(name?: string | null): string {
 
 export function AdminLayout() {
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const { user, logout } = useAuth()
-  const currentPageTitle = getAdminPageTitle(pathname)
+  const searchParams = new URLSearchParams(search)
+  const currentPageTitle = getAdminPageTitle(pathname, search)
 
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [changePasswordOpen, setChangePasswordOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
   const userMenuRef = useRef<HTMLDivElement>(null)
+
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0')
+      } catch {
+        // Ignore storage write errors
+      }
+      return next
+    })
+  }
 
   useEffect(() => {
     if (!userMenuOpen) return
@@ -74,81 +236,143 @@ export function AdminLayout() {
     navigate('/', { replace: true })
   }
 
-  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-2.5 px-3 py-2.5 rounded-[var(--radius-md,8px)] text-sm transition-all ${
-      isActive
-        ? 'bg-emerald-50 text-[#14532D] font-semibold ring-1 ring-emerald-200/80 border-l-[3px] border-[var(--color-brand-primary)] shadow-[0_1px_2px_rgba(20,83,45,0.06)]'
-        : 'font-medium text-[var(--color-text-secondary)] hover:bg-slate-100/80 hover:text-[var(--color-text-primary)] border-l-[3px] border-transparent'
-    }`
+  const renderNavItem = (
+    item: AdminNavItem,
+    options?: { collapsed?: boolean; onNavigate?: () => void },
+  ) => {
+    const collapsed = Boolean(options?.collapsed)
+    const active = item.isActive(pathname, searchParams)
+    const Icon = item.icon
 
-  const renderSidebarNavigation = (onNavigate?: () => void) => (
-    <nav aria-label="Điều hướng Cổng Quản trị" className="space-y-5">
-      <div>
-        <NavLink to="/admin" end onClick={onNavigate} className={navLinkClass}>
-          <LayoutDashboard
-            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
+    return (
+      <Link
+        key={item.id}
+        to={item.to}
+        title={collapsed ? item.label : undefined}
+        aria-current={active ? 'page' : undefined}
+        onClick={options?.onNavigate}
+        className={`relative min-h-[38px] flex items-center ${
+          collapsed ? 'justify-center px-2' : 'gap-2.5 pl-3.5 pr-3'
+        } py-2 rounded-[8px] text-[14.5px] leading-snug transition-colors duration-150 ${
+          active
+            ? 'bg-[#E6F3EB] text-[#063D2C] font-semibold'
+            : 'font-medium text-[#52645C] hover:bg-[#F5F7F6] hover:text-[#063D2C]'
+        }`}
+      >
+        {active && (
+          <span
+            className="absolute left-0 top-1/2 -translate-y-1/2 h-[22px] w-[3px] rounded-[2px] bg-[#087F5B]"
             aria-hidden="true"
           />
-          <span>Tổng quan</span>
-        </NavLink>
-      </div>
+        )}
+        <Icon
+          className={`w-[18px] h-[18px] shrink-0 ${
+            active ? 'text-[#087F5B]' : 'text-[#52645C]'
+          }`}
+          strokeWidth={active ? 2 : 1.75}
+          aria-hidden="true"
+        />
+        {!collapsed && <span className="truncate">{item.label}</span>}
+      </Link>
+    )
+  }
 
-      <div className="space-y-1">
-        <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-          Quản trị vận hành
+  const renderSidebarNavigation = (options?: { collapsed?: boolean; onNavigate?: () => void }) => {
+    const collapsed = Boolean(options?.collapsed)
+
+    return (
+      <div className="flex-1 flex flex-col justify-between gap-6">
+        <nav aria-label="Điều hướng Cổng quản trị" className="space-y-4">
+          {ADMIN_NAV_GROUPS.map((group, idx) => (
+            <div
+              key={group.id}
+              className={
+                collapsed && idx > 0
+                  ? 'pt-3 border-t border-[#DFE7E2] space-y-1'
+                  : 'space-y-1'
+              }
+            >
+              {!collapsed && (
+                <div className="px-3 pt-1 pb-1 text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#52645C]">
+                  {group.label}
+                </div>
+              )}
+              {group.items.map((item) => renderNavItem(item, options))}
+            </div>
+          ))}
+        </nav>
+
+        {/* Bottom Home Link */}
+        <div className="pt-4 border-t border-[#DFE7E2]">
+          <Link
+            to="/"
+            title={collapsed ? 'Về trang chủ' : undefined}
+            onClick={options?.onNavigate}
+            className={`min-h-[40px] flex items-center ${
+              collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
+            } py-2 rounded-[8px] text-[14.5px] font-medium text-[#52645C] hover:bg-[#F5F7F6] hover:text-[#063D2C] transition-colors duration-150`}
+          >
+            {collapsed ? (
+              <ArrowUpRight className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+            ) : (
+              <>
+                <span>Về trang chủ</span>
+                <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </>
+            )}
+          </Link>
         </div>
-        <NavLink to="/admin/users" onClick={onNavigate} className={navLinkClass}>
-          <Users
-            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
-            aria-hidden="true"
-          />
-          <span>Quản lý tài khoản</span>
-        </NavLink>
-        <NavLink to="/admin/moderation" onClick={onNavigate} className={navLinkClass}>
-          <ClipboardCheck
-            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
-            aria-hidden="true"
-          />
-          <span>Kiểm duyệt nội dung</span>
-        </NavLink>
-        <NavLink to="/admin/crops" onClick={onNavigate} className={navLinkClass}>
-          <Sprout
-            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
-            aria-hidden="true"
-          />
-          <span>Thư viện cây trồng</span>
-        </NavLink>
-        <NavLink to="/admin/connections" onClick={onNavigate} className={navLinkClass}>
-          <Handshake
-            className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0"
-            aria-hidden="true"
-          />
-          <span>Giám sát kết nối</span>
-        </NavLink>
       </div>
-    </nav>
-  )
+    )
+  }
 
   return (
-    <div className="min-h-screen flex bg-[var(--color-bg-page)]">
-      {/* Desktop Sidebar */}
+    <div className="min-h-screen flex bg-[#F5F7F6] text-[#172B24]">
+      {/* Desktop Sidebar (248px expanded / 76px collapsed) */}
       <aside
         data-testid="admin-desktop-sidebar"
-        className="hidden md:flex md:w-64 md:sticky md:top-0 md:h-screen md:overflow-y-auto border-r border-slate-200/90 bg-white p-4 flex-col shrink-0"
+        className={`hidden md:flex ${
+          sidebarCollapsed ? 'md:w-[76px] px-2.5' : 'md:w-[248px] px-3'
+        } py-5 md:sticky md:top-0 md:h-screen md:overflow-y-auto border-r border-[#DFE7E2] bg-white flex-col shrink-0 transition-[width] duration-150`}
       >
-        <div className="flex items-center gap-2.5 px-2 pb-5 mb-4 border-b border-[var(--color-border-subtle)]">
-          <div className="w-8 h-8 rounded-[var(--radius-md,8px)] bg-[var(--color-brand-dark)] text-white flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <div className="font-heading font-bold text-sm text-[var(--color-brand-dark)] leading-tight">
-              MEKAGREEN
-            </div>
-            <div className="text-xs text-[var(--color-text-muted)] truncate">Cổng Quản trị</div>
-          </div>
+        <div
+          className={`flex items-center ${
+            sidebarCollapsed ? 'justify-center' : 'justify-between gap-2 px-2'
+          } pb-4 mb-4 border-b border-[#DFE7E2]`}
+        >
+          {!sidebarCollapsed && (
+            <Link to="/admin" className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-[10px] bg-[#063D2C] text-white flex items-center justify-center shrink-0 font-heading font-bold text-[20px] leading-none">
+                M
+              </div>
+              <div className="min-w-0">
+                <div className="font-heading font-bold text-[16px] text-[#063D2C] leading-tight tracking-tight">
+                  MEKAGREEN
+                </div>
+                <div className="text-[12.5px] font-normal text-[#52645C] truncate">
+                  Cổng quản trị
+                </div>
+              </div>
+            </Link>
+          )}
+
+          <button
+            type="button"
+            id="admin-sidebar-collapse-btn"
+            onClick={toggleSidebarCollapsed}
+            title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+            aria-label={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+            className="w-8 h-8 rounded-[8px] border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[#52645C] hover:text-[#063D2C] inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" aria-hidden="true" />
+            )}
+          </button>
         </div>
 
-        {renderSidebarNavigation()}
+        {renderSidebarNavigation({ collapsed: sidebarCollapsed })}
       </aside>
 
       {/* Mobile Drawer Sidebar */}
@@ -158,20 +382,24 @@ export function AdminLayout() {
         position="left"
         size="sm"
         title={
-          <span className="inline-flex items-center gap-2">
-            <span className="w-7 h-7 rounded-[var(--radius-md,8px)] bg-[var(--color-brand-dark)] text-white inline-flex items-center justify-center">
-              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+          <span className="inline-flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-[10px] bg-[#063D2C] text-white inline-flex items-center justify-center font-heading font-bold text-[17px]">
+              M
             </span>
-            <span>MEKAGREEN — Cổng Quản trị</span>
+            <span className="font-heading font-bold text-[#063D2C]">
+              MEKAGREEN · Cổng quản trị
+            </span>
           </span>
         }
       >
-        {renderSidebarNavigation(() => setMobileDrawerOpen(false))}
+        <div className="flex flex-col min-h-[calc(100vh-110px)]">
+          {renderSidebarNavigation({ onNavigate: () => setMobileDrawerOpen(false) })}
+        </div>
       </Drawer>
 
-      {/* Main Column: Topbar + Page Outlet */}
+      {/* Main Column: Topbar (72px) + Page Outlet */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-xs border-b border-slate-200/85 px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
+        <header className="sticky top-0 z-30 h-[72px] bg-white border-b border-[#DFE7E2] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 shrink-0">
           {/* Mobile menu trigger */}
           <div className="flex items-center gap-2.5 md:hidden">
             <button
@@ -179,46 +407,48 @@ export function AdminLayout() {
               id="admin-mobile-menu-btn"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label="Mở menu điều hướng"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-md,8px)] border border-slate-200 bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center w-10 h-10 rounded-[10px] border border-[#DFE7E2] bg-white text-[#172B24] hover:bg-[#F5F7F6] hover:text-[#063D2C] transition-colors cursor-pointer"
             >
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-[var(--radius-md,8px)] bg-[var(--color-brand-dark)] text-white flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+            <Link to="/admin" className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-[10px] bg-[#063D2C] text-white flex items-center justify-center shrink-0 font-heading font-bold text-[17px]">
+                M
               </div>
-              <span className="font-heading font-bold text-sm text-[var(--color-brand-dark)]">
-                MEKAGREEN
-              </span>
-            </div>
+              <span className="font-heading font-bold text-[15px] text-[#063D2C]">MEKAGREEN</span>
+            </Link>
           </div>
 
           {/* Desktop Page Context Breadcrumb */}
-          <div className="hidden md:flex items-center gap-2 text-sm min-w-0">
-            <span className="text-xs font-medium text-[var(--color-text-muted)] shrink-0">
-              Cổng Quản trị
+          <div className="hidden md:flex items-center gap-1.5 text-[14px] min-w-0">
+            <Link
+              to="/admin"
+              className="font-medium text-[#52645C] hover:text-[#087F5B] transition-colors shrink-0"
+            >
+              Cổng quản trị
+            </Link>
+            <span className="text-[#52645C]/60 select-none" aria-hidden="true">
+              /
             </span>
-            <span className="text-slate-300 select-none" aria-hidden="true">/</span>
-            <span className="font-heading font-semibold text-[var(--color-text-primary)] truncate">
-              {currentPageTitle}
-            </span>
+            <span className="font-medium text-[#172B24] truncate">{currentPageTitle}</span>
           </div>
 
-          {/* Topbar Right: Globe | Admin User Profile Pill */}
-          <div className="flex items-center gap-2.5 ml-auto">
+          {/* Topbar Right: Home Link (kept until GĐ4.5) | Admin User Profile */}
+          <div className="flex items-center gap-3 ml-auto">
             <Link
               to="/"
               id="admin-topbar-globe-btn"
-              title="Về website"
-              aria-label="Về website"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-md,8px)] border border-slate-200 bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:text-[var(--color-brand-primary)] transition-colors"
+              title="Về trang chủ MEKAGREEN"
+              aria-label="Về trang chủ"
+              className="min-h-[40px] inline-flex items-center justify-center gap-2 px-3 sm:px-3.5 rounded-[12px] border border-[#DFE7E2] bg-white text-[#52645C] hover:bg-[#F5F7F6] hover:text-[#063D2C] text-[13.5px] font-medium transition-colors duration-150"
             >
-              <Globe className="w-4 h-4" aria-hidden="true" />
+              <Globe className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Về trang chủ</span>
             </Link>
 
             <div
               data-testid="admin-topbar-divider"
-              className="h-5 w-px bg-slate-200"
+              className="h-5 w-px bg-[#DFE7E2]"
               aria-hidden="true"
             />
 
@@ -231,18 +461,21 @@ export function AdminLayout() {
                 aria-haspopup="menu"
                 aria-expanded={userMenuOpen}
                 onClick={() => setUserMenuOpen((prev) => !prev)}
-                className="relative inline-flex items-center justify-center gap-2 h-9 px-2 sm:px-2.5 rounded-[var(--radius-md,8px)] border border-slate-200 bg-white text-[var(--color-text-secondary)] hover:bg-slate-50 hover:border-slate-300 hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
+                className="relative min-h-[44px] inline-flex items-center gap-2.5 px-2 sm:px-2.5 rounded-[12px] hover:bg-[#F5F7F6] transition-colors duration-150 cursor-pointer text-left"
               >
-                <span className="w-6 h-6 rounded-full bg-[#1B5E20] text-white text-[11px] font-bold inline-flex items-center justify-center shrink-0">
+                <span className="w-10 h-10 rounded-full bg-[#E6F3EB] text-[#063D2C] text-[13px] font-bold inline-flex items-center justify-center shrink-0">
                   {getUserInitials(user?.full_name)}
                 </span>
-                {user?.full_name && (
-                  <span className="hidden sm:inline text-xs font-semibold text-[var(--color-text-primary)] max-w-[140px] truncate">
-                    {user.full_name}
+                <span className="hidden sm:flex flex-col min-w-0">
+                  <span className="text-[14px] font-semibold text-[#142C25] leading-tight max-w-[160px] truncate">
+                    {user?.full_name || 'Quản trị viên'}
                   </span>
-                )}
+                  <span className="text-[12px] font-normal text-[#52645C] leading-tight mt-0.5">
+                    MEKAGREEN
+                  </span>
+                </span>
                 <ChevronDown
-                  className={`w-3.5 h-3.5 text-[var(--color-text-muted)] transition-transform ${
+                  className={`w-4 h-4 text-[#52645C] transition-transform duration-150 shrink-0 ${
                     userMenuOpen ? 'rotate-180' : ''
                   }`}
                   aria-hidden="true"
@@ -253,17 +486,15 @@ export function AdminLayout() {
                 <div
                   role="menu"
                   aria-label="Menu tài khoản quản trị viên"
-                  className="absolute right-0 mt-2 w-56 rounded-[var(--radius-md,8px)] bg-white border border-[var(--color-border-default)] shadow-md py-1.5 z-40"
+                  className="absolute right-0 mt-2 w-64 rounded-[12px] bg-white border border-[#DFE7E2] shadow-lg py-1.5 z-40"
                 >
                   {user && (
-                    <div className="px-3.5 py-2 border-b border-[var(--color-border-subtle)]">
-                      <div className="text-xs font-semibold text-[var(--color-text-primary)] truncate">
+                    <div className="px-4 py-3 border-b border-[#DFE7E2]">
+                      <div className="text-[14px] font-semibold text-[#063D2C] truncate">
                         {user.full_name}
                       </div>
-                      <div className="text-[11px] text-[var(--color-text-muted)] font-mono mt-0.5">
-                        {user.phone}
-                      </div>
-                      <div className="text-[11px] text-emerald-700 font-medium mt-0.5">
+                      <div className="text-[13px] text-[#52645C] font-mono mt-0.5">{user.phone}</div>
+                      <div className="text-[12.5px] text-[#087F5B] font-medium mt-1">
                         Quản trị viên hệ thống
                       </div>
                     </div>
@@ -277,9 +508,9 @@ export function AdminLayout() {
                       setUserMenuOpen(false)
                       setChangePasswordOpen(true)
                     }}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-[var(--color-text-primary)] hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                    className="w-full min-h-[42px] flex items-center gap-2.5 px-4 py-2 text-[14px] text-[#172B24] hover:bg-[#F5F7F6] hover:text-[#063D2C] transition-colors cursor-pointer text-left"
                   >
-                    <KeyRound className="w-4 h-4 text-[var(--color-text-muted)] shrink-0" aria-hidden="true" />
+                    <KeyRound className="w-4 h-4 text-[#52645C] shrink-0" aria-hidden="true" />
                     <span>Đổi mật khẩu</span>
                   </button>
 
@@ -287,7 +518,7 @@ export function AdminLayout() {
                     type="button"
                     role="menuitem"
                     onClick={handleLogout}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors cursor-pointer text-left"
+                    className="w-full min-h-[42px] flex items-center gap-2.5 px-4 py-2 text-[14px] text-[#A52D30] hover:bg-red-50 transition-colors cursor-pointer text-left"
                   >
                     <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>Đăng xuất</span>
@@ -303,10 +534,10 @@ export function AdminLayout() {
             fallback={
               <div className="min-h-[50vh] flex flex-col items-center justify-center gap-3 p-8">
                 <div
-                  className="w-8 h-8 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin"
+                  className="w-8 h-8 rounded-full border-2 border-[#087F5B] border-t-transparent animate-spin"
                   aria-hidden="true"
                 />
-                <span className="text-xs font-medium text-stone-500">Đang tải...</span>
+                <span className="text-[13px] font-medium text-[#52645C]">Đang tải...</span>
               </div>
             }
           >

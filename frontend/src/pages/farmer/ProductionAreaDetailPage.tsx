@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Save,
   ShieldCheck,
+  Sparkles,
   Sprout,
   Trash2,
 } from 'lucide-react'
@@ -595,9 +596,9 @@ export function ProductionAreaDetailPage() {
   const locationDisplay = formatAreaLocationLabel(productionArea)
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+    <div className="space-y-6">
       {/* Điều hướng & Header gọn gàng */}
-      <div className="space-y-3 border-b border-[var(--color-border-subtle)] pb-5">
+      <div className="space-y-3 border-b border-[#DFE7E2] pb-5">
         <Link
           to="/farmer/production-areas"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--color-brand-primary)] hover:text-[var(--color-brand-dark)] transition-colors"
@@ -623,6 +624,13 @@ export function ProductionAreaDetailPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Link
+              to={`/farming-solutions/ai?productionAreaId=${productionArea.id}`}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 rounded-xl bg-[#E6F3EB] hover:bg-[#D7EEDF] border border-[#DFE7E2] text-sm font-semibold text-[#063D2C] transition-colors"
+            >
+              <Sparkles className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
+              <span>Hỏi Meka AI</span>
+            </Link>
             <Button
               type="button"
               variant="secondary"

@@ -43,7 +43,12 @@ import {
 } from '../../data/farming/cropCatalog'
 import { CropCatalogIcon } from '../../features/farming/components/CropCatalogIcon'
 import { useAuth } from '../../features/auth'
+import type { ApiBuyerDemand, ApiCropSeason } from '../../features/farming/types/apiContract'
+import { buyerDemandService } from '../../services/api/buyerDemandService'
 import { cropLibraryService } from '../../services/api/cropLibraryService'
+import { cropSeasonService } from '../../services/api/cropSeasonService'
+import { productionAreaService } from '../../services/api/productionAreaService'
+import type { ProductionArea } from '../../types/productionArea'
 import {
   aiAssistantService,
   AiServiceUnavailableError,
@@ -385,6 +390,88 @@ export function FarmingAiPage() {
     useState<string>(validatedInitialCrop)
   const [selectedTopic, setSelectedTopic] =
     useState<FarmingAiTopicKey | null>(validatedInitialTopic)
+  const [selectedFarmerAreaId, setSelectedFarmerAreaId] = useState<string>(
+    () => searchParams.get('productionAreaId')?.trim() || ''
+  )
+  const [selectedFarmerSeasonId, setSelectedFarmerSeasonId] = useState<string>(
+    () => searchParams.get('cropSeasonId')?.trim() || ''
+  )
+  const [farmerAreas, setFarmerAreas] = useState<ProductionArea[]>([])
+  const [farmerSeasons, setFarmerSeasons] = useState<ApiCropSeason[]>([])
+  const [selectedBuyerDemandId, setSelectedBuyerDemandId] = useState<string>(
+    () => searchParams.get('buyerDemandId')?.trim() || ''
+  )
+  const [buyerDemands, setBuyerDemands] = useState<ApiBuyerDemand[]>([])
+  const isFarmerUser = isAuthenticated && user?.role === 'FARMER' && user?.status === 'ACTIVE'
+  const isBuyerUser = isAuthenticated && user?.role === 'BUYER' && user?.status === 'ACTIVE'
+
+  useEffect(() => {
+    if (!isBuyerUser) {
+      void Promise.resolve().then(() => {
+        setBuyerDemands([])
+      })
+      return
+    }
+    let active = true
+    void buyerDemandService
+      .getMyDemands({ status: 'OPEN', per_page: 50 })
+      .then((res) => {
+        if (!active) return
+        const loaded = res.data || []
+        setBuyerDemands(loaded)
+        setSelectedBuyerDemandId((prev) =>
+          prev && loaded.some((d) => String(d.id) === prev) ? prev : ''
+        )
+      })
+      .catch(() => {
+        // Non-blocking optional buyer context
+      })
+    return () => {
+      active = false
+    }
+  }, [isBuyerUser])
+
+  useEffect(() => {
+    if (!isFarmerUser) {
+      void Promise.resolve().then(() => {
+        setFarmerAreas([])
+        setFarmerSeasons([])
+      })
+      return
+    }
+    let active = true
+    void Promise.all([
+      productionAreaService.getProductionAreas(1, 100),
+      cropSeasonService.getSeasons({ per_page: 100 }),
+    ])
+      .then(([areasRes, seasonsRes]) => {
+        if (!active) return
+        const loadedAreas = areasRes.data || []
+        const loadedSeasons = (seasonsRes.data || []).filter((s) => s.status !== 'CANCELLED')
+        setFarmerAreas(loadedAreas)
+        setFarmerSeasons(loadedSeasons)
+
+        // Validate URL-provided IDs strictly against owned items
+        setSelectedFarmerAreaId((prev) =>
+          prev && loadedAreas.some((a) => String(a.id) === prev) ? prev : ''
+        )
+        setSelectedFarmerSeasonId((prev) =>
+          prev && loadedSeasons.some((s) => String(s.id) === prev) ? prev : ''
+        )
+      })
+      .catch(() => {
+        // Non-blocking optional farmer context
+      })
+    return () => {
+      active = false
+    }
+  }, [isFarmerUser])
+
+  const filteredFarmerSeasons = useMemo(() => {
+    if (!selectedFarmerAreaId) return farmerSeasons
+    return farmerSeasons.filter((s) => String(s.production_area_id) === selectedFarmerAreaId)
+  }, [farmerSeasons, selectedFarmerAreaId])
+
   const [questionInput, setQuestionInput] = useState('')
   const [validationError, setValidationError] = useState<string | null>(null)
 
@@ -1031,6 +1118,12 @@ export function FarmingAiPage() {
       conversationId: serverConversationId,
       clientRequestId,
       conversationHistory: priorHistory.length > 0 ? priorHistory : undefined,
+      productionAreaId:
+        isFarmerUser && selectedFarmerAreaId ? Number(selectedFarmerAreaId) : undefined,
+      cropSeasonId:
+        isFarmerUser && selectedFarmerSeasonId ? Number(selectedFarmerSeasonId) : undefined,
+      buyerDemandId:
+        isBuyerUser && selectedBuyerDemandId ? Number(selectedBuyerDemandId) : undefined,
     }
 
     const newTurn: ChatConversationTurn = {
@@ -1252,6 +1345,120 @@ export function FarmingAiPage() {
                   </p>
                 </div>
               </div>
+
+              {/* Farmer Personal Orchard & Season Context Selector (read-only, zero GPS/PII) */}
+              {isFarmerUser && (farmerAreas.length > 0 || farmerSeasons.length > 0) && (
+                <div className="rounded-xl bg-[#E6F3EB]/75 border border-[#DFE7E2] p-3 space-y-2 shrink-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-[#063D2C]">
+                      Ngữ cảnh vườn của bạn
+                    </span>
+                    {(selectedFarmerAreaId || selectedFarmerSeasonId) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedFarmerAreaId('')
+                          setSelectedFarmerSeasonId('')
+                        }}
+                        className="text-[11px] font-semibold text-[#087F5B] hover:underline cursor-pointer"
+                      >
+                        Xóa chọn
+                      </button>
+                    )}
+                  </div>
+                  <select
+                    aria-label="Chọn vùng trồng làm ngữ cảnh cho Meka AI"
+                    value={selectedFarmerAreaId}
+                    onChange={(e) => {
+                      setSelectedFarmerAreaId(e.target.value)
+                      setSelectedFarmerSeasonId('')
+                    }}
+                    className="w-full h-9 px-2.5 rounded-lg bg-white border border-[#DFE7E2] text-xs text-[#172B24]"
+                  >
+                    <option value="">Tất cả vùng trồng của tôi</option>
+                    {farmerAreas.map((area) => (
+                      <option key={area.id} value={String(area.id)}>
+                        {area.name}
+                      </option>
+                    ))}
+                  </select>
+                  {filteredFarmerSeasons.length > 0 && (
+                    <select
+                      aria-label="Chọn mùa vụ làm ngữ cảnh cho Meka AI"
+                      value={selectedFarmerSeasonId}
+                      onChange={(e) => {
+                        const seasonId = e.target.value
+                        setSelectedFarmerSeasonId(seasonId)
+                        const matched = farmerSeasons.find((s) => String(s.id) === seasonId)
+                        if (matched) {
+                          setSelectedFarmerAreaId(String(matched.production_area_id))
+                          if (matched.crop?.slug) {
+                            setSelectedCropSlug(matched.crop.slug)
+                          }
+                        }
+                      }}
+                      className="w-full h-9 px-2.5 rounded-lg bg-white border border-[#DFE7E2] text-xs text-[#172B24]"
+                    >
+                      <option value="">Chọn mùa vụ cụ thể (tùy chọn)</option>
+                      {filteredFarmerSeasons.map((season) => (
+                        <option key={season.id} value={String(season.id)}>
+                          {season.season_name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <p className="text-[11px] text-[#52645C] leading-snug">
+                    Chỉ đọc địa bàn xã/tỉnh &amp; nhật ký gần nhất; ẩn GPS, SĐT, Zalo.
+                  </p>
+                </div>
+              )}
+
+              {/* Buyer Personal Procurement Context Selector (read-only, zero Farmer GPS/PII) */}
+              {isBuyerUser && (
+                <div className="rounded-xl bg-[#E6F3EB]/75 border border-[#DFE7E2] p-3 space-y-2 shrink-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-[#063D2C]">
+                      Ngữ cảnh thu mua của bạn
+                    </span>
+                    {selectedBuyerDemandId ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBuyerDemandId('')}
+                        className="text-[11px] font-semibold text-[#087F5B] hover:underline cursor-pointer"
+                      >
+                        Xóa chọn
+                      </button>
+                    ) : (
+                      <Link
+                        to="/buyer"
+                        className="text-[11px] font-semibold text-[#087F5B] hover:underline"
+                      >
+                        Về Cổng Thương nhân
+                      </Link>
+                    )}
+                  </div>
+                  <select
+                    aria-label="Chọn nhu cầu thu mua làm ngữ cảnh cho Meka AI"
+                    value={selectedBuyerDemandId}
+                    onChange={(e) => setSelectedBuyerDemandId(e.target.value)}
+                    className="w-full h-9 px-2.5 rounded-lg bg-white border border-[#DFE7E2] text-xs text-[#172B24]"
+                  >
+                    <option value="">
+                      {buyerDemands.length > 0
+                        ? `Tất cả nhu cầu đang mở (${buyerDemands.length})`
+                        : 'Hồ sơ thương nhân & nguồn cung đã duyệt'}
+                    </option>
+                    {buyerDemands.map((d) => (
+                      <option key={d.id} value={String(d.id)}>
+                        {d.title} ({d.crop_name})
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-[#52645C] leading-snug">
+                    Chỉ đọc nhu cầu của bạn &amp; nguồn cung đã duyệt; không bịa giá, không tự gửi đề nghị, ẩn GPS/SĐT/Zalo nhà vườn.
+                  </p>
+                </div>
+              )}
 
               {/* 2. "+ Hội thoại mới" Button */}
               <button

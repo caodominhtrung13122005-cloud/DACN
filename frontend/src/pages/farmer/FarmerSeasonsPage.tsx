@@ -11,6 +11,7 @@ import {
   RotateCw,
   Scale,
   ShieldCheck,
+  Sparkles,
   Sprout,
   Trash2,
   Trees,
@@ -536,14 +537,14 @@ export function FarmerSeasonsPage() {
   const showFilters = !loadingAreas && (areas.length > 0 && (seasons.length > 0 || hasActiveFilters))
 
   return (
-    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#DFE7E2] pb-5">
         <div>
-          <h1 className="font-heading text-2xl sm:text-[30px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
+          <h1 className="font-heading text-2xl sm:text-[30px] font-bold text-[#063D2C] tracking-[-0.02em]">
             Mùa vụ canh tác
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
+          <p className="text-sm text-[#52645C] mt-1">
             Theo dõi lịch canh tác, sản lượng dự kiến, ghi nhật ký và tỷ lệ đăng nguồn cung theo từng vụ.
           </p>
         </div>
@@ -1107,6 +1108,19 @@ export function FarmerSeasonsPage() {
             </div>
 
             <div className="pt-2 border-t border-[var(--color-border-subtle)] flex flex-wrap justify-end gap-2">
+              <Link
+                to={`/farming-solutions/ai?${new URLSearchParams({
+                  ...(resolveSeasonCropSlug(viewingSeason)
+                    ? { cropSlug: resolveSeasonCropSlug(viewingSeason)! }
+                    : {}),
+                  productionAreaId: String(viewingSeason.production_area_id),
+                  cropSeasonId: String(viewingSeason.id),
+                }).toString()}`}
+              >
+                <Button variant="secondary" size="sm" icon={<Sparkles className="w-3.5 h-3.5 text-[#087F5B]" />}>
+                  Hỏi Meka AI
+                </Button>
+              </Link>
               {viewingSeason.status !== 'CANCELLED' && (
                 <Link to={`/farmer/logs?season_id=${viewingSeason.id}`}>
                   <Button variant="secondary" size="sm" icon={<ClipboardList className="w-3.5 h-3.5" />}>

@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import {
   BookOpen,
   Calendar,
+  ChevronDown,
   ClipboardList,
   Edit3,
+  Eye,
+  Info,
   MapPin,
   Plus,
   RefreshCw,
   Save,
+  SearchCheck,
   Sprout,
   Trash2,
+  XCircle,
 } from 'lucide-react'
 import {
   Alert,
@@ -24,8 +30,11 @@ import {
   Textarea,
 } from '../../components/ui'
 import type { BadgeVariant } from '../../components/ui'
+import { SOUTHERN_CROP_CATALOG } from '../../data/farming/cropCatalog'
 import { PUBLIC_CATEGORIES } from '../../data/farming/publicDataset'
+import { CropCatalogIcon } from '../../features/farming/components/CropCatalogIcon'
 import { formatViDate } from '../../features/farming/constants/farmerLabels'
+import { normalizeVietnameseSearch } from '../../features/farming/utils/searchUtils'
 import type {
   ApiBuyerDemand,
   ApiPaginationMeta,
@@ -36,10 +45,15 @@ import type {
   CropSourceMode,
 } from '../../features/farming/types/apiContract'
 import { buyerDemandService } from '../../services/api/buyerDemandService'
+import { buyerPortalService } from '../../services/api/buyerPortalService'
 import { cropSeasonService } from '../../services/api/cropSeasonService'
 import { profileService } from '../../services/api/profileService'
 import { normalizeSouthernProvinceDisplayName } from '../../features/farming/utils/southernVietnamGeo'
 import type { AdministrativeUnit } from '../../types/auth'
+import type {
+  ApiBuyerOutputMatchData,
+  BuyerDemandSummaryCounts,
+} from '../../types/buyerPortal'
 import {
   formatKgValue,
   formatNumericDraft,
@@ -93,6 +107,19 @@ const PICKUP_METHOD_LABELS: Record<BuyerDemandPickupMethod, string> = {
 }
 
 const INITIAL_CATEGORIES = PUBLIC_CATEGORIES.map((c) => ({ key: c.key, name: c.name }))
+
+function resolveDemandCropSlug(cropName?: string | null): string | null {
+  if (!cropName) return null
+  const normalized = normalizeVietnameseSearch(cropName)
+  if (!normalized) return null
+  const matched = SOUTHERN_CROP_CATALOG.find((item) => {
+    const candidates = [item.name, ...item.aliases].map(normalizeVietnameseSearch)
+    return candidates.some(
+      (c) => c === normalized || normalized.includes(c) || c.includes(normalized),
+    )
+  })
+  return matched?.slug ?? null
+}
 
 function emptyDraft(): DemandFormDraft {
   return {
@@ -178,6 +205,7 @@ export function BuyerDemandsPage() {
   const [formOpen, setFormOpen] = useState<boolean>(false)
   const [editingDemand, setEditingDemand] = useState<ApiBuyerDemand | null>(null)
   const [draft, setDraft] = useState<DemandFormDraft>(emptyDraft)
+  const [showOptionalFields, setShowOptionalFields] = useState<boolean>(false)
   const [formErrors, setFormErrors] = useState<Record<string, string>>({})
   const [formSubmitError, setFormSubmitError] = useState<string | null>(null)
   const [saving, setSaving] = useState<boolean>(false)
@@ -185,6 +213,21 @@ export function BuyerDemandsPage() {
   // Delete Confirm Modal
   const [deleteTarget, setDeleteTarget] = useState<ApiBuyerDemand | null>(null)
   const [deleting, setDeleting] = useState<boolean>(false)
+
+  // Summary KPIs, Detail & Matching Modal (36:891), and Close Demand Modal (36:911)
+  const [summaryCounts, setSummaryCounts] = useState<BuyerDemandSummaryCounts>({
+    total: 0,
+    open: 0,
+    pending_moderation: 0,
+    approved_open: 0,
+    rejected: 0,
+    closed_or_cancelled: 0,
+  })
+  const [detailDemand, setDetailDemand] = useState<ApiBuyerDemand | null>(null)
+  const [matchResult, setMatchResult] = useState<ApiBuyerOutputMatchData | null>(null)
+  const [loadingMatches, setLoadingMatches] = useState<boolean>(false)
+  const [closeTarget, setCloseTarget] = useState<ApiBuyerDemand | null>(null)
+  const [closingDemand, setClosingDemand] = useState<boolean>(false)
 
   const loadReferenceData = useCallback(async () => {
     const [unitsRes, catsRes, cropsRes] = await Promise.allSettled([
@@ -216,6 +259,9 @@ export function BuyerDemandsPage() {
       })
       setDemands(res.data || [])
       setDemandsMeta(res.meta ?? null)
+      if (res.summary) {
+        setSummaryCounts(res.summary)
+      }
     } catch {
       setLoadError('Không thể tải danh sách nhu cầu thu mua từ máy chủ. Vui lòng thử lại.')
     } finally {
@@ -234,6 +280,7 @@ export function BuyerDemandsPage() {
   const openCreateModal = () => {
     setEditingDemand(null)
     setDraft(emptyDraft())
+    setShowOptionalFields(false)
     setFormErrors({})
     setFormSubmitError(null)
     setFormOpen(true)
@@ -241,6 +288,7 @@ export function BuyerDemandsPage() {
 
   const openEditModal = (demand: ApiBuyerDemand) => {
     setEditingDemand(demand)
+    setShowOptionalFields(Boolean(demand.quality_requirements || demand.notes))
     setFormErrors({})
     setFormSubmitError(null)
     setDraft({
@@ -360,18 +408,54 @@ export function BuyerDemandsPage() {
     }
   }
 
+  const handleOpenDetailAndMatches = async (demand: ApiBuyerDemand) => {
+    setDetailDemand(demand)
+    setMatchResult(null)
+    if (demand.status !== 'OPEN') return
+    setLoadingMatches(true)
+    try {
+      const res = await buyerPortalService.getOutputMatches(demand.id)
+      setMatchResult(res)
+    } catch {
+      setMatchResult(null)
+    } finally {
+      setLoadingMatches(false)
+    }
+  }
+
+  const handleConfirmCloseDemand = async () => {
+    if (!closeTarget || closingDemand) return
+    setClosingDemand(true)
+    try {
+      await buyerDemandService.updateDemand(closeTarget.id, { status: 'CLOSED' })
+      const closedTitle = closeTarget.title
+      setCloseTarget(null)
+      setBanner({
+        variant: 'success',
+        text: `Đã đóng nhu cầu "${closedTitle}". Tin không còn hiển thị đối chiếu công khai.`,
+      })
+      await loadDemands()
+    } catch (err) {
+      const parsed = parseApiValidationError(err, 'Không thể đóng nhu cầu thu mua.')
+      setCloseTarget(null)
+      setBanner({ variant: 'error', text: parsed.message })
+    } finally {
+      setClosingDemand(false)
+    }
+  }
+
   const selectedProvince = provinces.find((p) => p.code === draft.provinceCode)
   const formCommunes = selectedProvince?.communes || []
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[var(--color-border-subtle)] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
         <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--color-text-primary)] tracking-tight">
+          <h1 className="font-heading text-2xl sm:text-[30px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
             Nhu cầu thu mua của tôi
           </h1>
-          <p className="text-sm text-[var(--color-text-muted)] mt-1">
+          <p className="text-sm text-slate-600 mt-1">
             Đăng nhu cầu thu mua để hệ thống gợi ý đối chiếu với mùa vụ phù hợp sau khi duyệt.
           </p>
         </div>
@@ -383,7 +467,8 @@ export function BuyerDemandsPage() {
             size="sm"
             onClick={() => void loadDemands()}
             disabled={loading}
-            icon={<RefreshCw className="w-4 h-4" />}
+            icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}
+            className="rounded-xl min-h-[40px]"
           >
             Làm mới
           </Button>
@@ -394,9 +479,47 @@ export function BuyerDemandsPage() {
             onClick={openCreateModal}
             icon={<Plus className="w-4 h-4" />}
             data-testid="create-demand-open-btn"
+            className="rounded-xl min-h-[40px] px-4"
           >
             Đăng nhu cầu mới
           </Button>
+        </div>
+      </div>
+
+      {/* 3 KPI Summary Cards (Figma 35:982) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-medium text-[#52645C]">Tổng nhu cầu thu mua</div>
+            <div className="font-heading text-2xl font-extrabold text-[#063D2C] mt-1 tabular-nums">
+              {summaryCounts.total}
+            </div>
+          </div>
+          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center">
+            <ClipboardList className="w-5 h-5" aria-hidden="true" />
+          </span>
+        </div>
+        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-medium text-[#52645C]">Đang mở công bố</div>
+            <div className="font-heading text-2xl font-extrabold text-[#087F5B] mt-1 tabular-nums">
+              {summaryCounts.approved_open}
+            </div>
+          </div>
+          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center">
+            <SearchCheck className="w-5 h-5" aria-hidden="true" />
+          </span>
+        </div>
+        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-medium text-[#52645C]">Đang chờ kiểm duyệt</div>
+            <div className="font-heading text-2xl font-extrabold text-amber-700 mt-1 tabular-nums">
+              {summaryCounts.pending_moderation}
+            </div>
+          </div>
+          <span className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+            <Calendar className="w-5 h-5" aria-hidden="true" />
+          </span>
         </div>
       </div>
 
@@ -416,9 +539,9 @@ export function BuyerDemandsPage() {
         </Alert>
       )}
 
-      {/* Filter Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full sm:w-auto sm:min-w-[420px]">
+      {/* Compact Filter Bar */}
+      <div className="rounded-2xl border border-slate-200/90 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full sm:w-auto sm:min-w-[440px]">
           <Select
             id="demand-status-filter"
             aria-label="Lọc theo trạng thái thu mua"
@@ -451,16 +574,16 @@ export function BuyerDemandsPage() {
             <option value="HIDDEN">Tạm ẩn</option>
           </Select>
         </div>
-        <div className="text-xs text-[var(--color-text-muted)]">
-          Hiển thị {demands.length} nhu cầu
+        <div className="text-xs text-slate-500 tabular-nums shrink-0">
+          Hiển thị <strong className="text-[#063D2C]">{demands.length}</strong> nhu cầu
         </div>
       </div>
 
       {/* Loading */}
       {loading && (
         <div className="space-y-3">
-          <Skeleton variant="rectangular" className="h-36 w-full" />
-          <Skeleton variant="rectangular" className="h-36 w-full" />
+          <Skeleton variant="rectangular" className="h-32 w-full" />
+          <Skeleton variant="rectangular" className="h-32 w-full" />
         </div>
       )}
 
@@ -484,18 +607,18 @@ export function BuyerDemandsPage() {
 
       {/* Empty */}
       {!loading && !loadError && demands.length === 0 && (
-        <Card>
+        <Card className="rounded-2xl border-slate-200/90">
           <CardContent className="p-8 text-center space-y-3">
-            <div className="w-11 h-11 rounded-full bg-emerald-50 text-[var(--color-brand-primary)] flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-2xl bg-[#E8F5EC] text-[#087F5B] flex items-center justify-center mx-auto">
               <ClipboardList className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="space-y-1">
-              <h2 className="text-base font-semibold text-[var(--color-text-primary)]">
+              <h2 className="font-heading text-base font-bold text-[#063D2C]">
                 {statusFilter === 'ALL' && moderationFilter === 'ALL'
                   ? 'Bạn chưa đăng nhu cầu thu mua nào'
                   : 'Không có nhu cầu nào phù hợp bộ lọc'}
               </h2>
-              <p className="text-sm text-[var(--color-text-muted)] max-w-md mx-auto">
+              <p className="text-sm text-slate-600 max-w-md mx-auto">
                 Đăng nhu cầu thu mua giúp nhà vườn chủ động nắm bắt yêu cầu về giống cây, sản lượng
                 và khung thời gian cần hàng của đơn vị bạn.
               </p>
@@ -515,9 +638,9 @@ export function BuyerDemandsPage() {
         </Card>
       )}
 
-      {/* List */}
+      {/* 1-Column Horizontal Cards (proportional 3 zones on Desktop, 2-tier on Tablet, vertical on Mobile) */}
       {!loading && !loadError && demands.length > 0 && (
-        <div data-testid="buyer-demands-list" className="space-y-4">
+        <div data-testid="buyer-demands-list" className="space-y-3.5">
           {demands.map((demand) => {
             const statusMeta = DEMAND_STATUS_META[demand.status] ?? {
               label: demand.status,
@@ -539,48 +662,106 @@ export function BuyerDemandsPage() {
             const locationText = [demand.commune?.name, demand.province?.name]
               .filter(Boolean)
               .join(', ')
+            const cropSlug = resolveDemandCropSlug(demand.crop_name)
 
             return (
               <Card
                 key={demand.id}
                 data-testid={`buyer-demand-card-${demand.id}`}
-                className="overflow-hidden"
+                className={`rounded-2xl shadow-[0_1px_4px_rgba(15,23,42,0.03)] hover:border-[#087F5B]/50 transition-colors duration-150 overflow-hidden ${
+                  demand.moderation_status === 'REJECTED'
+                    ? 'border-red-200'
+                    : 'border-slate-200/90'
+                }`}
               >
-                <CardContent className="p-5 space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-mono font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                          {demand.code}
-                        </span>
-                        <h2 className="font-heading text-base font-bold text-[var(--color-text-primary)]">
+                <CardContent className="p-4 sm:p-5 space-y-3.5">
+                  {/* Main Horizontal Band */}
+                  <div className="flex flex-col xl:flex-row xl:items-center gap-4">
+                    {/* 1. Left: Icon + Statuses + Title + Crop & Location (flexes naturally) */}
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <div className="w-11 h-11 rounded-2xl bg-[#FAFAF7] border border-emerald-900/10 flex items-center justify-center shrink-0 mt-0.5">
+                        {cropSlug ? (
+                          <CropCatalogIcon slug={cropSlug} className="w-8 h-8" />
+                        ) : (
+                          <Sprout className="w-5 h-5 text-[#087F5B]" aria-hidden="true" />
+                        )}
+                      </div>
+
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge variant={modMeta.variant} size="sm">
+                            {modMeta.label}
+                          </Badge>
+                          <Badge variant={statusMeta.variant} size="sm">
+                            {statusMeta.label}
+                          </Badge>
+                          <span className="text-[11px] font-mono text-slate-400">
+                            {demand.code}
+                          </span>
+                        </div>
+
+                        <h2 className="font-heading text-base sm:text-[17px] font-bold text-[#063D2C] leading-snug">
                           {demand.title}
                         </h2>
-                        <Badge variant={modMeta.variant} size="sm">
-                          {modMeta.label}
-                        </Badge>
-                        <Badge variant={statusMeta.variant} size="sm">
-                          {statusMeta.label}
-                        </Badge>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-text-muted)]">
-                        <span className="inline-flex items-center gap-1 font-medium text-[var(--color-text-secondary)]">
-                          <Sprout className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
-                          <span>
+
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600">
+                          <span className="font-semibold text-slate-700">
                             {demand.crop_name}
                             {demand.variety ? ` (${demand.variety})` : ''}
                           </span>
-                        </span>
-                        {locationText && (
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-                            <span>{locationText}</span>
-                          </span>
-                        )}
+                          {locationText && (
+                            <span className="inline-flex items-center gap-1 text-slate-500">
+                              <MapPin className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
+                              <span>{locationText}</span>
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {/* 2. Middle: Proportional Key Metrics Strip */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 xl:flex xl:items-center gap-3 xl:gap-0 rounded-xl bg-[#FAFAF7] border border-slate-200/80 px-3.5 py-2.5 xl:divide-x xl:divide-slate-200/80 shrink-0">
+                      <div className="xl:pr-4 min-w-[112px]">
+                        <div className="text-[11px] font-medium text-slate-500">Sản lượng cần mua</div>
+                        <div className="font-heading text-base font-extrabold text-[#063D2C] tabular-nums mt-0.5 leading-tight">
+                          {formatKgValue(demand.required_quantity_kg)}
+                        </div>
+                      </div>
+
+                      <div className="xl:px-4 min-w-[155px]">
+                        <div className="text-[11px] font-medium text-slate-500">Thời gian cần hàng</div>
+                        <div className="text-xs sm:text-sm font-semibold text-[#063D2C] mt-0.5 inline-flex items-center gap-1 tabular-nums leading-tight">
+                          <Calendar className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
+                          <span>
+                            {formatViDate(demand.needed_from_date)} –{' '}
+                            {formatViDate(demand.needed_to_date)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="xl:pl-4 min-w-[116px] xl:max-w-[190px]">
+                        <div className="text-[11px] font-medium text-slate-500">Giá tham khảo</div>
+                        <div
+                          className="text-sm font-bold text-[#063D2C] mt-0.5 truncate leading-tight"
+                          title={demand.reference_price || 'Thỏa thuận'}
+                        >
+                          {demand.reference_price || 'Thỏa thuận'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 3. Right: Actions */}
+                    <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void handleOpenDetailAndMatches(demand)}
+                        icon={<Eye className="w-3.5 h-3.5" />}
+                        className="min-h-[38px] px-3 rounded-xl"
+                      >
+                        {demand.status === 'OPEN' ? 'Chi tiết & Đối chiếu' : 'Chi tiết'}
+                      </Button>
                       {isEditable && (
                         <Button
                           type="button"
@@ -588,8 +769,21 @@ export function BuyerDemandsPage() {
                           size="sm"
                           onClick={() => openEditModal(demand)}
                           icon={<Edit3 className="w-3.5 h-3.5" />}
+                          className="min-h-[38px] px-3 rounded-xl"
                         >
                           Chỉnh sửa
+                        </Button>
+                      )}
+                      {demand.status === 'OPEN' && demand.moderation_status !== 'HIDDEN' && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setCloseTarget(demand)}
+                          icon={<XCircle className="w-3.5 h-3.5 text-amber-700" />}
+                          className="min-h-[38px] px-3 rounded-xl text-amber-800 border-amber-200 hover:bg-amber-50"
+                        >
+                          Đóng nhu cầu
                         </Button>
                       )}
                       {isDeletable && (
@@ -599,7 +793,7 @@ export function BuyerDemandsPage() {
                           size="sm"
                           onClick={() => setDeleteTarget(demand)}
                           icon={<Trash2 className="w-3.5 h-3.5 text-red-600" />}
-                          className="text-red-700 border-red-200 hover:bg-red-50"
+                          className="min-h-[38px] px-3 rounded-xl text-red-700 border-red-200 hover:bg-red-50"
                         >
                           Xóa
                         </Button>
@@ -607,51 +801,28 @@ export function BuyerDemandsPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-[var(--color-border-subtle)] text-sm">
-                    <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-[var(--color-border-subtle)]">
-                      <div className="text-xs text-[var(--color-text-muted)]">Sản lượng cần mua</div>
-                      <div className="font-heading text-base font-bold text-[var(--color-text-primary)] tabular-nums mt-0.5">
-                        {formatKgValue(demand.required_quantity_kg)}
-                      </div>
-                    </div>
-
-                    <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-[var(--color-border-subtle)]">
-                      <div className="text-xs text-[var(--color-text-muted)]">Thời gian cần hàng</div>
-                      <div className="font-medium text-[var(--color-text-primary)] mt-0.5 inline-flex items-center gap-1">
-                        <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-                        <span>
-                          {formatViDate(demand.needed_from_date)} – {formatViDate(demand.needed_to_date)}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-[var(--color-border-subtle)]">
-                      <div className="text-xs text-[var(--color-text-muted)]">Hình thức nhận hàng</div>
-                      <div className="font-medium text-[var(--color-text-primary)] mt-0.5">
-                        {PICKUP_METHOD_LABELS[demand.pickup_method] ?? demand.pickup_method}
-                      </div>
-                    </div>
-
-                    <div className="p-3 rounded-[var(--radius-md,8px)] bg-slate-50/80 border border-[var(--color-border-subtle)]">
-                      <div className="text-xs text-[var(--color-text-muted)]">Giá tham khảo</div>
-                      <div className="font-semibold text-[var(--color-text-primary)] mt-0.5">
-                        {demand.reference_price || 'Thỏa thuận'}
-                      </div>
-                    </div>
-                  </div>
-
+                  {/* Rejection Callout */}
                   {demand.moderation_status === 'REJECTED' && demand.moderation_note && (
                     <Alert variant="error" title="Lý do Quản trị viên từ chối">
                       {demand.moderation_note}
                     </Alert>
                   )}
 
-                  {demand.quality_requirements && (
-                    <div className="text-xs text-[var(--color-text-secondary)]">
-                      <strong className="text-[var(--color-text-primary)]">Yêu cầu chất lượng: </strong>
-                      {demand.quality_requirements}
-                    </div>
-                  )}
+                  {/* Secondary Footer Strip: Pickup Method + Quality Requirements */}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-2.5 border-t border-slate-100 text-xs text-slate-600">
+                    <span>
+                      <span className="text-slate-500">Hình thức nhận:</span>{' '}
+                      <strong className="font-semibold text-[#063D2C]">
+                        {PICKUP_METHOD_LABELS[demand.pickup_method] ?? demand.pickup_method}
+                      </strong>
+                    </span>
+                    {demand.quality_requirements && (
+                      <span className="min-w-0 truncate max-w-full" title={demand.quality_requirements}>
+                        <span className="text-slate-500">Yêu cầu chất lượng:</span>{' '}
+                        <span className="text-slate-700">{demand.quality_requirements}</span>
+                      </span>
+                    )}
+                  </div>
                 </CardContent>
               </Card>
             )
@@ -688,14 +859,50 @@ export function BuyerDemandsPage() {
         </div>
       )}
 
-      {/* Create / Edit Demand Modal */}
+      {/* Create / Edit Demand Modal (760px desktop, max 2 columns, 3 clear groups, collapsible optional notes) */}
       <Modal
         isOpen={formOpen}
         onClose={() => !saving && setFormOpen(false)}
         title={editingDemand ? 'Chỉnh sửa nhu cầu thu mua' : 'Đăng nhu cầu thu mua mới'}
         size="lg"
+        className="max-w-[760px]"
+        footer={
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-slate-500">
+              Các trường có dấu (*) là bắt buộc để gửi kiểm duyệt.
+            </span>
+            <div className="flex items-center gap-2 ml-auto">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={saving}
+                onClick={() => setFormOpen(false)}
+                className="min-h-[40px] px-4 rounded-xl"
+              >
+                Hủy bỏ
+              </Button>
+              <Button
+                type="submit"
+                form="buyer-demand-modal-form"
+                variant="primary"
+                size="sm"
+                disabled={saving}
+                icon={<Save className="w-3.5 h-3.5" />}
+                className="min-h-[40px] px-5 rounded-xl"
+              >
+                {saving ? 'Đang lưu...' : editingDemand ? 'Lưu thay đổi' : 'Đăng nhu cầu'}
+              </Button>
+            </div>
+          </div>
+        }
       >
-        <form onSubmit={handleSubmitForm} noValidate className="space-y-4 text-sm">
+        <form
+          id="buyer-demand-modal-form"
+          onSubmit={handleSubmitForm}
+          noValidate
+          className="space-y-5 text-sm"
+        >
           {formSubmitError && <Alert variant="error">{formSubmitError}</Alert>}
 
           {editingDemand && editingDemand.moderation_status === 'APPROVED' && (
@@ -705,301 +912,548 @@ export function BuyerDemandsPage() {
             </Alert>
           )}
 
-          <Input
-            id="demand-title-input"
-            label="Tiêu đề nhu cầu thu mua"
-            required
-            placeholder="VD: Thu mua Xoài Cát Hòa Lộc VietGAP tại Đồng Tháp"
-            value={draft.title}
-            onChange={(e) => {
-              setDraft((prev) => ({ ...prev, title: e.target.value }))
-              clearFieldErr('title')
-            }}
-            error={formErrors.title}
-            disabled={saving}
-          />
+          {/* Section 01: Thông tin cần thu mua */}
+          <div className="space-y-4">
+            <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#E8F5EC]/70 border border-[#CBEAD5]/80">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-[#087F5B] text-white text-xs font-bold shrink-0">
+                01
+              </span>
+              <h3 className="font-heading text-sm font-bold text-[#063D2C]">
+                Thông tin cần thu mua
+              </h3>
+            </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <Input
+              id="demand-title-input"
+              label="Tiêu đề nhu cầu thu mua"
+              required
+              placeholder="VD: Thu mua Xoài Cát Hòa Lộc VietGAP tại Đồng Tháp"
+              value={draft.title}
+              onChange={(e) => {
+                setDraft((prev) => ({ ...prev, title: e.target.value }))
+                clearFieldErr('title')
+              }}
+              error={formErrors.title}
+              disabled={saving}
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={saving || libraryCrops.length === 0}
+                onClick={() => {
+                  const first = libraryCrops[0]
+                  setDraft((prev) => ({
+                    ...prev,
+                    cropSourceMode: 'LIBRARY',
+                    cropId: first ? String(first.id) : '',
+                    cropName: first ? first.common_name : prev.cropName,
+                    category: first?.category?.key || prev.category,
+                  }))
+                  clearFieldErr('crop_id')
+                }}
+                className={`text-left px-3.5 py-2.5 rounded-xl border text-xs transition-colors ${
+                  draft.cropSourceMode === 'LIBRARY'
+                    ? 'border-[#087F5B] bg-[#E8F5EC]/70 text-[#063D2C] font-semibold'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                } disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
+                  <span>Chọn từ thư viện cây trồng ({libraryCrops.length})</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setDraft((prev) => ({ ...prev, cropSourceMode: 'CUSTOM', cropId: '' }))
+                  clearFieldErr('crop_id')
+                }}
+                className={`text-left px-3.5 py-2.5 rounded-xl border text-xs transition-colors ${
+                  draft.cropSourceMode === 'CUSTOM'
+                    ? 'border-[#087F5B] bg-[#E8F5EC]/70 text-[#063D2C] font-semibold'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                } cursor-pointer`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Sprout className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
+                  <span>Nhập tên nông sản thủ công</span>
+                </span>
+              </button>
+            </div>
+
+            {draft.cropSourceMode === 'LIBRARY' && libraryCrops.length > 0 && (
+              <Select
+                label="Cây trồng từ thư viện"
+                required
+                value={draft.cropId}
+                onChange={(e) => {
+                  const found = libraryCrops.find((c) => String(c.id) === e.target.value)
+                  setDraft((prev) => ({
+                    ...prev,
+                    cropId: e.target.value,
+                    cropName: found ? found.common_name : prev.cropName,
+                    category: found?.category?.key || prev.category,
+                  }))
+                  clearFieldErr('crop_id')
+                }}
+                error={formErrors.crop_id}
+                disabled={saving}
+              >
+                <option value="">-- Chọn cây trồng --</option>
+                {libraryCrops.map((c) => (
+                  <option key={c.id} value={String(c.id)}>
+                    {c.common_name}
+                  </option>
+                ))}
+              </Select>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Select
+                label="Nhóm cây trồng"
+                required
+                value={draft.category}
+                onChange={(e) => {
+                  setDraft((prev) => ({ ...prev, category: e.target.value }))
+                  clearFieldErr('category')
+                }}
+                error={formErrors.category}
+                disabled={saving || (draft.cropSourceMode === 'LIBRARY' && draft.cropId !== '')}
+              >
+                {categories.map((cat) => (
+                  <option key={cat.key} value={cat.key}>
+                    {cat.name}
+                  </option>
+                ))}
+              </Select>
+
+              <Input
+                label="Tên nông sản"
+                required
+                placeholder="VD: Xoài, Sầu riêng..."
+                value={draft.cropName}
+                onChange={(e) => {
+                  setDraft((prev) => ({ ...prev, cropName: e.target.value }))
+                  clearFieldErr('crop_name')
+                }}
+                error={formErrors.crop_name}
+                disabled={saving || (draft.cropSourceMode === 'LIBRARY' && draft.cropId !== '')}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Input
+                label="Giống (không bắt buộc)"
+                placeholder="VD: Cát Hòa Lộc, Ri6..."
+                value={draft.variety}
+                onChange={(e) => setDraft((prev) => ({ ...prev, variety: e.target.value }))}
+                disabled={saving}
+              />
+
+              <Input
+                id="demand-required-qty-input"
+                label="Sản lượng cần thu mua (kg)"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                required
+                placeholder="VD: 5000"
+                value={draft.requiredQuantityKg}
+                onChange={(e) => {
+                  setDraft((prev) => ({ ...prev, requiredQuantityKg: e.target.value }))
+                  clearFieldErr('required_quantity_kg')
+                }}
+                error={formErrors.required_quantity_kg}
+                disabled={saving}
+              />
+            </div>
+          </div>
+
+          {/* Section 02: Địa điểm & thời gian */}
+          <div className="space-y-4 pt-1">
+            <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#E8F5EC]/70 border border-[#CBEAD5]/80">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-[#087F5B] text-white text-xs font-bold shrink-0">
+                02
+              </span>
+              <h3 className="font-heading text-sm font-bold text-[#063D2C]">
+                Địa điểm &amp; thời gian
+              </h3>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Input
+                label="Cần hàng từ ngày"
+                type="date"
+                required
+                value={draft.neededFromDate}
+                onChange={(e) => {
+                  setDraft((prev) => ({ ...prev, neededFromDate: e.target.value }))
+                  clearFieldErr('needed_from_date')
+                }}
+                error={formErrors.needed_from_date}
+                disabled={saving}
+              />
+
+              <Input
+                label="Hạn kết thúc cần hàng"
+                type="date"
+                required
+                value={draft.neededToDate}
+                onChange={(e) => {
+                  setDraft((prev) => ({ ...prev, neededToDate: e.target.value }))
+                  clearFieldErr('needed_to_date')
+                }}
+                error={formErrors.needed_to_date}
+                disabled={saving}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Select
+                label="Tỉnh / Thành phố ưu tiên"
+                value={draft.provinceCode}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    provinceCode: e.target.value,
+                    communeCode: '',
+                  }))
+                }
+                disabled={saving}
+              >
+                <option value="">Toàn khu vực Nam Bộ</option>
+                {provinces.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {normalizeSouthernProvinceDisplayName(p.code, p.name)}
+                  </option>
+                ))}
+              </Select>
+
+              <Select
+                label="Xã / Phường ưu tiên"
+                value={draft.communeCode}
+                onChange={(e) => setDraft((prev) => ({ ...prev, communeCode: e.target.value }))}
+                disabled={saving || !draft.provinceCode}
+              >
+                <option value="">
+                  {draft.provinceCode ? 'Tất cả xã/phường trong tỉnh' : 'Chọn tỉnh trước'}
+                </option>
+                {formCommunes.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Select
+                label="Hình thức nhận hàng"
+                value={draft.pickupMethod}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    pickupMethod: e.target.value as BuyerDemandPickupMethod,
+                  }))
+                }
+                disabled={saving}
+              >
+                <option value="AT_FARM">Nhận tại vườn</option>
+                <option value="AT_COLLECTION_POINT">Nhận tại điểm tập kết</option>
+                <option value="NEGOTIABLE">Thỏa thuận địa điểm</option>
+              </Select>
+
+              <Input
+                label="Mức giá tham khảo (không bắt buộc)"
+                placeholder="VD: 45.000 - 50.000 đ/kg"
+                helperText="Nên ghi kèm đơn vị (VD: đ/kg) để nhà vườn dễ đối chiếu."
+                value={draft.referencePrice}
+                onChange={(e) => setDraft((prev) => ({ ...prev, referencePrice: e.target.value }))}
+                disabled={saving}
+              />
+            </div>
+
+            {editingDemand && (
+              <Select
+                label="Trạng thái tin nhu cầu"
+                value={draft.status}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, status: e.target.value as BuyerDemandStatus }))
+                }
+                disabled={saving}
+              >
+                <option value="OPEN">Đang mở thu mua</option>
+                <option value="CLOSED">Tạm đóng</option>
+                <option value="FULFILLED">Đã đủ nguồn</option>
+                <option value="CANCELLED">Hủy nhu cầu</option>
+              </Select>
+            )}
+          </div>
+
+          {/* Section 03: Yêu cầu bổ sung (Collapsible optional group) */}
+          <div className="rounded-xl border border-[#CBEAD5]/80 bg-[#E8F5EC]/50 overflow-hidden">
             <button
               type="button"
-              disabled={saving || libraryCrops.length === 0}
-              onClick={() => {
-                const first = libraryCrops[0]
-                setDraft((prev) => ({
-                  ...prev,
-                  cropSourceMode: 'LIBRARY',
-                  cropId: first ? String(first.id) : '',
-                  cropName: first ? first.common_name : prev.cropName,
-                  category: first?.category?.key || prev.category,
-                }))
-                clearFieldErr('crop_id')
-              }}
-              className={`text-left px-3.5 py-2.5 rounded-[var(--radius-md,8px)] border text-xs transition-colors ${
-                draft.cropSourceMode === 'LIBRARY'
-                  ? 'border-emerald-600 bg-emerald-50 text-emerald-950 font-semibold'
-                  : 'border-[var(--color-border-default)] bg-white text-[var(--color-text-secondary)] hover:bg-slate-50'
-              } disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer`}
+              id="demand-optional-fields-toggle"
+              aria-expanded={showOptionalFields}
+              aria-controls="demand-optional-fields-panel"
+              onClick={() => setShowOptionalFields((prev) => !prev)}
+              className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#E8F5EC]/80 transition-colors cursor-pointer"
             >
-              <span className="inline-flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-                <span>Chọn từ thư viện cây trồng ({libraryCrops.length})</span>
-              </span>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-[#087F5B] text-white text-xs font-bold shrink-0">
+                  03
+                </span>
+                <div className="min-w-0">
+                  <span className="font-heading text-sm font-bold text-[#063D2C]">
+                    Yêu cầu bổ sung
+                  </span>
+                  <span className="ml-2 text-xs text-slate-600">
+                    (Không bắt buộc — tiêu chuẩn chất lượng, ghi chú)
+                  </span>
+                </div>
+              </div>
+              <ChevronDown
+                className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${
+                  showOptionalFields ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
+              />
             </button>
 
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => {
-                setDraft((prev) => ({ ...prev, cropSourceMode: 'CUSTOM', cropId: '' }))
-                clearFieldErr('crop_id')
-              }}
-              className={`text-left px-3.5 py-2.5 rounded-[var(--radius-md,8px)] border text-xs transition-colors ${
-                draft.cropSourceMode === 'CUSTOM'
-                  ? 'border-emerald-600 bg-emerald-50 text-emerald-950 font-semibold'
-                  : 'border-[var(--color-border-default)] bg-white text-[var(--color-text-secondary)] hover:bg-slate-50'
-              } cursor-pointer`}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Sprout className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-                <span>Nhập tên nông sản thủ công</span>
-              </span>
-            </button>
-          </div>
+            {showOptionalFields && (
+              <div
+                id="demand-optional-fields-panel"
+                className="px-4 pb-4 pt-3 border-t border-slate-200/80 bg-white space-y-3.5"
+              >
+                <Textarea
+                  label="Yêu cầu chất lượng & phân loại"
+                  rows={2}
+                  placeholder="VD: Trái đồng đều từ 350g trở lên, đạt tiêu chuẩn VietGAP..."
+                  value={draft.qualityRequirements}
+                  onChange={(e) =>
+                    setDraft((prev) => ({ ...prev, qualityRequirements: e.target.value }))
+                  }
+                  disabled={saving}
+                />
 
-          {draft.cropSourceMode === 'LIBRARY' && libraryCrops.length > 0 && (
-            <Select
-              label="Cây trồng từ thư viện"
-              required
-              value={draft.cropId}
-              onChange={(e) => {
-                const found = libraryCrops.find((c) => String(c.id) === e.target.value)
-                setDraft((prev) => ({
-                  ...prev,
-                  cropId: e.target.value,
-                  cropName: found ? found.common_name : prev.cropName,
-                  category: found?.category?.key || prev.category,
-                }))
-                clearFieldErr('crop_id')
-              }}
-              error={formErrors.crop_id}
-              disabled={saving}
-            >
-              <option value="">-- Chọn cây trồng --</option>
-              {libraryCrops.map((c) => (
-                <option key={c.id} value={String(c.id)}>
-                  {c.common_name}
-                </option>
-              ))}
-            </Select>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Select
-              label="Nhóm cây trồng"
-              required
-              value={draft.category}
-              onChange={(e) => {
-                setDraft((prev) => ({ ...prev, category: e.target.value }))
-                clearFieldErr('category')
-              }}
-              error={formErrors.category}
-              disabled={saving || (draft.cropSourceMode === 'LIBRARY' && draft.cropId !== '')}
-            >
-              {categories.map((cat) => (
-                <option key={cat.key} value={cat.key}>
-                  {cat.name}
-                </option>
-              ))}
-            </Select>
-
-            <Input
-              label="Tên nông sản"
-              required
-              placeholder="VD: Xoài, Sầu riêng..."
-              value={draft.cropName}
-              onChange={(e) => {
-                setDraft((prev) => ({ ...prev, cropName: e.target.value }))
-                clearFieldErr('crop_name')
-              }}
-              error={formErrors.crop_name}
-              disabled={saving || (draft.cropSourceMode === 'LIBRARY' && draft.cropId !== '')}
-            />
-
-            <Input
-              label="Giống (không bắt buộc)"
-              placeholder="VD: Cát Hòa Lộc, Ri6..."
-              value={draft.variety}
-              onChange={(e) => setDraft((prev) => ({ ...prev, variety: e.target.value }))}
-              disabled={saving}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Input
-              id="demand-required-qty-input"
-              label="Sản lượng cần thu mua (kg)"
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              required
-              placeholder="VD: 5000 hoặc 5000.5"
-              value={draft.requiredQuantityKg}
-              onChange={(e) => {
-                setDraft((prev) => ({ ...prev, requiredQuantityKg: e.target.value }))
-                clearFieldErr('required_quantity_kg')
-              }}
-              error={formErrors.required_quantity_kg}
-              disabled={saving}
-            />
-
-            <Input
-              label="Cần hàng từ ngày"
-              type="date"
-              required
-              value={draft.neededFromDate}
-              onChange={(e) => {
-                setDraft((prev) => ({ ...prev, neededFromDate: e.target.value }))
-                clearFieldErr('needed_from_date')
-              }}
-              error={formErrors.needed_from_date}
-              disabled={saving}
-            />
-
-            <Input
-              label="Hạn kết thúc cần hàng"
-              type="date"
-              required
-              value={draft.neededToDate}
-              onChange={(e) => {
-                setDraft((prev) => ({ ...prev, neededToDate: e.target.value }))
-                clearFieldErr('needed_to_date')
-              }}
-              error={formErrors.needed_to_date}
-              disabled={saving}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Select
-              label="Tỉnh / Thành phố ưu tiên"
-              value={draft.provinceCode}
-              onChange={(e) =>
-                setDraft((prev) => ({
-                  ...prev,
-                  provinceCode: e.target.value,
-                  communeCode: '',
-                }))
-              }
-              disabled={saving}
-            >
-              <option value="">Toàn khu vực Nam Bộ</option>
-              {provinces.map((p) => (
-                <option key={p.code} value={p.code}>
-                  {normalizeSouthernProvinceDisplayName(p.code, p.name)}
-                </option>
-              ))}
-            </Select>
-
-            <Select
-              label="Xã / Phường ưu tiên"
-              value={draft.communeCode}
-              onChange={(e) => setDraft((prev) => ({ ...prev, communeCode: e.target.value }))}
-              disabled={saving || !draft.provinceCode}
-            >
-              <option value="">
-                {draft.provinceCode ? 'Tất cả xã/phường trong tỉnh' : 'Chọn tỉnh trước'}
-              </option>
-              {formCommunes.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Select
-              label="Hình thức nhận hàng"
-              value={draft.pickupMethod}
-              onChange={(e) =>
-                setDraft((prev) => ({
-                  ...prev,
-                  pickupMethod: e.target.value as BuyerDemandPickupMethod,
-                }))
-              }
-              disabled={saving}
-            >
-              <option value="AT_FARM">Nhận tại vườn</option>
-              <option value="AT_COLLECTION_POINT">Nhận tại điểm tập kết</option>
-              <option value="NEGOTIABLE">Thỏa thuận địa điểm</option>
-            </Select>
-
-            <Input
-              label="Mức giá tham khảo (không bắt buộc)"
-              placeholder="VD: 45.000 - 50.000 đ/kg"
-              value={draft.referencePrice}
-              onChange={(e) => setDraft((prev) => ({ ...prev, referencePrice: e.target.value }))}
-              disabled={saving}
-            />
-          </div>
-
-          {editingDemand && (
-            <Select
-              label="Trạng thái tin nhu cầu"
-              value={draft.status}
-              onChange={(e) =>
-                setDraft((prev) => ({ ...prev, status: e.target.value as BuyerDemandStatus }))
-              }
-              disabled={saving}
-            >
-              <option value="OPEN">Đang mở thu mua</option>
-              <option value="CLOSED">Tạm đóng</option>
-              <option value="FULFILLED">Đã đủ nguồn</option>
-              <option value="CANCELLED">Hủy nhu cầu</option>
-            </Select>
-          )}
-
-          <Textarea
-            label="Yêu cầu chất lượng & phân loại (không bắt buộc)"
-            rows={2}
-            placeholder="VD: Trái đồng đều từ 350g trở lên, đạt tiêu chuẩn VietGAP..."
-            value={draft.qualityRequirements}
-            onChange={(e) =>
-              setDraft((prev) => ({ ...prev, qualityRequirements: e.target.value }))
-            }
-            disabled={saving}
-          />
-
-          <Textarea
-            label="Ghi chú thêm (không bắt buộc)"
-            rows={2}
-            placeholder="Thông tin bổ sung cho nhà vườn..."
-            value={draft.notes}
-            onChange={(e) => setDraft((prev) => ({ ...prev, notes: e.target.value }))}
-            disabled={saving}
-          />
-
-          <div className="flex justify-end gap-2 pt-3 border-t border-[var(--color-border-subtle)]">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={saving}
-              onClick={() => setFormOpen(false)}
-            >
-              Hủy bỏ
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              disabled={saving}
-              icon={<Save className="w-3.5 h-3.5" />}
-            >
-              {saving ? 'Đang lưu...' : editingDemand ? 'Lưu thay đổi' : 'Đăng nhu cầu'}
-            </Button>
+                <Textarea
+                  label="Ghi chú thêm cho nhà vườn"
+                  rows={2}
+                  placeholder="Thông tin bổ sung về đóng gói, vận chuyển hoặc lịch lấy hàng..."
+                  value={draft.notes}
+                  onChange={(e) => setDraft((prev) => ({ ...prev, notes: e.target.value }))}
+                  disabled={saving}
+                />
+              </div>
+            )}
           </div>
         </form>
+      </Modal>
+
+      {/* Detail & Output Matching Modal (Figma 36:891) */}
+      <Modal
+        isOpen={detailDemand !== null}
+        onClose={() => setDetailDemand(null)}
+        title="Chi tiết nhu cầu & Đối chiếu nguồn cung"
+        size="xl"
+      >
+        {detailDemand && (
+          <div className="space-y-5 text-sm">
+            <div className="rounded-xl bg-[#F5F7F6] border border-[#DFE7E2] p-4 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-heading font-bold text-base text-[#063D2C]">
+                  {detailDemand.title}
+                </div>
+                <span className="text-xs font-mono text-[#52645C]">{detailDemand.code}</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-[#52645C]">
+                <div>
+                  Nông sản:{' '}
+                  <strong className="text-[#063D2C]">
+                    {detailDemand.crop_name}
+                    {detailDemand.variety ? ` (${detailDemand.variety})` : ''}
+                  </strong>
+                </div>
+                <div>
+                  Sản lượng cần:{' '}
+                  <strong className="text-[#087F5B]">
+                    {formatKgValue(detailDemand.required_quantity_kg)}
+                  </strong>
+                </div>
+                <div>
+                  Thời gian:{' '}
+                  <strong className="text-[#063D2C]">
+                    {formatViDate(detailDemand.needed_from_date)} –{' '}
+                    {formatViDate(detailDemand.needed_to_date)}
+                  </strong>
+                </div>
+              </div>
+              {detailDemand.quality_requirements && (
+                <div className="text-xs text-[#52645C]">
+                  Yêu cầu chất lượng:{' '}
+                  <span className="text-[#172B24]">{detailDemand.quality_requirements}</span>
+                </div>
+              )}
+              {detailDemand.notes && (
+                <div className="text-xs text-[#52645C]">
+                  Ghi chú: <span className="text-[#172B24]">{detailDemand.notes}</span>
+                </div>
+              )}
+            </div>
+
+            {detailDemand.status === 'OPEN' && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-heading text-sm font-bold text-[#063D2C] flex items-center gap-1.5">
+                    <SearchCheck className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
+                    <span>Gợi ý đối chiếu nguồn cung đã kiểm duyệt (Thang điểm 100)</span>
+                  </h3>
+                  <span className="text-xs text-[#52645C]">
+                    {loadingMatches
+                      ? 'Đang đối chiếu...'
+                      : `${matchResult?.matches.length ?? 0} tin phù hợp`}
+                  </span>
+                </div>
+
+                {loadingMatches ? (
+                  <div className="space-y-2.5">
+                    <Skeleton className="h-24 rounded-xl" />
+                    <Skeleton className="h-24 rounded-xl" />
+                  </div>
+                ) : !matchResult || matchResult.matches.length === 0 ? (
+                  <div className="rounded-xl border border-[#DFE7E2] p-5 text-center text-xs text-[#52645C]">
+                    Hiện chưa có tin nguồn cung đã duyệt nào khớp loại cây trồng và còn khả dụng với nhu cầu này.
+                  </div>
+                ) : (
+                  <div className="space-y-3 max-h-[340px] overflow-y-auto pr-1">
+                    {matchResult.matches.map((m) => (
+                      <div
+                        key={m.harvest_supply.id}
+                        className="rounded-xl border border-[#DFE7E2] bg-white p-4 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <div className="font-semibold text-[#063D2C]">
+                              {[m.harvest_supply.crop_name, m.harvest_supply.variety]
+                                .filter(Boolean)
+                                .join(' · ')}{' '}
+                              <span className="text-xs font-mono text-[#52645C]">
+                                ({m.harvest_supply.code})
+                              </span>
+                            </div>
+                            <div className="text-xs text-[#52645C] mt-0.5">
+                              {m.harvest_supply.producer_summary.farm_name} ·{' '}
+                              {[
+                                m.harvest_supply.location?.commune_name,
+                                m.harvest_supply.location?.province_name,
+                              ]
+                                .filter(Boolean)
+                                .join(', ') || 'Nam Bộ'}{' '}
+                              · Còn khả dụng:{' '}
+                              <strong className="text-[#087F5B]">
+                                {formatKgValue(m.harvest_supply.available_quantity_kg)}
+                              </strong>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <Badge
+                              variant={m.fulfillment_tier === 'FULL' ? 'success' : 'info'}
+                              size="sm"
+                            >
+                              {m.fulfillment_label}
+                            </Badge>
+                            <Badge variant="success" size="sm">
+                              {m.match_score}/100 điểm
+                            </Badge>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] bg-[#F5F7F6] rounded-lg px-3 py-2 text-[#52645C]">
+                          <span>Cây &amp; giống: <strong>{m.score_breakdown.crop}/40</strong></span>
+                          <span>Địa bàn: <strong>{m.score_breakdown.location}/20</strong></span>
+                          <span>Thời gian: <strong>{m.score_breakdown.timeline}/20</strong></span>
+                          <span>Khối lượng: <strong>{m.score_breakdown.quantity}/20</strong></span>
+                        </div>
+
+                        <ul className="list-disc pl-4 space-y-0.5 text-xs text-[#172B24]">
+                          {m.match_reasons.map((r, idx) => (
+                            <li key={idx}>{r}</li>
+                          ))}
+                        </ul>
+
+                        <div className="flex justify-end">
+                          <Link
+                            to={`/buyer/supply/${m.harvest_supply.id}`}
+                            onClick={() => setDetailDemand(null)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#087F5B] hover:bg-[#063D2C] text-white text-xs font-semibold transition-colors"
+                          >
+                            <span>Xem chi tiết &amp; gửi đề nghị</span>
+                          </Link>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="rounded-xl bg-[#E6F3EB]/60 border border-[#CBEAD5] px-3 py-2 flex items-start gap-2 text-[11px] text-[#172B24]">
+                  <Info className="w-3.5 h-3.5 text-[#087F5B] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>
+                    {matchResult?.advisory_disclaimer ||
+                      'Điểm đối chiếu chỉ phản ánh mức độ khớp thông tin giữa nhu cầu và tin nguồn cung đã kiểm duyệt; không phải xác suất giao dịch thành công.'}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end pt-2 border-t border-[#DFE7E2]">
+              <Button type="button" variant="secondary" size="sm" onClick={() => setDetailDemand(null)}>
+                Đóng
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Close Demand Confirmation Modal (Figma 36:911) */}
+      <Modal
+        isOpen={closeTarget !== null}
+        onClose={() => !closingDemand && setCloseTarget(null)}
+        title="Đóng nhu cầu thu mua"
+        size="sm"
+      >
+        {closeTarget && (
+          <div className="space-y-4 text-sm">
+            <p className="text-[#52645C] leading-relaxed">
+              Bạn muốn đóng nhu cầu{' '}
+              <strong className="text-[#063D2C]">{closeTarget.title}</strong> ({closeTarget.code})?
+              Nhu cầu sau khi đóng sẽ ngừng hiển thị trên danh sách đối chiếu với nhà vườn và không bị đưa lại vào hàng chờ kiểm duyệt.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={closingDemand}
+                onClick={() => setCloseTarget(null)}
+              >
+                Quay lại
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                loading={closingDemand}
+                onClick={() => void handleConfirmCloseDemand()}
+              >
+                Xác nhận đóng nhu cầu
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Delete Confirm Modal */}

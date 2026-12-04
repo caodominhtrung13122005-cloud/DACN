@@ -10,11 +10,13 @@ use App\Http\Resources\BuyerDemandResource;
 use App\Http\Resources\ProcurementAgreementResource;
 use App\Http\Resources\PurchaseProposalResource;
 use App\Models\BuyerDemand;
+use App\Models\BuyerSavedListing;
 use App\Services\BuyerDemandService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 
@@ -47,7 +49,9 @@ class BuyerDemandController extends Controller
             'moderation_status' => $validated['moderation_status'] ?? null,
         ], $perPage);
 
-        return BuyerDemandResource::collection($demands);
+        return BuyerDemandResource::collection($demands)->additional([
+            'summary' => $this->buyerDemandService->summarizeCountsForBuyer($buyer),
+        ]);
     }
 
     /**
@@ -157,12 +161,26 @@ class BuyerDemandController extends Controller
         $buyer = $request->user();
 
         $summary = $this->buyerDemandService->getDashboardSummaryForBuyer($buyer);
+        $savedIdMap = array_flip($summary['saved_listing_ids']);
+
+        $featuredSupplies = ApprovedHarvestSupplyResource::collection($summary['featured_supplies'])
+            ->resolve($request);
+        $featuredSupplies = array_map(function (array $item) use ($savedIdMap): array {
+            $item['is_saved'] = isset($savedIdMap[(int) ($item['id'] ?? 0)]);
+
+            return $item;
+        }, $featuredSupplies);
 
         return response()->json([
             'data' => [
                 'demands' => $summary['demands'],
                 'proposals' => $summary['proposals'],
                 'agreements' => $summary['agreements'],
+                'saved_listings_count' => $summary['saved_listings_count'],
+                'action_required' => $summary['action_required'],
+                'has_activity' => $summary['has_activity'],
+                'featured_supplies' => $featuredSupplies,
+                'upcoming_pickups' => ProcurementAgreementResource::collection($summary['upcoming_pickups'])->resolve($request),
                 'recent_proposals' => PurchaseProposalResource::collection($summary['recent_proposals'])->resolve($request),
                 'recent_agreements' => ProcurementAgreementResource::collection($summary['recent_agreements'])->resolve($request),
             ],
@@ -207,7 +225,20 @@ class BuyerDemandController extends Controller
             (int) ($validated['per_page'] ?? 20)
         );
 
-        return ApprovedHarvestSupplyResource::collection($supplies);
+        /** @var \App\Models\User $buyer */
+        $buyer = $request->user();
+        $savedListingIds = Schema::hasTable('buyer_saved_listings')
+            ? BuyerSavedListing::query()
+                ->forBuyer($buyer->id)
+                ->pluck('harvest_listing_id')
+                ->map(fn ($id) => (int) $id)
+                ->values()
+                ->all()
+            : [];
+
+        return ApprovedHarvestSupplyResource::collection($supplies)->additional([
+            'saved_listing_ids' => $savedListingIds,
+        ]);
     }
 
     /**

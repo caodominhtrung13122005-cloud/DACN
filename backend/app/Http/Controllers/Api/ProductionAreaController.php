@@ -147,6 +147,10 @@ class ProductionAreaController extends Controller
                         'crop_season_id',
                         CropSeason::query()->where('production_area_id', $productionArea->id)->select('id')
                     )
+                    ->whereNotIn('status', [
+                        HarvestListing::STATUS_CANCELLED,
+                        HarvestListing::STATUS_CLOSED,
+                    ])
                     ->whereIn('moderation_status', [
                         HarvestListing::MODERATION_APPROVED,
                         HarvestListing::MODERATION_REJECTED,
