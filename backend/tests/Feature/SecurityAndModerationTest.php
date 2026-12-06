@@ -121,12 +121,19 @@ class SecurityAndModerationTest extends TestCase
         parent::tearDown();
     }
 
+    /** @var array<string, bool> */
+    private array $allocatedPhones = [];
+
     private function uniquePhone(): string
     {
         $this->sequence++;
-        $suffix = str_pad((string) ((getmypid() % 1000) * 1000 + $this->sequence + random_int(100, 899)), 7, '0', STR_PAD_LEFT);
+        do {
+            $phone = '098' . str_pad((string) random_int(1000000, 9999999), 7, '0', STR_PAD_LEFT);
+        } while (isset($this->allocatedPhones[$phone]) || User::where('phone', $phone)->exists());
 
-        return '098' . substr($suffix, -7);
+        $this->allocatedPhones[$phone] = true;
+
+        return $phone;
     }
 
     private function createUser(string $role, string $status = 'ACTIVE', ?string $password = 'Secret@123'): User

@@ -38,7 +38,15 @@ class MapOutputIntegration027Test extends TestCase
             $this->seed(AdministrativeUnitSeeder::class);
         }
 
-        $suffix = (string) random_int(10000, 99999);
+        do {
+            $suffix = (string) random_int(10000, 99999);
+            $candidatePhones = [
+                '091' . $suffix . '01',
+                '091' . $suffix . '02',
+                '091' . $suffix . '03',
+                '091' . $suffix . '04',
+            ];
+        } while (User::whereIn('phone', $candidatePhones)->exists());
 
         $this->admin = User::create([
             'phone' => '091' . $suffix . '01',

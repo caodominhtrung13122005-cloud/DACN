@@ -96,9 +96,12 @@ class CropSeasonApiTest extends TestCase
     private function createUser(string $role, string $status = 'ACTIVE'): User
     {
         $this->seq++;
-        $phone = '097' . str_pad((string) ((getmypid() % 1000) * 100 + $this->seq + random_int(10, 89)), 7, '0', STR_PAD_LEFT);
+        do {
+            $phone = '097' . str_pad((string) random_int(1000000, 9999999), 7, '0', STR_PAD_LEFT);
+        } while (User::where('phone', $phone)->exists());
+
         $user = User::create([
-            'phone' => substr($phone, 0, 10),
+            'phone' => $phone,
             'password' => Hash::make('Secret@123'),
             'role' => $role,
             'account_type' => $role === 'ADMIN' ? null : 'INDIVIDUAL',

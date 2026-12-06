@@ -74,9 +74,12 @@ class PublicMapApiTest extends TestCase
     private function createFarmer(string $status = 'ACTIVE'): User
     {
         $this->seq++;
-        $suffix = str_pad((string) ($this->seq * 13 + random_int(1, 9)), 7, '0', STR_PAD_LEFT);
+        do {
+            $phone = '096' . str_pad((string) random_int(1000000, 9999999), 7, '0', STR_PAD_LEFT);
+        } while (User::where('phone', $phone)->exists());
+
         $user = User::create([
-            'phone' => '096' . substr($suffix, -7),
+            'phone' => $phone,
             'password' => Hash::make('Secret@123'),
             'role' => 'FARMER',
             'account_type' => 'INDIVIDUAL',
@@ -101,9 +104,12 @@ class PublicMapApiTest extends TestCase
     private function createBuyer(string $status = 'ACTIVE'): User
     {
         $this->seq++;
-        $suffix = str_pad((string) ($this->seq * 17 + random_int(1, 9)), 7, '0', STR_PAD_LEFT);
+        do {
+            $phone = '097' . str_pad((string) random_int(1000000, 9999999), 7, '0', STR_PAD_LEFT);
+        } while (User::where('phone', $phone)->exists());
+
         $user = User::create([
-            'phone' => '097' . substr($suffix, -7),
+            'phone' => $phone,
             'password' => Hash::make('Secret@123'),
             'role' => 'BUYER',
             'account_type' => null,
