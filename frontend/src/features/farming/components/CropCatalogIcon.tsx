@@ -43,6 +43,7 @@ export function CropCatalogIcon({
       )
 
     case 'buoi':
+    case 'buoi-da-xanh':
       return (
         <svg viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true" {...props}>
           <path d="M20 6C24 4 29 5 30 9C27 11 23 10 20 8Z" fill="#15803D" />

@@ -1,12 +1,10 @@
 import { useState } from 'react'
 import {
   ArrowRight,
-  ArrowUp,
   BookOpen,
   ChevronDown,
   ChevronUp,
   HelpCircle,
-  Layers,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
@@ -33,39 +31,38 @@ const WEBSITE_FAQS = [
 ] as const
 
 /**
- * Section 5: Balanced 3-Column Bottom Row (80/20 Upgrade — real actions only, zero fake links)
- * - Card 1: Hướng dẫn nhanh -> /guide ("Xem hướng dẫn →")
- * - Card 2: Kiến thức canh tác -> Scroll & focus Library Search ("Tra cứu cây trồng ↑")
- * - Card 3: Câu hỏi thường gặp -> Expand inline FAQ accordion ("Xem giải đáp →")
+ * Balanced 2-Column Support Row (Guide + Inline FAQ Accordion)
+ * - Removed redundant middle "scroll up to search" card
+ * - Unified Design System border, typography, and min-h-[44px] secondary buttons
  */
-export function FarmingGuideAndFaqSection({
-  onFocusLibrarySearch,
-}: FarmingGuideAndFaqSectionProps = {}) {
+export function FarmingGuideAndFaqSection(
+  _props: FarmingGuideAndFaqSectionProps = {}
+) {
   const [isFaqDrawerOpen, setIsFaqDrawerOpen] = useState(false)
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0)
 
   return (
     <div className="space-y-3.5">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 items-stretch">
         {/* Card 1: Hướng dẫn nhanh -> /guide */}
         <section
           id="how-to-use-library"
           aria-labelledby="how-to-use-heading"
-          className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_4px_rgba(15,23,42,0.03)] hover:border-[#087F5B]/50 transition-colors duration-150 flex flex-col justify-between gap-4"
+          className="h-full rounded-2xl border border-[#DCEAE1] bg-white px-4 py-4 sm:px-5 sm:py-4 shadow-[0_1px_4px_rgba(15,23,42,0.03)] hover:border-[#087F5B]/45 transition-colors duration-150 flex flex-col justify-between gap-3"
         >
           <div className="flex items-start gap-3">
-            <span className="w-10 h-10 rounded-xl bg-[#EAF8EF] text-[#087F5B] flex items-center justify-center shrink-0">
-              <BookOpen className="w-5 h-5" aria-hidden="true" />
+            <span className="w-9 h-9 rounded-xl bg-[#EAF8EF] text-[#087F5B] flex items-center justify-center shrink-0">
+              <BookOpen className="w-[18px] h-[18px]" aria-hidden="true" />
             </span>
-            <div className="space-y-1">
+            <div className="space-y-0.5 min-w-0">
               <h2
                 id="how-to-use-heading"
                 className="font-heading font-bold text-base text-[#063D2C] leading-snug"
               >
                 Hướng dẫn nhanh
               </h2>
-              <p className="text-sm text-stone-600 leading-relaxed">
-                Tìm hiểu cách sử dụng.
+              <p className="text-sm text-stone-600 leading-snug">
+                Cách tra cứu 52 cây trồng và mở nhanh công cụ vườn.
               </p>
             </div>
           </div>
@@ -73,73 +70,37 @@ export function FarmingGuideAndFaqSection({
           <div>
             <Link
               to="/guide"
-              className="min-h-[40px] inline-flex items-center gap-1.5 text-sm font-semibold text-[#087F5B] hover:text-[#063D2C] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] rounded-lg"
+              className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-[#063D2C] bg-[#F4FAF6] hover:bg-[#E6F6EC] border border-[#CFE7D7] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B]"
             >
               <span>Xem hướng dẫn</span>
-              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <ArrowRight className="w-4 h-4 shrink-0 text-[#087F5B]" aria-hidden="true" />
             </Link>
           </div>
         </section>
 
-        {/* Card 2: Kiến thức canh tác -> Scroll up & focus Library Search */}
-        <section
-          id="library-knowledge-scope"
-          aria-labelledby="library-scope-heading"
-          className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_4px_rgba(15,23,42,0.03)] hover:border-[#087F5B]/50 transition-colors duration-150 flex flex-col justify-between gap-4"
-        >
-          <div className="flex items-start gap-3">
-            <span className="w-10 h-10 rounded-xl bg-[#EAF8EF] text-[#087F5B] flex items-center justify-center shrink-0">
-              <Layers className="w-5 h-5" aria-hidden="true" />
-            </span>
-            <div className="space-y-1">
-              <h2
-                id="library-scope-heading"
-                className="font-heading font-bold text-base text-[#063D2C] leading-snug"
-              >
-                Kiến thức canh tác
-              </h2>
-              <p className="text-sm text-stone-600 leading-relaxed">
-                Kỹ thuật, sâu bệnh, dinh dưỡng.
-              </p>
-            </div>
-          </div>
-
-          <div>
-            <button
-              id="focus-library-search-btn"
-              type="button"
-              onClick={() => onFocusLibrarySearch?.()}
-              className="min-h-[40px] inline-flex items-center gap-1.5 text-sm font-semibold text-[#087F5B] hover:text-[#063D2C] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] rounded-lg"
-            >
-              <span>Tra cứu cây trồng</span>
-              <ArrowUp className="w-4 h-4 shrink-0" aria-hidden="true" />
-            </button>
-          </div>
-        </section>
-
-        {/* Card 3: Câu hỏi thường gặp -> Toggle FAQ Accordion */}
+        {/* Card 2: Câu hỏi thường gặp -> Toggle FAQ Accordion */}
         <section
           id="farming-library-faq"
           aria-labelledby="farming-faq-heading"
-          className={`rounded-2xl border bg-white p-5 shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-colors duration-150 flex flex-col justify-between gap-4 ${
+          className={`h-full rounded-2xl border bg-white px-4 py-4 sm:px-5 sm:py-4 shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-colors duration-150 flex flex-col justify-between gap-3 ${
             isFaqDrawerOpen
               ? 'border-[#087F5B] bg-[#F7FCF9]'
-              : 'border-stone-200/90 hover:border-[#087F5B]/50'
+              : 'border-[#DCEAE1] hover:border-[#087F5B]/45'
           }`}
         >
           <div className="flex items-start gap-3">
-            <span className="w-10 h-10 rounded-xl bg-[#EAF8EF] text-[#087F5B] flex items-center justify-center shrink-0">
-              <HelpCircle className="w-5 h-5" aria-hidden="true" />
+            <span className="w-9 h-9 rounded-xl bg-[#EAF8EF] text-[#087F5B] flex items-center justify-center shrink-0">
+              <HelpCircle className="w-[18px] h-[18px]" aria-hidden="true" />
             </span>
-            <div className="space-y-1">
+            <div className="space-y-0.5 min-w-0">
               <h2
                 id="farming-faq-heading"
                 className="font-heading font-bold text-base text-[#063D2C] leading-snug"
               >
                 Câu hỏi thường gặp
               </h2>
-              <p className="text-sm text-stone-600 leading-relaxed">
-                Giải đáp thắc mắc.
+              <p className="text-sm text-stone-600 leading-snug">
+                Giải đáp cách tìm cây, tài liệu chuẩn và vai trò Meka AI.
               </p>
             </div>
           </div>
@@ -150,13 +111,13 @@ export function FarmingGuideAndFaqSection({
               type="button"
               aria-expanded={isFaqDrawerOpen}
               onClick={() => setIsFaqDrawerOpen((prev) => !prev)}
-              className="min-h-[40px] inline-flex items-center gap-1.5 text-sm font-semibold text-[#087F5B] hover:text-[#063D2C] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] rounded-lg"
+              className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-[#063D2C] bg-[#F4FAF6] hover:bg-[#E6F6EC] border border-[#CFE7D7] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B]"
             >
               <span>{isFaqDrawerOpen ? 'Thu gọn giải đáp' : 'Xem giải đáp'}</span>
               {isFaqDrawerOpen ? (
-                <ChevronUp className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <ChevronUp className="w-4 h-4 shrink-0 text-[#087F5B]" aria-hidden="true" />
               ) : (
-                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <ArrowRight className="w-4 h-4 shrink-0 text-[#087F5B]" aria-hidden="true" />
               )}
             </button>
           </div>

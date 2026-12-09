@@ -48,7 +48,7 @@ export function FarmingHubHeader(_props: FarmingHubHeaderProps = {}) {
           Giải pháp canh tác Nam Bộ
         </h1>
         <p className="text-sm sm:text-[15px] text-stone-700 leading-relaxed font-medium">
-          Kiến thức cây trồng và công cụ hỗ trợ nhà vườn.
+          Tra cứu kỹ thuật trồng, điều kiện đất nước, giai đoạn sinh trưởng và sâu bệnh Nam Bộ.
         </p>
       </div>
     </section>

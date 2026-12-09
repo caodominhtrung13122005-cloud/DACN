@@ -14,10 +14,12 @@ import {
 import { useNavigate } from 'react-router-dom'
 import { CROP_CATEGORIES } from '../../../data/farming/categories'
 import {
-  SOUTHERN_CROP_CATALOG,
+  findMergedCropBySlug,
+  mergeCatalogWithPublishedCrops,
   type CropCatalogEntry,
   type FarmingAiNavigationContract,
   type FarmingAiTopicKey,
+  type MergedCropCatalogEntry,
 } from '../../../data/farming/cropCatalog'
 import type {
   CropCategory,
@@ -33,9 +35,12 @@ import { CropQuickViewPanel } from './CropQuickViewPanel'
 export interface KnowledgeSearchSectionProps {
   categories?: CropCategory[]
   publicCrops?: PublicCrop[]
+  mergedCatalog?: MergedCropCatalogEntry[]
   publicIssues?: PublicPlantIssue[]
   selectedCategory: CropCategoryKey
   onSelectCategory: (category: CropCategoryKey) => void
+  selectedCropSlug?: string | null
+  onSelectCropSlug?: (slug: string | null) => void
   searchQuery: string
   onSearchChange: (query: string) => void
   searchInputRef?: RefObject<HTMLInputElement | null>
@@ -59,15 +64,18 @@ const QUICK_SEARCH_CROPS = ['Xoài', 'Sầu riêng', 'Bưởi'] as const
 export function KnowledgeSearchSection({
   categories = CROP_CATEGORIES,
   publicCrops = EMPTY_PUBLIC_CROPS,
+  mergedCatalog,
   selectedCategory = 'fruit',
   onSelectCategory,
+  selectedCropSlug,
+  onSelectCropSlug,
   searchQuery = '',
   onSearchChange,
   searchInputRef,
 }: KnowledgeSearchSectionProps) {
   const navigate = useNavigate()
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_COUNT)
-  const [selectedCrop, setSelectedCrop] = useState<CropCatalogEntry | null>(null)
+  const [internalSelectedSlug, setInternalSelectedSlug] = useState<string | null>(null)
   const [selectedTopic, setSelectedTopic] =
     useState<FarmingAiTopicKey>('planting_care')
   const [showAiComingSoonNotice, setShowAiComingSoonNotice] = useState(false)
@@ -84,30 +92,29 @@ export function KnowledgeSearchSection({
     [publicCrops]
   )
 
-  // Publication Gate check: ONLY slugs present in MySQL publicCrops are treated as published
+  // Single canonical 52-crop merge (merges `buoi` + `buoi-da-xanh` cleanly with zero duplicate)
+  const combinedCatalog = useMemo<MergedCropCatalogEntry[]>(() => {
+    if (mergedCatalog && mergedCatalog.length > 0) return mergedCatalog
+    return mergeCatalogWithPublishedCrops(safePublicCrops)
+  }, [mergedCatalog, safePublicCrops])
+
   const publishedCropSlugs = useMemo(
-    () => new Set(safePublicCrops.map((c) => c.slug)),
-    [safePublicCrops]
+    () => new Set(combinedCatalog.filter((c) => c.isPublished).map((c) => c.slug)),
+    [combinedCatalog]
   )
 
-  // Merge 52-crop Southern reference catalog with any newly published DB crops not yet in static catalog
-  const combinedCatalog = useMemo<CropCatalogEntry[]>(() => {
-    const existingSlugs = new Set(SOUTHERN_CROP_CATALOG.map((c) => c.slug))
-    const extraPublishedEntries: CropCatalogEntry[] = []
+  const activeCropSlug = selectedCropSlug !== undefined ? selectedCropSlug : internalSelectedSlug
+  const selectedCrop = useMemo(
+    () => findMergedCropBySlug(combinedCatalog, activeCropSlug),
+    [combinedCatalog, activeCropSlug]
+  )
 
-    for (const pub of safePublicCrops) {
-      if (!existingSlugs.has(pub.slug)) {
-        extraPublishedEntries.push({
-          slug: pub.slug,
-          name: pub.commonName,
-          categoryKey: pub.categoryKey,
-          aliases: pub.scientificName ? [pub.scientificName] : [],
-        })
-      }
+  const setActiveCropSlug = (nextSlug: string | null) => {
+    if (selectedCropSlug === undefined) {
+      setInternalSelectedSlug(nextSlug)
     }
-
-    return [...extraPublishedEntries, ...SOUTHERN_CROP_CATALOG]
-  }, [safePublicCrops])
+    onSelectCropSlug?.(nextSlug)
+  }
 
   const categoryNameMap = useMemo(() => {
     const map = new Map<CropCategoryKey, string>()
@@ -126,7 +133,7 @@ export function KnowledgeSearchSection({
   const handleCategorySelect = (category: CropCategoryKey) => {
     onSelectCategory(category)
     setVisibleCount(INITIAL_VISIBLE_COUNT)
-    setSelectedCrop(null)
+    setActiveCropSlug(null)
     setShowAiComingSoonNotice(false)
     if (hasSearchQuery) {
       onSearchChange('')
@@ -154,18 +161,18 @@ export function KnowledgeSearchSection({
           .slice(0, visibleCount)
 
     if (!nextMatching.some((c) => c.slug === selectedCrop.slug)) {
-      setSelectedCrop(null)
+      setActiveCropSlug(null)
       setShowAiComingSoonNotice(false)
     }
   }
 
   const handleSelectCrop = (crop: CropCatalogEntry) => {
     if (selectedCrop?.slug === crop.slug) {
-      setSelectedCrop(null)
+      setActiveCropSlug(null)
       setShowAiComingSoonNotice(false)
       return
     }
-    setSelectedCrop(crop)
+    setActiveCropSlug(crop.slug)
     setSelectedTopic('planting_care')
     setShowAiComingSoonNotice(false)
   }
@@ -212,12 +219,21 @@ export function KnowledgeSearchSection({
 
   const totalMatchingCount = matchingCrops.length
 
+  const effectiveVisibleCount = useMemo(() => {
+    if (hasSearchQuery || !selectedCrop) return visibleCount
+    const idx = matchingCrops.findIndex((c) => c.slug === selectedCrop.slug)
+    if (idx >= visibleCount) {
+      return Math.ceil((idx + 1) / LOAD_MORE_STEP) * LOAD_MORE_STEP
+    }
+    return visibleCount
+  }, [hasSearchQuery, selectedCrop, matchingCrops, visibleCount])
+
   const displayedCrops = useMemo(() => {
     if (hasSearchQuery) {
       return matchingCrops
     }
-    return matchingCrops.slice(0, visibleCount)
-  }, [matchingCrops, hasSearchQuery, visibleCount])
+    return matchingCrops.slice(0, effectiveVisibleCount)
+  }, [matchingCrops, hasSearchQuery, effectiveVisibleCount])
 
   // Ensure QuickView only displays if selectedCrop is currently visible in displayedCrops
   const activeVisibleSelectedCrop = useMemo(() => {
@@ -234,20 +250,18 @@ export function KnowledgeSearchSection({
     [safeCategories, selectedCategory]
   )
 
-  const remainingCount = Math.max(0, totalMatchingCount - visibleCount)
+  const remainingCount = Math.max(0, totalMatchingCount - effectiveVisibleCount)
 
   const handleExpandOrCollapse = () => {
     if (remainingCount > 0) {
-      setVisibleCount((prev) =>
-        Math.min(totalMatchingCount, prev + LOAD_MORE_STEP)
-      )
+      setVisibleCount(Math.min(totalMatchingCount, effectiveVisibleCount + LOAD_MORE_STEP))
     } else {
       const collapsedCrops = matchingCrops.slice(0, INITIAL_VISIBLE_COUNT)
       if (
         selectedCrop &&
         !collapsedCrops.some((c) => c.slug === selectedCrop.slug)
       ) {
-        setSelectedCrop(null)
+        setActiveCropSlug(null)
         setShowAiComingSoonNotice(false)
       }
       setVisibleCount(INITIAL_VISIBLE_COUNT)
@@ -479,7 +493,7 @@ export function KnowledgeSearchSection({
               selectedTopic={selectedTopic}
               onSelectTopic={handleSelectTopic}
               onClose={() => {
-                setSelectedCrop(null)
+                setActiveCropSlug(null)
                 setShowAiComingSoonNotice(false)
               }}
               showAiComingSoonNotice={showAiComingSoonNotice}

@@ -32,6 +32,7 @@ export interface DetailedCropItem {
   region: string
   approximateDuration: string
   salinityTolerance: string
+  salinityToleranceNote?: string
   soilRequirements?: string
   climateRequirements?: string
   waterRequirements?: string

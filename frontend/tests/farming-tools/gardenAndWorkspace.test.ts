@@ -2,10 +2,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
+  DEFAULT_VERIFIED_PUBLISHED_SLUGS,
   buildUnifiedCropDirectory,
   filterUnifiedCropDirectory,
   findUnifiedCropBySlug,
 } from '../../src/features/farming-tools/cropDirectoryBridge.ts'
+import {
+  findMergedCropBySlug,
+  mergeCatalogWithPublishedCrops,
+  resolveCatalogSlug,
+  resolveFarmingPortalCard,
+  resolvePublishedSlug,
+} from '../../src/data/farming/cropCatalog.ts'
 import { evaluateGardenLayout } from '../../src/features/farming-tools/gardenLayoutEngine.ts'
 import {
   createInitialWorkspaceState,
@@ -421,4 +429,51 @@ test('GĐ7.3c Owner Review #1: Switching area unit converts equivalent area & ne
   assert.ok(Math.abs(Number(backToM2.areaInput) - 2400) < 0.2)
   assert.equal(backToM2.lengthM, '60')
   assert.equal(backToM2.widthM, '40')
+})
+
+test('Farming Solutions & Tools Unified 52-Crop Merge: Zero 52/53 Pomelo duplicate, real IDs only, honest slug resolution', () => {
+  const simulatedMySqlPublished = DEFAULT_VERIFIED_PUBLISHED_SLUGS.map((slug, idx) => ({
+    id: idx + 1,
+    slug,
+    commonName: slug === 'buoi-da-xanh' ? 'Bưởi da xanh' : slug,
+    categoryKey: (slug === 'lua-nuoc' ? 'food_crop' : slug === 'dua-xiem' ? 'industrial' : 'fruit') as
+      | 'fruit'
+      | 'food_crop'
+      | 'industrial',
+  }))
+
+  const merged = mergeCatalogWithPublishedCrops(simulatedMySqlPublished)
+  assert.equal(merged.length, 52, 'Merging 10 MySQL published crops MUST keep total at exact 52 (never 53)')
+
+  const pomeloMatches = merged.filter((c) => c.catalogSlug === 'buoi' || c.slug.includes('buoi'))
+  assert.equal(pomeloMatches.length, 1, 'Pomelo (`buoi` + `buoi-da-xanh`) MUST appear exactly once')
+  assert.equal(pomeloMatches[0].slug, 'buoi-da-xanh')
+  assert.equal(pomeloMatches[0].catalogSlug, 'buoi')
+  assert.equal(pomeloMatches[0].isPublished, true)
+  assert.ok(pomeloMatches[0].publishedCropId, 'Published crop carries real DB ID')
+
+  // Lookup works identically for both `buoi` and `buoi-da-xanh`
+  assert.equal(resolvePublishedSlug('buoi'), 'buoi-da-xanh')
+  assert.equal(resolveCatalogSlug('buoi-da-xanh'), 'buoi')
+  assert.equal(findMergedCropBySlug(merged, 'buoi')?.slug, 'buoi-da-xanh')
+  assert.equal(findMergedCropBySlug(merged, 'buoi-da-xanh')?.catalogSlug, 'buoi')
+
+  // Reference crops NEVER fabricate DB IDs
+  const refCrop = findMergedCropBySlug(merged, 'oi')
+  assert.ok(refCrop)
+  assert.equal(refCrop.isPublished, false)
+  assert.equal(refCrop.publishedCropId, null)
+
+  // Verify Guest / FARMER / BUYER role handling for Cổng Nông dân card
+  const guestCard = resolveFarmingPortalCard(false, null)
+  assert.equal(guestCard.roleKey, 'GUEST')
+  assert.equal(guestCard.targetPath, '/login?redirect=%2Ffarmer%2Fproduction-areas')
+
+  const farmerCard = resolveFarmingPortalCard(true, 'FARMER')
+  assert.equal(farmerCard.roleKey, 'FARMER')
+  assert.equal(farmerCard.targetPath, '/farmer/production-areas')
+
+  const buyerCard = resolveFarmingPortalCard(true, 'BUYER')
+  assert.equal(buyerCard.roleKey, 'BUYER')
+  assert.equal(buyerCard.targetPath, '/buyer/demands')
 })

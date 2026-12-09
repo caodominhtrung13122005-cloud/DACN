@@ -9,6 +9,7 @@ import {
   Clock,
   Compass,
   Droplets,
+  Handshake,
   Layers,
   MapPin,
   MessageSquareText,
@@ -218,6 +219,11 @@ export function CropDetailWorkspace({
               <div className="font-heading font-bold text-amber-700 text-sm sm:text-base">
                 {crop.salinityTolerance}
               </div>
+              {crop.salinityToleranceNote && (
+                <p className="text-[11px] text-slate-500 leading-snug pt-0.5">
+                  {crop.salinityToleranceNote}
+                </p>
+              )}
             </div>
 
             <div className="p-4 rounded-xl border border-stone-200/90 bg-white shadow-xs space-y-1">
@@ -301,6 +307,21 @@ export function CropDetailWorkspace({
                   </div>
                 )}
               </div>
+
+              <div className="rounded-xl border border-[#DCEAE1] bg-[#F4FAF6] px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                <p className="text-xs sm:text-sm text-stone-700">
+                  Có số đo độ mặn nước tưới hoặc pH đất tại vườn? Đối chiếu ngay với ngưỡng của {crop.commonName}.
+                </p>
+                <Link
+                  to={`/farming-tools?tool=condition&crop=${encodeURIComponent(crop.slug)}`}
+                  data-testid="crop-detail-tab1-condition-link"
+                  className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-[#E6F6EC] border border-[#CFE7D7] text-xs sm:text-sm font-semibold text-[#063D2C] shrink-0 transition-colors"
+                >
+                  <Droplets className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
+                  <span>Kiểm tra đất &amp; nước tại vườn</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
+                </Link>
+              </div>
             </div>
           )}
 
@@ -316,8 +337,8 @@ export function CropDetailWorkspace({
               <div className="p-5 rounded-2xl border border-stone-200/90 bg-white shadow-xs">
                 <ul className="space-y-2.5 text-xs sm:text-sm text-slate-700">
                   {wateringAndFertilizingTasks.map((item, idx) => (
-                    <li key={idx} className="flex items-start gap-2.5">
-                      <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold shrink-0 mt-0.5">
+                    <li key={idx} className="flex flex-col sm:flex-row sm:items-start gap-1.5 sm:gap-2.5">
+                      <span className="w-fit px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold shrink-0 sm:mt-0.5">
                         {item.stageName}
                       </span>
                       <span className="leading-relaxed">{item.task}</span>
@@ -325,6 +346,39 @@ export function CropDetailWorkspace({
                   ))}
                 </ul>
               </div>
+            </div>
+          )}
+
+          {/* Ecosystem links specific to Tab 1 (Map & Output Support — zero Meka AI duplicate) */}
+          {!isDemoMode && !crop.isDemo && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <Link
+                to={`/map?crop_id=${encodeURIComponent(crop.id)}`}
+                data-testid="crop-detail-tab1-map-link"
+                className="min-h-[48px] rounded-xl border border-[#DCEAE1] bg-white hover:border-[#087F5B]/50 hover:bg-[#F7FCF9] px-4 py-3 flex items-center justify-between gap-3 transition-colors"
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <MapPin className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
+                  <span className="text-xs sm:text-sm font-semibold text-[#063D2C] truncate">
+                    Xem vùng trồng {crop.commonName} trên Bản đồ
+                  </span>
+                </span>
+                <ArrowRight className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
+              </Link>
+
+              <Link
+                to={`/output-support?crop_id=${encodeURIComponent(crop.id)}&category=${encodeURIComponent(crop.categoryKey)}`}
+                data-testid="crop-detail-tab1-output-link"
+                className="min-h-[48px] rounded-xl border border-[#DCEAE1] bg-white hover:border-[#087F5B]/50 hover:bg-[#F7FCF9] px-4 py-3 flex items-center justify-between gap-3 transition-colors"
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <Handshake className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
+                  <span className="text-xs sm:text-sm font-semibold text-[#063D2C] truncate">
+                    Xem nhu cầu đầu ra {crop.commonName}
+                  </span>
+                </span>
+                <ArrowRight className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
+              </Link>
             </div>
           )}
         </div>
@@ -346,6 +400,31 @@ export function CropDetailWorkspace({
             stages={crop.growthStages || []}
             issueNameMap={issueNameMap}
           />
+
+          <div className="rounded-xl border border-[#DCEAE1] bg-[#F4FAF6] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <p className="text-xs sm:text-sm text-stone-700">
+              Áp dụng các mốc sinh trưởng của {crop.commonName} vào kế hoạch canh tác và lịch nhắc việc tại vườn.
+            </p>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Link
+                to={`/farming-tools?tool=season&crop=${encodeURIComponent(crop.slug)}`}
+                data-testid="crop-detail-tab2-season-link"
+                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#13794B] hover:bg-[#0E623C] text-white text-xs sm:text-sm font-semibold transition-colors"
+              >
+                <Calendar className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Lập lịch mùa vụ</span>
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              </Link>
+              <Link
+                to={`/farming-tools?tool=design&crop=${encodeURIComponent(crop.slug)}`}
+                data-testid="crop-detail-tab2-design-link"
+                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-[#E6F6EC] border border-[#CFE7D7] text-[#063D2C] text-xs sm:text-sm font-semibold transition-colors"
+              >
+                <Sprout className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
+                <span>{crop.slug === 'lua-nuoc' ? 'Tính lượng lúa giống' : 'Tính số cây cần trồng'}</span>
+              </Link>
+            </div>
+          </div>
         </div>
       )}
 
@@ -432,9 +511,19 @@ export function CropDetailWorkspace({
                 ))}
               </div>
 
-              <p className="text-xs text-slate-500 leading-relaxed bg-white border border-stone-200/80 rounded-xl px-4 py-3">
-                Lưu ý an toàn nông học: Danh sách trên tổng hợp từ các giai đoạn nhạy cảm trong tài liệu quy trình đã thẩm định (mục <strong>4. Nguồn thẩm định</strong>). MEKAGREEN không kê đơn thuốc BVTV thương mại; khi dịch hại vượt ngưỡng, nhà vườn cần tham khảo cán bộ bảo vệ thực vật địa phương.
-              </p>
+              <div className="text-xs text-slate-600 leading-relaxed bg-white border border-stone-200/80 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <p>
+                  Lưu ý an toàn nông học: Danh sách trên tổng hợp từ các giai đoạn nhạy cảm trong tài liệu quy trình đã thẩm định (mục <strong>4. Nguồn thẩm định</strong>). MEKAGREEN không kê đơn thuốc BVTV thương mại; khi dịch hại vượt ngưỡng, nhà vườn cần tham khảo cán bộ bảo vệ thực vật địa phương.
+                </p>
+                <Link
+                  to={`/farming-tools?tool=condition&crop=${encodeURIComponent(crop.slug)}`}
+                  data-testid="crop-detail-tab3-condition-link"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#087F5B] hover:text-[#063D2C] shrink-0"
+                >
+                  <span>Kiểm tra mặn/pH vườn</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </Link>
+              </div>
             </div>
           ) : (
             <CropIssuesViewer issues={[]} cropName={crop.commonName} />

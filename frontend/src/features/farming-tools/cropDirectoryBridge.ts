@@ -1,6 +1,8 @@
 import { CROP_CATEGORIES } from '../../data/farming/categories.ts'
 import {
   SOUTHERN_CROP_CATALOG,
+  resolveCatalogSlug,
+  resolvePublishedSlug,
   type CropCatalogEntry,
 } from '../../data/farming/cropCatalog.ts'
 import { matchesSearchQuery } from '../farming/utils/searchUtils.ts'
@@ -17,13 +19,7 @@ import { CROP_SOIL_PH_PROFILES } from './soilPhThresholds.ts'
  */
 export type CropCalculationMethod = 'row_spacing' | 'rice_kg_ha' | 'area_only'
 
-const CATALOG_TO_PUBLISHED_SLUG: Record<string, string> = {
-  buoi: 'buoi-da-xanh',
-}
-
-const PUBLISHED_TO_CATALOG_SLUG: Record<string, string> = {
-  'buoi-da-xanh': 'buoi',
-}
+export { resolveCatalogSlug, resolvePublishedSlug }
 
 export const DEFAULT_VERIFIED_PUBLISHED_SLUGS: readonly string[] = [
   'xoai',
@@ -58,14 +54,6 @@ const AREA_ONLY_CATALOG_SLUGS = new Set<string>([
 
 const SALINITY_VERIFIED_SET = new Set(CROP_SALINITY_PROFILES.map((p) => p.id))
 const SOIL_PH_VERIFIED_SET = new Set(CROP_SOIL_PH_PROFILES.map((p) => p.id))
-
-export function resolvePublishedSlug(catalogSlug: string): string {
-  return CATALOG_TO_PUBLISHED_SLUG[catalogSlug] ?? catalogSlug
-}
-
-export function resolveCatalogSlug(publishedOrCatalogSlug: string): string {
-  return PUBLISHED_TO_CATALOG_SLUG[publishedOrCatalogSlug] ?? publishedOrCatalogSlug
-}
 
 export function getCropCalculationMethod(catalogSlug: string): CropCalculationMethod {
   const canonical = resolveCatalogSlug(catalogSlug)

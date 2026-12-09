@@ -33,6 +33,167 @@ export interface FarmingAiNavigationContract {
   targetUrl: string
 }
 
+export interface PublishedCropMergeMeta {
+  id?: string | number
+  slug: string
+  commonName: string
+  scientificName?: string | null
+  categoryKey: CropCategoryKey
+}
+
+export interface MergedCropCatalogEntry extends CropCatalogEntry {
+  /** Base catalog slug for icon lookup (`buoi`). */
+  catalogSlug: string
+  /** Canonical slug (`buoi-da-xanh` when published in MySQL, else catalogSlug). */
+  publishedSlug: string
+  /** Real MySQL crop ID when published (never fabricated for 42 reference crops). */
+  publishedCropId: string | null
+  isPublished: boolean
+}
+
+export const CATALOG_TO_PUBLISHED_SLUG: Record<string, string> = {
+  buoi: 'buoi-da-xanh',
+}
+
+export const PUBLISHED_TO_CATALOG_SLUG: Record<string, string> = {
+  'buoi-da-xanh': 'buoi',
+}
+
+/** Resolve canonical published slug (`buoi` -> `buoi-da-xanh`). */
+export function resolvePublishedSlug(catalogOrPublishedSlug: string): string {
+  const clean = catalogOrPublishedSlug.trim()
+  return CATALOG_TO_PUBLISHED_SLUG[clean] ?? clean
+}
+
+/** Resolve canonical catalog slug (`buoi-da-xanh` -> `buoi`). */
+export function resolveCatalogSlug(publishedOrCatalogSlug: string): string {
+  const clean = publishedOrCatalogSlug.trim()
+  return PUBLISHED_TO_CATALOG_SLUG[clean] ?? clean
+}
+
+/**
+ * Merge static 52-crop Southern catalog with live MySQL published crops from a single source of truth.
+ * Guarantees `buoi` and `buoi-da-xanh` merge into one unified entry (52 total, zero duplicate Pomelo card)
+ * and never invents IDs for the 42 reference-only crops.
+ */
+export function mergeCatalogWithPublishedCrops(
+  publishedCrops: ReadonlyArray<PublishedCropMergeMeta>
+): MergedCropCatalogEntry[] {
+  const publishedByCatalogSlug = new Map<string, PublishedCropMergeMeta>()
+  for (const pub of publishedCrops) {
+    publishedByCatalogSlug.set(resolveCatalogSlug(pub.slug), pub)
+  }
+
+  const seenCatalogSlugs = new Set<string>()
+  const merged: MergedCropCatalogEntry[] = SOUTHERN_CROP_CATALOG.map((entry) => {
+    seenCatalogSlugs.add(entry.slug)
+    const pub = publishedByCatalogSlug.get(entry.slug)
+    if (!pub) {
+      return {
+        ...entry,
+        catalogSlug: entry.slug,
+        publishedSlug: resolvePublishedSlug(entry.slug),
+        publishedCropId: null,
+        isPublished: false,
+      }
+    }
+
+    const extraAliases = [entry.name, pub.scientificName || '']
+      .map((a) => a.trim())
+      .filter((a) => Boolean(a) && a !== pub.commonName && !entry.aliases.includes(a))
+
+    return {
+      slug: pub.slug,
+      name: pub.commonName || entry.name,
+      categoryKey: pub.categoryKey || entry.categoryKey,
+      aliases: [...entry.aliases, ...extraAliases],
+      catalogSlug: entry.slug,
+      publishedSlug: pub.slug,
+      publishedCropId: pub.id !== undefined && pub.id !== null ? String(pub.id) : null,
+      isPublished: true,
+    }
+  })
+
+  // Append any genuinely new admin-published DB crop outside the 52-crop static list
+  const extraEntries: MergedCropCatalogEntry[] = []
+  for (const pub of publishedCrops) {
+    const canonicalCatalog = resolveCatalogSlug(pub.slug)
+    if (!seenCatalogSlugs.has(canonicalCatalog)) {
+      extraEntries.push({
+        slug: pub.slug,
+        name: pub.commonName,
+        categoryKey: pub.categoryKey,
+        aliases: pub.scientificName ? [pub.scientificName] : [],
+        catalogSlug: canonicalCatalog,
+        publishedSlug: pub.slug,
+        publishedCropId: pub.id !== undefined && pub.id !== null ? String(pub.id) : null,
+        isPublished: true,
+      })
+    }
+  }
+
+  return [...extraEntries, ...merged]
+}
+
+/** Find a crop by either catalogSlug (`buoi`) or publishedSlug (`buoi-da-xanh`). */
+export function findMergedCropBySlug<T extends Pick<MergedCropCatalogEntry, 'slug' | 'catalogSlug'>>(
+  catalog: ReadonlyArray<T>,
+  rawSlug: string | null | undefined
+): T | null {
+  const clean = rawSlug?.trim().toLowerCase()
+  if (!clean) return null
+  const normalizedCatalog = resolveCatalogSlug(clean)
+  const normalizedPublished = resolvePublishedSlug(clean)
+  return (
+    catalog.find(
+      (item) =>
+        item.slug === clean ||
+        item.catalogSlug === normalizedCatalog ||
+        item.slug === normalizedPublished
+    ) ?? null
+  )
+}
+
+export interface FarmingPortalRoleCardConfig {
+  roleKey: 'FARMER' | 'BUYER' | 'GUEST'
+  title: string
+  description: string
+  ctaLabel: string
+  targetPath: string
+}
+
+/** Role-aware destination & copy for Cổng Nông dân / Cổng Thu mua card on /farming-solutions. */
+export function resolveFarmingPortalCard(
+  isAuthenticated: boolean,
+  role?: string | null
+): FarmingPortalRoleCardConfig {
+  if (isAuthenticated && role === 'FARMER') {
+    return {
+      roleKey: 'FARMER',
+      title: 'Cổng Nông dân',
+      description: 'Lưu vùng trồng, mùa vụ và nhắc việc chăm sóc trực tiếp theo vườn của bạn.',
+      ctaLabel: 'Vào Cổng Nông dân',
+      targetPath: '/farmer/production-areas',
+    }
+  }
+  if (isAuthenticated && role === 'BUYER') {
+    return {
+      roleKey: 'BUYER',
+      title: 'Cổng Thu mua',
+      description: 'Quản lý nhu cầu thu mua nông sản và theo dõi nguồn cung từ vùng trồng Nam Bộ.',
+      ctaLabel: 'Vào Cổng Thu mua',
+      targetPath: '/buyer/demands',
+    }
+  }
+  return {
+    roleKey: 'GUEST',
+    title: 'Cổng Nông dân',
+    description: 'Đăng nhập tài khoản nông dân để lưu vùng trồng, mùa vụ và nhật ký chăm sóc.',
+    ctaLabel: 'Đăng nhập Nông dân',
+    targetPath: `/login?redirect=${encodeURIComponent('/farmer/production-areas')}`,
+  }
+}
+
 export const FARMING_AI_TOPICS: readonly FarmingAiTopicOption[] = [
   {
     key: 'planting_care',

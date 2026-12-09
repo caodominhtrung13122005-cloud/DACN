@@ -37,9 +37,11 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { CROP_CATEGORIES } from '../../data/farming/categories'
 import {
   FARMING_AI_TOPICS,
-  SOUTHERN_CROP_CATALOG,
+  findMergedCropBySlug,
+  mergeCatalogWithPublishedCrops,
   type CropCatalogEntry,
   type FarmingAiTopicKey,
+  type MergedCropCatalogEntry,
 } from '../../data/farming/cropCatalog'
 import { CropCatalogIcon } from '../../features/farming/components/CropCatalogIcon'
 import { useAuth } from '../../features/auth'
@@ -335,7 +337,15 @@ export function FarmingAiPage() {
   const [searchParams, setSearchParams] = useSearchParams()
 
   // Live published crops from MySQL synced with 52-crop Southern reference catalog
-  const [publishedCropEntries, setPublishedCropEntries] = useState<CropCatalogEntry[]>([])
+  const [publishedCropEntries, setPublishedCropEntries] = useState<
+    Array<{
+      id: number
+      slug: string
+      commonName: string
+      scientificName: string | null
+      categoryKey: CropCatalogEntry['categoryKey']
+    }>
+  >([])
 
   useEffect(() => {
     let active = true
@@ -343,13 +353,14 @@ export function FarmingAiPage() {
       .getPublicCrops({ per_page: 50 })
       .then((apiCrops) => {
         if (!active) return
-        const mapped: CropCatalogEntry[] = apiCrops.map((crop) => ({
+        const mapped = apiCrops.map((crop) => ({
+          id: crop.id,
           slug: crop.slug,
-          name: crop.common_name,
+          commonName: crop.common_name,
+          scientificName: crop.scientific_name || null,
           categoryKey: (CROP_CATEGORIES.some((cat) => cat.key === crop.category?.key)
             ? crop.category?.key
             : 'fruit') as CropCatalogEntry['categoryKey'],
-          aliases: crop.scientific_name ? [crop.scientific_name] : [],
         }))
         setPublishedCropEntries(mapped)
       })
@@ -361,22 +372,21 @@ export function FarmingAiPage() {
     }
   }, [])
 
-  const publishedCropSlugs = useMemo(
-    () => new Set(publishedCropEntries.map((c) => c.slug)),
+  const combinedCropCatalog = useMemo<MergedCropCatalogEntry[]>(
+    () => mergeCatalogWithPublishedCrops(publishedCropEntries),
     [publishedCropEntries]
   )
 
-  const combinedCropCatalog = useMemo<CropCatalogEntry[]>(() => {
-    const existingSlugs = new Set(SOUTHERN_CROP_CATALOG.map((c) => c.slug))
-    const extras = publishedCropEntries.filter((c) => !existingSlugs.has(c.slug))
-    return [...extras, ...SOUTHERN_CROP_CATALOG]
-  }, [publishedCropEntries])
+  const publishedCropSlugs = useMemo(
+    () => new Set(combinedCropCatalog.filter((c) => c.isPublished).map((c) => c.slug)),
+    [combinedCropCatalog]
+  )
 
-  // Validate incoming URL query params from Task 007A against combined MySQL + Reference Catalog
+  // Validate incoming URL query params against unified 52-crop catalog (`buoi` <-> `buoi-da-xanh`)
   const validatedInitialCrop = useMemo(() => {
     const rawSlug = searchParams.get('cropSlug')?.trim() || ''
     if (!rawSlug) return ''
-    const found = combinedCropCatalog.find((c) => c.slug === rawSlug)
+    const found = findMergedCropBySlug(combinedCropCatalog, rawSlug)
     return found ? found.slug : ''
   }, [searchParams, combinedCropCatalog])
 
@@ -628,8 +638,7 @@ export function FarmingAiPage() {
   )
 
   const selectedCrop = useMemo(
-    () =>
-      combinedCropCatalog.find((c) => c.slug === selectedCropSlug) || null,
+    () => findMergedCropBySlug(combinedCropCatalog, selectedCropSlug),
     [selectedCropSlug, combinedCropCatalog]
   )
 
@@ -1507,7 +1516,7 @@ export function FarmingAiPage() {
                   <select
                     ref={cropSelectRef}
                     id="ai-crop-select"
-                    value={selectedCropSlug}
+                    value={selectedCrop?.slug ?? ''}
                     onChange={(e) => handleCropChange(e.target.value)}
                     className="w-full pl-11 pr-8 py-2.5 text-xs sm:text-sm font-bold text-stone-900 bg-[#F9FAF8] border border-stone-200/90 rounded-full focus:outline-none focus:ring-2 focus:ring-[#087F5B] focus:bg-white transition-colors cursor-pointer appearance-none"
                   >

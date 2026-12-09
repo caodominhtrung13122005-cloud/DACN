@@ -1,11 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { CROP_CATEGORIES } from '../../data/farming/categories'
+import {
+  findMergedCropBySlug,
+  mergeCatalogWithPublishedCrops,
+} from '../../data/farming/cropCatalog'
 import type { CropCategory, CropCategoryKey, PublicCrop } from '../../features/farming/types'
 import {
   FarmingAiAssistantSection,
   FarmingCoreModulesSection,
   FarmingGuideAndFaqSection,
   FarmingHubHeader,
+  KnowledgePracticeBridgeSection,
   KnowledgeSearchSection,
 } from '../../features/farming/components'
 import { useAuth } from '../../features/auth/AuthContext'
@@ -20,22 +26,62 @@ const VALID_CATEGORY_KEYS = new Set<CropCategoryKey>([
   'flower_ornamental',
 ])
 
-function toCategoryKey(raw: string | undefined): CropCategoryKey {
-  if (raw && VALID_CATEGORY_KEYS.has(raw as CropCategoryKey)) {
-    return raw as CropCategoryKey
+function toCategoryKey(raw: string | null | undefined): CropCategoryKey | null {
+  if (raw && VALID_CATEGORY_KEYS.has(raw.trim() as CropCategoryKey)) {
+    return raw.trim() as CropCategoryKey
   }
-  return 'fruit'
+  return null
 }
 
 export function FarmingSolutionsPage() {
   const { user, isAuthenticated } = useAuth()
-  const [selectedCategory, setSelectedCategory] = useState<CropCategoryKey>('fruit')
+  const [searchParams, setSearchParams] = useSearchParams()
   const [searchQuery, setSearchQuery] = useState('')
 
   const [categories, setCategories] = useState<CropCategory[]>(CROP_CATEGORIES)
   const [publicCrops, setPublicCrops] = useState<PublicCrop[]>([])
 
   const searchInputRef = useRef<HTMLInputElement | null>(null)
+
+  const mergedCatalog = useMemo(
+    () => mergeCatalogWithPublishedCrops(publicCrops),
+    [publicCrops]
+  )
+
+  const urlCropMatch = useMemo(
+    () => findMergedCropBySlug(mergedCatalog, searchParams.get('crop')),
+    [mergedCatalog, searchParams]
+  )
+
+  const urlCategory = toCategoryKey(searchParams.get('category'))
+  const selectedCategory: CropCategoryKey =
+    urlCategory ?? urlCropMatch?.categoryKey ?? 'fruit'
+  const selectedCropSlug = urlCropMatch?.slug ?? null
+
+  const updateUrlContext = (nextCategory: CropCategoryKey, nextCropSlug: string | null) => {
+    const next = new URLSearchParams()
+    if (nextCategory && nextCategory !== 'fruit') {
+      next.set('category', nextCategory)
+    }
+    if (nextCropSlug) {
+      next.set('crop', nextCropSlug)
+    }
+    setSearchParams(next, { replace: true })
+  }
+
+  const handleSelectCategory = (category: CropCategoryKey) => {
+    updateUrlContext(category, null)
+  }
+
+  const handleSelectCropSlug = (slug: string | null) => {
+    if (!slug) {
+      updateUrlContext(selectedCategory, null)
+      return
+    }
+    const matched = findMergedCropBySlug(mergedCatalog, slug)
+    const nextCategory = matched ? selectedCategory : selectedCategory
+    updateUrlContext(nextCategory, matched?.slug ?? slug)
+  }
 
   useEffect(() => {
     let active = true
@@ -71,7 +117,7 @@ export function FarmingSolutionsPage() {
           slug: crop.slug,
           commonName: crop.common_name,
           scientificName: crop.scientific_name || '',
-          categoryKey: toCategoryKey(crop.category?.key),
+          categoryKey: toCategoryKey(crop.category?.key) ?? 'fruit',
           shortDescription: crop.short_description,
           status: 'verified',
           reviewedBy: '',
@@ -95,46 +141,38 @@ export function FarmingSolutionsPage() {
     }
   }, [])
 
-  const handleFocusLibrarySearch = () => {
-    const searchEl = searchInputRef.current
-    if (searchEl) {
-      searchEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      window.setTimeout(() => {
-        searchEl.focus({ preventScroll: true })
-      }, 220)
-    } else if (typeof document !== 'undefined') {
-      document
-        .getElementById('knowledge-search')
-        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }
-  }
-
   return (
-    <div className="bg-[#FAFAF7] min-h-[calc(100vh-80px)] py-5 sm:py-6 text-stone-900">
-      <div className="max-w-7xl xl:max-w-[1380px] 2xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 2xl:px-10 space-y-6 sm:space-y-7">
-        {/* 1. Hero Banner: 160–180px horizontal Mekong Delta landscape banner */}
+    <div className="bg-[#FAFAF7] min-h-[calc(100vh-80px)] pt-5 pb-16 sm:pt-6 text-stone-900">
+      <div className="max-w-7xl xl:max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6 sm:space-y-7">
+        {/* 1. Hero Banner: 160–176px horizontal Mekong Delta landscape banner */}
         <FarmingHubHeader />
 
-        {/* 2. Thư viện cây trồng Nam Bộ: MySQL published crops synced with 52-crop Southern reference catalog (58 SVG icons preserved) */}
+        {/* 2. Thư viện cây trồng Nam Bộ (52 cây chuẩn hóa, đồng bộ ?category=&crop=) */}
         <KnowledgeSearchSection
           categories={categories}
           publicCrops={publicCrops}
+          mergedCatalog={mergedCatalog}
           publicIssues={[]}
           selectedCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
+          onSelectCategory={handleSelectCategory}
+          selectedCropSlug={selectedCropSlug}
+          onSelectCropSlug={handleSelectCropSlug}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           searchInputRef={searchInputRef}
         />
 
-        {/* 3 & 4. Side-by-Side Differentiated Action Cards: Meka AI vs. Cổng Nông dân */}
+        {/* 3. Từ kiến thức đến thực hành (3 card trắng + icon tuyến tính, mang đúng ngữ cảnh cây đang chọn) */}
+        <KnowledgePracticeBridgeSection selectedCrop={urlCropMatch} />
+
+        {/* 4. Meka AI (robot mascot) & Cổng Nông dân / Thu mua (GPS 3D + phân quyền 3 vai trò) */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 items-stretch">
-          <FarmingAiAssistantSection />
+          <FarmingAiAssistantSection selectedCrop={urlCropMatch} />
           <FarmingCoreModulesSection user={user} isAuthenticated={isAuthenticated} />
         </div>
 
-        {/* 5. Balanced Bottom 3-Column Row with real actions only */}
-        <FarmingGuideAndFaqSection onFocusLibrarySearch={handleFocusLibrarySearch} />
+        {/* 5. Hỗ trợ & Câu hỏi thường gặp (2 cột cân đối) */}
+        <FarmingGuideAndFaqSection />
       </div>
     </div>
   )

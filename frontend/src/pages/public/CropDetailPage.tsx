@@ -10,6 +10,7 @@ import {
   cropLibraryService,
   type PublicCropDetailApiResponse,
 } from '../../services/api/cropLibraryService'
+import { getSalinityProfileBySlug } from '../../features/farming-tools/salinityThresholds'
 
 const VALID_CATEGORY_KEYS = new Set<CropCategoryKey>([
   'fruit',
@@ -20,11 +21,49 @@ const VALID_CATEGORY_KEYS = new Set<CropCategoryKey>([
   'flower_ornamental',
 ])
 
+function buildVerifiedSalinityMeta(slug: string): {
+  salinityTolerance: string
+  salinityToleranceNote: string
+} {
+  const profile = getSalinityProfileBySlug(slug)
+  if (!profile || profile.stages.length === 0) {
+    return {
+      salinityTolerance: 'Chưa có số đo cụ thể',
+      salinityToleranceNote:
+        'Nguồn hiện có chưa ghi mức mặn cụ thể · Xem tài liệu thẩm định',
+    }
+  }
+
+  if (profile.stages.length === 1) {
+    const rule = profile.stages[0]
+    const safeStr = rule.safeMaxPpt.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
+    const warnStr = rule.warningMaxPpt.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
+    return {
+      salinityTolerance: `An toàn ≤ ${safeStr}‰`,
+      salinityToleranceNote: `Cảnh báo ≤ ${warnStr}‰ (${rule.label.toLowerCase()}) · Nguồn: ${profile.sourceOrg}`,
+    }
+  }
+
+  const stageSummary = profile.stages
+    .map((s) => {
+      const safeStr = s.safeMaxPpt.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
+      const shortLabel = s.key === 'ma-lam-dong' ? 'mạ/trỗ' : 'đẻ nhánh'
+      return `≤ ${safeStr}‰ (${shortLabel})`
+    })
+    .join(' · ')
+
+  return {
+    salinityTolerance: stageSummary,
+    salinityToleranceNote: `Phân theo giai đoạn sinh trưởng · Nguồn: ${profile.sourceOrg}`,
+  }
+}
+
 function mapApiDetailToWorkspaceItem(data: PublicCropDetailApiResponse): DetailedCropItem {
   const categoryKey: CropCategoryKey =
     data.category?.key && VALID_CATEGORY_KEYS.has(data.category.key as CropCategoryKey)
       ? (data.category.key as CropCategoryKey)
       : 'fruit'
+  const salinityMeta = buildVerifiedSalinityMeta(data.slug)
 
   return {
     id: String(data.id),
@@ -39,7 +78,8 @@ function mapApiDetailToWorkspaceItem(data: PublicCropDetailApiResponse): Detaile
       data.growth_stages.length > 0
         ? `${data.growth_stages.length} giai đoạn sinh trưởng`
         : 'Theo mùa vụ khuyến nông',
-    salinityTolerance: 'Theo tài liệu thẩm định',
+    salinityTolerance: salinityMeta.salinityTolerance,
+    salinityToleranceNote: salinityMeta.salinityToleranceNote,
     standards: ['Hồ sơ đã thẩm định nguồn'],
     soilRequirements: data.soil_requirements || undefined,
     climateRequirements: data.climate_requirements || undefined,

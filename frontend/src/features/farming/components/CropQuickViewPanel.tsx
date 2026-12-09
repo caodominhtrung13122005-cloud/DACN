@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   MessageSquareText,
+  Sprout,
   X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -211,6 +212,16 @@ export function CropQuickViewPanel({
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
           )}
+
+          <Link
+            id="open-crop-tools-btn"
+            to={`/farming-tools?tool=condition&crop=${encodeURIComponent(crop.slug)}`}
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold text-[#063D2C] bg-white hover:bg-[#E9F7EE] border border-[#CFE7D7] shadow-2xs transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B]"
+          >
+            <Sprout className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
+            <span>Mở Công cụ nông vụ</span>
+            <ArrowRight className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
+          </Link>
         </div>
 
         {showAiComingSoonNotice && (

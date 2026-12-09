@@ -91,6 +91,9 @@ export function buildCropLibraryUrl(
   if (workspace.hasVerifiedProfile && workspace.publishedCropSlug) {
     return `/farming-solutions/crops/${encodeURIComponent(workspace.publishedCropSlug)}?tab=${tab}`
   }
+  if (workspace.publishedCropSlug) {
+    return `/farming-solutions?crop=${encodeURIComponent(workspace.publishedCropSlug)}#knowledge-search`
+  }
   return '/farming-solutions#knowledge-search'
 }
 
