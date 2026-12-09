@@ -65,8 +65,8 @@ export function ListingDetailPage() {
               Trang chủ
             </Link>
             <ChevronRight className="w-3 h-3 text-[var(--color-text-disabled)]" />
-            <Link to="/marketplace" className="hover:text-[var(--color-brand-primary)]">
-              Chợ nguồn cung
+            <Link to="/output-support" className="hover:text-[var(--color-brand-primary)]">
+              Hỗ trợ đầu ra
             </Link>
             <ChevronRight className="w-3 h-3 text-[var(--color-text-disabled)]" />
             <span className="text-[var(--color-text-primary)] font-semibold truncate">
@@ -87,10 +87,10 @@ export function ListingDetailPage() {
               action={
                 <div className="flex flex-wrap items-center justify-center gap-3">
                   <Link
-                    to="/marketplace"
+                    to="/output-support"
                     className="inline-flex items-center justify-center font-heading font-medium text-sm transition-colors rounded-lg px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs"
                   >
-                    Quay lại Chợ nguồn cung
+                    Quay lại Hỗ trợ đầu ra
                   </Link>
                   <Link
                     to="/map"
@@ -147,8 +147,8 @@ export function ListingDetailPage() {
               Trang chủ
             </Link>
             <ChevronRight className="w-3 h-3 text-[var(--color-text-disabled)]" />
-            <Link to="/marketplace" className="hover:text-[var(--color-brand-primary)]">
-              Chợ nguồn cung
+            <Link to="/output-support" className="hover:text-[var(--color-brand-primary)]">
+              Hỗ trợ đầu ra
             </Link>
             <ChevronRight className="w-3 h-3 text-[var(--color-text-disabled)]" />
             <span className="text-[var(--color-text-primary)] font-semibold truncate max-w-[200px] sm:max-w-none">
@@ -559,7 +559,7 @@ export function ListingDetailPage() {
                 {!isBuyerAuthenticated ? (
                   <div className="space-y-3">
                     <Link
-                      to={`/login?returnUrl=/marketplace/${listing.id}`}
+                      to="/login?redirect=%2Foutput-support"
                       className="w-full justify-center text-xs font-semibold border border-stone-300 rounded-lg px-4 py-2.5 bg-white hover:bg-stone-50 text-stone-700 transition-colors inline-flex items-center gap-2 shadow-xs"
                     >
                       <Lock className="w-3.5 h-3.5 text-stone-500" />
@@ -624,7 +624,7 @@ export function ListingDetailPage() {
           </div>
           {!isBuyerAuthenticated ? (
             <Link
-              to={`/login?returnUrl=/marketplace/${listing.id}`}
+              to="/login?redirect=%2Foutput-support"
               className="shrink-0 text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white transition-colors inline-flex items-center gap-1 shadow-xs"
             >
               🔒 Đăng nhập

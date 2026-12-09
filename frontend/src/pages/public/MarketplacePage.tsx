@@ -951,7 +951,7 @@ export function MarketplacePage() {
 
                     <div className="p-3 bg-stone-50/50 border-t border-stone-100">
                       <Link
-                        to={`/marketplace/${item.id}`}
+                        to="/output-support"
                         className="w-full inline-flex items-center justify-center font-heading font-medium transition-colors border border-stone-300 bg-white hover:bg-stone-50 text-stone-700 rounded-lg px-3 py-1.5 text-xs font-semibold"
                       >
                         <span>Xem chi tiết</span>

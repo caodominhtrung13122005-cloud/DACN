@@ -711,11 +711,11 @@ export function ProductionAreasPage() {
                 {/* Primary Actions (Only real routes) */}
                 <div className="pt-2 flex flex-col sm:flex-row flex-wrap items-center justify-center gap-2.5 sm:gap-3">
                   <Link
-                    to="/marketplace"
+                    to="/output-support"
                     className="w-full sm:w-auto px-4 sm:px-5 py-2.5 rounded-xl bg-[#0B2417] hover:bg-[#14452F] text-white text-xs font-bold transition-all shadow-xs inline-flex items-center justify-center gap-2 whitespace-nowrap"
                   >
                     <ShoppingBag className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
-                    <span>Khám phá Chợ Nguồn Cung</span>
+                    <span>Khám phá Hỗ trợ đầu ra</span>
                   </Link>
 
                   <Link

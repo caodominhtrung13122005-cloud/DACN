@@ -54,10 +54,10 @@ export function ForFarmersPage() {
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
-                to="/marketplace"
+                to="/output-support"
                 className="inline-flex items-center justify-center font-heading font-medium text-sm rounded-lg px-4 py-2.5 border border-stone-300 bg-white hover:bg-stone-50 text-stone-700 transition-colors"
               >
-                Tham quan Chợ nguồn cung
+                Xem Hỗ trợ đầu ra
               </Link>
             </div>
           </CardContent>

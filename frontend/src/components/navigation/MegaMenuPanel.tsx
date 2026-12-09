@@ -75,7 +75,7 @@ export function MegaMenuPanel({
       onMouseLeave={onMouseLeave}
       id="sourcing-nav-dropdown"
       role="region"
-      aria-label="Danh mục điều hướng Chợ nguồn cung"
+      aria-label="Danh mục điều hướng Hỗ trợ đầu ra"
       className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-[780px] max-w-[calc(100vw-32px)] z-50 animate-in fade-in zoom-in-95 duration-150"
     >
       {/* Invisible Hover Bridge Buffer to prevent mouse drop */}
@@ -86,7 +86,7 @@ export function MegaMenuPanel({
           
           {/* 1. Header Row: "Tất cả nguồn cung" Link */}
           <Link
-            to="/marketplace"
+            to="/output-support"
             onClick={onClose}
             className="group flex items-center justify-between p-3 rounded-xl bg-emerald-50/80 hover:bg-emerald-100/80 border border-emerald-200/80 transition-colors mb-4"
           >
@@ -125,7 +125,7 @@ export function MegaMenuPanel({
                 {cropItems.map((crop) => (
                   <Link
                     key={crop.name}
-                    to={`/marketplace?keyword=${encodeURIComponent(crop.query)}`}
+                    to="/output-support"
                     onClick={onClose}
                     className="group flex items-center justify-between p-2 rounded-lg hover:bg-slate-100/80 transition-colors"
                   >
@@ -150,7 +150,7 @@ export function MegaMenuPanel({
                 {regionItems.map((reg) => (
                   <Link
                     key={reg.name}
-                    to={`/marketplace?${reg.param}`}
+                    to={`/output-support?${reg.param}`}
                     onClick={onClose}
                     className="group block p-2 rounded-lg hover:bg-slate-100/80 transition-colors"
                   >
@@ -175,7 +175,7 @@ export function MegaMenuPanel({
                 {harvestItems.map((h) => (
                   <Link
                     key={h.label}
-                    to={`/marketplace?${h.param}`}
+                    to="/output-support"
                     onClick={onClose}
                     className="group block p-2 rounded-lg hover:bg-slate-100/80 transition-colors"
                   >

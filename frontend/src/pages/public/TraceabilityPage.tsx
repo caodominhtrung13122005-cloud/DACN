@@ -642,10 +642,10 @@ export function TraceabilityPage() {
                     Đặt lại ô tra cứu
                   </button>
                   <Link
-                    to="/marketplace"
+                    to="/output-support"
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-emerald-700/30 bg-emerald-50/70 hover:bg-emerald-100/70 text-[#00450d] text-xs font-semibold transition"
                   >
-                    <span>Xem Chợ nguồn cung</span>
+                    <span>Xem Hỗ trợ đầu ra</span>
                     <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </Link>
                 </div>
@@ -919,10 +919,10 @@ export function TraceabilityPage() {
                   •
                 </span>
                 <Link
-                  to="/marketplace"
+                  to="/output-support"
                   className="inline-flex items-center gap-1 text-[#008761] hover:text-[#00450d] hover:underline transition-colors"
                 >
-                  <span>Chợ nguồn cung</span>
+                  <span>Hỗ trợ đầu ra</span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </Link>
               </div>

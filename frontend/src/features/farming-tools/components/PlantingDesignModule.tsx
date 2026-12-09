@@ -974,9 +974,15 @@ export function PlantingDesignModule({
                       : 'Tạo vùng trồng trong Cổng Nông dân để lưu diện tích và theo dõi lịch chăm sóc.',
                   ctaLabel: isFarmer ? 'Tạo vùng trồng' : 'Đăng nhập để tạo vùng trồng',
                   to: (() => {
-                    const target = prefillParams
-                      ? `/farmer/production-areas/create?${prefillParams.toString()}`
-                      : '/farmer/production-areas/create'
+                    const query = prefillParams
+                      ? new URLSearchParams({
+                          area_value: prefillParams.area_value,
+                          area_unit: prefillParams.area_unit,
+                        }).toString()
+                      : ''
+                    const target = query
+                      ? `/farmer/production-areas/new?${query}`
+                      : '/farmer/production-areas/new'
                     return isFarmer ? target : `/login?redirect=${encodeURIComponent(target)}`
                   })(),
                 },
@@ -1029,15 +1035,13 @@ export function PlantingDesignModule({
               )}
               <div className="pt-1">
                 <Link
-                  to={
-                    workspace.hasVerifiedProfile
-                      ? `/farming-solutions/${workspace.publishedCropSlug}`
-                      : '/farming-solutions'
-                  }
+                  to={buildCropLibraryUrl(workspace, 'overview')}
                   onClick={() => setIsGuideOpen(false)}
                   className="font-semibold text-[#166534] hover:underline"
                 >
-                  Xem tài liệu kỹ thuật trong Giải pháp canh tác →
+                  {workspace.hasVerifiedProfile
+                    ? 'Xem tài liệu kỹ thuật trong Giải pháp canh tác →'
+                    : 'Mở Thư viện cây trồng trong Giải pháp canh tác →'}
                 </Link>
               </div>
             </div>
