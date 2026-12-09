@@ -8,6 +8,7 @@ use App\Http\Resources\PublicCropDetailResource;
 use App\Http\Resources\PublicCropResource;
 use App\Models\Crop;
 use App\Models\CropCategory;
+use App\Support\SqlLikeEscape;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -58,11 +59,13 @@ class CropController extends Controller
 
         // Optional keyword search by common name or scientific name
         if (! empty($validated['q'])) {
-            $keyword = trim($validated['q']);
-            $query->where(function ($q) use ($keyword) {
-                $q->where('common_name', 'like', "%{$keyword}%")
-                    ->orWhere('scientific_name', 'like', "%{$keyword}%");
-            });
+            $keyword = SqlLikeEscape::contains((string) $validated['q']);
+            if ($keyword !== null) {
+                $query->where(function ($q) use ($keyword) {
+                    $q->where('common_name', 'like', $keyword)
+                        ->orWhere('scientific_name', 'like', $keyword);
+                });
+            }
         }
 
         $crops = $query->orderBy('common_name', 'asc')->paginate($perPage);

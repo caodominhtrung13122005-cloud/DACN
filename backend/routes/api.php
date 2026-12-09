@@ -53,7 +53,7 @@ Route::get('/crops/{slug}', [CropController::class, 'show']);
 // Meka AI Farming Consultation Endpoint
 Route::post('/farming/ai-assistant', [FarmingAiController::class, 'ask'])->middleware('throttle:30,1');
 
-// Public Southern Vietnam Agricultural Map Endpoints (K >= 3 Anonymity & Opt-In Consent Enforced)
+// Public Southern Vietnam Agricultural Map Endpoints (Admin Moderation & Opt-In Consent Enforced; MIN_FARMERS_THRESHOLD = 1)
 Route::prefix('public/map')->group(function () {
     Route::get('/options', [PublicMapController::class, 'options']);
     Route::get('/stats', [PublicMapController::class, 'stats']);

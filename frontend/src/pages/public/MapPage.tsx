@@ -38,7 +38,6 @@ import {
   SOUTHERN_VN_OVERVIEW_BOUNDS,
 } from '../../features/farming/utils/southernVietnamGeo'
 import { normalizeSouthernProvinceCode } from '../../features/marketplace/filterUtils'
-import { buyerDemandService } from '../../services/api/buyerDemandService'
 import {
   isAbortError,
   parsePublicMapError,
@@ -201,31 +200,12 @@ export function MapPage() {
 
   // Public Map Statistics State (AbortController + monotonic sequence guard against stale responses)
   const [statsData, setStatsData] = useState<PublicMapStatsResponse | null>(null)
-  const [buyerSupplyProvinces, setBuyerSupplyProvinces] = useState<
-    Array<{
-      province_code: string
-      province_name: string
-      centroid_latitude?: number | null
-      contributing_farmers_count: number
-      approved_listings_count: number
-      available_listings_count?: number
-      published_expected_quantity_kg: string
-      published_available_quantity_kg: string
-      crops?: Array<{
-        crop_name: string
-        category: string
-        listings_count: number
-        available_quantity_kg: string
-      }>
-    }>
-  >([])
   const [loadingStats, setLoadingStats] = useState<boolean>(true)
   const [statsError, setStatsError] = useState<PublicMapErrorInfo | null>(null)
   const [statsReloadTick, setStatsReloadTick] = useState(0)
   const statsRequestSeqRef = useRef(0)
   const lastStatsReloadTickRef = useRef(0)
 
-  const isBuyerUser = user?.role === 'BUYER'
   const parsedCropIdNum = selectedCropId ? Number(selectedCropId) : undefined
 
   useEffect(() => {
@@ -247,21 +227,16 @@ export function MapPage() {
           harvest_month: selectedHarvestMonth || undefined,
         }
 
-        const [publicRes, buyerRes] = await Promise.all([
-          publicMapService.getMapStats(filterPayload, {
-            signal: controller.signal,
-            forceRefresh,
-          }),
-          isBuyerUser
-            ? buyerDemandService
-                .getSupplyMapSummary(filterPayload, { signal: controller.signal })
-                .catch(() => null)
-            : Promise.resolve(null),
-        ])
+        // Option B (P2-04): Public /map strictly uses GET /api/public/map/stats for ALL roles
+        // (Guest, Farmer, Buyer) so only Admin-approved & Farmer-consented (is_public_map_consented = true)
+        // supplies are aggregated on the public map, with zero cross-policy fallback.
+        const publicRes = await publicMapService.getMapStats(filterPayload, {
+          signal: controller.signal,
+          forceRefresh,
+        })
 
         if (active && requestSeq === statsRequestSeqRef.current) {
           setStatsData(publicRes)
-          setBuyerSupplyProvinces(buyerRes?.data?.provinces ?? [])
         }
       } catch (err: unknown) {
         if (active && requestSeq === statsRequestSeqRef.current && !isAbortError(err)) {
@@ -280,7 +255,6 @@ export function MapPage() {
       controller.abort()
     }
   }, [
-    isBuyerUser,
     selectedProvinceFilter,
     selectedCategory,
     parsedCropIdNum,
@@ -297,100 +271,14 @@ export function MapPage() {
   const cropOptions = useMemo(() => optionsData?.crops ?? [], [optionsData])
   const supplyCropOptions = useMemo(() => optionsData?.supply_crops ?? [], [optionsData])
 
-  const buyerCropNamesByCode = useMemo(() => {
-    const map = new Map<string, string[]>()
-    if (!isBuyerUser) return map
-    buyerSupplyProvinces.forEach((p) => {
-      const names = (p.crops ?? [])
-        .map((c) => c.crop_name?.trim())
-        .filter((n): n is string => Boolean(n))
-      if (names.length > 0) {
-        map.set(p.province_code, names)
-      }
-    })
-    return map
-  }, [isBuyerUser, buyerSupplyProvinces])
-
   const statsByCode = useMemo(() => {
     const map = new Map<string, PublicMapProvinceEntry>()
     for (const entry of statsData?.data.provinces ?? []) {
       map.set(entry.province_code, entry)
     }
 
-    // For logged-in BUYER: synchronize supply layer strictly with Admin-approved Buyer supply summary
-    if (isBuyerUser && !selectedCropName) {
-      for (const bp of buyerSupplyProvinces) {
-        const existing = map.get(bp.province_code)
-        const buyerCrops = (bp.crops ?? []).map((c) => ({
-          crop_key: c.crop_name.trim().toLowerCase(),
-          crop_name: c.crop_name,
-          category: c.category,
-          listings_count: c.listings_count,
-          expected_quantity_kg: c.available_quantity_kg,
-          available_quantity_kg: c.available_quantity_kg,
-        }))
-        if (existing) {
-          map.set(bp.province_code, {
-            ...existing,
-            published_supply_stats: {
-              ...existing.published_supply_stats,
-              disclosed: bp.approved_listings_count > 0,
-              contributing_farmers_count: bp.contributing_farmers_count,
-              approved_listings_count: bp.approved_listings_count,
-              published_expected_quantity_kg: bp.published_expected_quantity_kg,
-              published_available_quantity_kg: bp.published_available_quantity_kg,
-              crops:
-                existing.published_supply_stats.crops &&
-                existing.published_supply_stats.crops.length > 0
-                  ? existing.published_supply_stats.crops
-                  : buyerCrops,
-            },
-          })
-        } else {
-          map.set(bp.province_code, {
-            province_code: bp.province_code,
-            province_name: bp.province_name,
-            historical_names: '',
-            centroid_latitude: null,
-            centroid_longitude: null,
-            boundary_geojson: null,
-            coordinates_verified: false,
-            area_stats: {
-              disclosed: false,
-              contributing_farmers_count: 0,
-              production_areas_count: null,
-              total_planted_area_ha: null,
-            },
-            season_stats: {
-              disclosed: false,
-              contributing_farmers_count: 0,
-              active_seasons_count: null,
-              seasons_with_expected_yield_count: null,
-              expected_yield_kg: null,
-            },
-            published_supply_stats: {
-              disclosed: bp.approved_listings_count > 0,
-              contributing_farmers_count: bp.contributing_farmers_count,
-              approved_listings_count: bp.approved_listings_count,
-              published_expected_quantity_kg: bp.published_expected_quantity_kg,
-              published_available_quantity_kg: bp.published_available_quantity_kg,
-              crops: buyerCrops,
-              harvest_months: [],
-            },
-            breakdown_disclosure: {
-              crop_breakdown_disclosed: false,
-              harvest_breakdown_disclosed: false,
-              suppression_reason: null,
-            },
-            crop_breakdown: [],
-            harvest_month_breakdown: [],
-          })
-        }
-      }
-    }
-
     return map
-  }, [statsData, isBuyerUser, buyerSupplyProvinces, selectedCropName])
+  }, [statsData])
 
   const disclosedProvinces = useMemo(() => Array.from(statsByCode.values()), [statsByCode])
 
@@ -1206,7 +1094,6 @@ export function MapPage() {
                     province={selectedProvinceItem}
                     statsEntry={selectedProvinceStats}
                     supplyPresence={supplyPresenceByCode.get(selectedProvinceItem.code)}
-                    buyerCropNames={buyerCropNamesByCode.get(selectedProvinceItem.code)}
                     activeFilterQuery={{
                       category: selectedCategory || undefined,
                       cropId: selectedCropId || undefined,
@@ -1567,7 +1454,6 @@ export function MapPage() {
                   province={selectedProvinceItem}
                   statsEntry={selectedProvinceStats}
                   supplyPresence={supplyPresenceByCode.get(selectedProvinceItem.code)}
-                  buyerCropNames={buyerCropNamesByCode.get(selectedProvinceItem.code)}
                   activeFilterQuery={{
                     category: selectedCategory || undefined,
                     cropId: selectedCropId || undefined,

@@ -14,7 +14,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
+use Throwable;
 
 class FarmingAiController extends Controller
 {
@@ -174,15 +176,53 @@ class FarmingAiController extends Controller
             ], 200);
         } catch (RuntimeException $e) {
             $code = (int) $e->getCode();
-            $status = in_array($code, [400, 401, 403, 404, 409, 422, 429, 500, 502, 503], true)
+            $status = in_array($code, [400, 401, 403, 404, 409, 422, 429, 500, 502, 503, 504], true)
                 ? $code
                 : 500;
 
+            if ($status >= 500 || in_array($status, [401, 403], true)) {
+                Log::warning('Meka AI controller handled runtime failure', [
+                    'status' => $status,
+                    'detail' => MekaAiService::redactSensitiveText($e->getMessage()),
+                ]);
+            }
+
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => $this->toSafeClientErrorMessage($e->getMessage(), $status),
             ], $status);
+        } catch (Throwable $e) {
+            Log::error('Meka AI unexpected error', [
+                'exception' => get_class($e),
+                'detail' => MekaAiService::redactSensitiveText($e->getMessage()),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Dịch vụ Meka AI tạm thời gặp sự cố. Vui lòng thử lại sau.',
+            ], 500);
         }
+    }
+
+    /**
+     * Never leak internal config names, API keys, cURL errors, or raw provider messages to clients.
+     */
+    private function toSafeClientErrorMessage(string $rawMessage, int $status): string
+    {
+        $isSafeUserMessage = in_array($status, [400, 404, 409, 422, 429], true)
+            && ! preg_match('/OPENAI_API_KEY|\.env|cURL|curl|stack|exception|SQLSTATE|Bearer|x-goog-api-key|sk-|AIza|AQ\./i', $rawMessage);
+
+        if ($isSafeUserMessage && trim($rawMessage) !== '') {
+            return $rawMessage;
+        }
+
+        return match ($status) {
+            429 => 'Meka AI đang tiếp nhận nhiều yêu cầu. Vui lòng chờ một lát rồi thử lại.',
+            504 => 'Kết nối tới Meka AI quá thời gian chờ. Vui lòng thử lại sau ít phút.',
+            503 => 'Dịch vụ Meka AI tạm thời chưa sẵn sàng. Vui lòng thử lại sau.',
+            502 => 'Không thể kết nối tới dịch vụ Meka AI lúc này. Vui lòng thử lại sau.',
+            default => 'Dịch vụ Meka AI tạm thời gặp sự cố. Vui lòng thử lại sau.',
+        };
     }
 
     /**

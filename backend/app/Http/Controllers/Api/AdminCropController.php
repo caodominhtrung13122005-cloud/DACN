@@ -10,6 +10,7 @@ use App\Models\Crop;
 use App\Models\CropCategory;
 use App\Models\KnowledgeSource;
 use App\Services\AdminCropService;
+use App\Support\SqlLikeEscape;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -68,13 +69,15 @@ class AdminCropController extends Controller
             ->orderByDesc('id');
 
         if (! empty($validated['q'])) {
-            $keyword = trim($validated['q']);
-            $query->where(function ($q) use ($keyword) {
-                $q->where('title', 'like', "%{$keyword}%")
-                    ->orWhere('code', 'like', "%{$keyword}%")
-                    ->orWhere('author_organization', 'like', "%{$keyword}%")
-                    ->orWhere('legal_decision_no', 'like', "%{$keyword}%");
-            });
+            $keyword = SqlLikeEscape::contains((string) $validated['q']);
+            if ($keyword !== null) {
+                $query->where(function ($q) use ($keyword) {
+                    $q->where('title', 'like', $keyword)
+                        ->orWhere('code', 'like', $keyword)
+                        ->orWhere('author_organization', 'like', $keyword)
+                        ->orWhere('legal_decision_no', 'like', $keyword);
+                });
+            }
         }
 
         $sources = $query->get();
@@ -269,13 +272,15 @@ class AdminCropController extends Controller
         }
 
         if (! empty($validated['q'])) {
-            $keyword = trim($validated['q']);
-            $query->where(function ($q) use ($keyword) {
-                $q->where('common_name', 'like', "%{$keyword}%")
-                    ->orWhere('scientific_name', 'like', "%{$keyword}%")
-                    ->orWhere('slug', 'like', "%{$keyword}%")
-                    ->orWhere('code', 'like', "%{$keyword}%");
-            });
+            $keyword = SqlLikeEscape::contains((string) $validated['q']);
+            if ($keyword !== null) {
+                $query->where(function ($q) use ($keyword) {
+                    $q->where('common_name', 'like', $keyword)
+                        ->orWhere('scientific_name', 'like', $keyword)
+                        ->orWhere('slug', 'like', $keyword)
+                        ->orWhere('code', 'like', $keyword);
+                });
+            }
         }
 
         $crops = $query->paginate($perPage);

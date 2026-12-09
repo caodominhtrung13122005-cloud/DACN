@@ -10,6 +10,7 @@ use App\Models\ProcurementAgreement;
 use App\Models\PurchaseProposal;
 use App\Services\ProcurementAgreementService;
 use App\Services\PurchaseProposalService;
+use App\Support\SqlLikeEscape;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,13 +42,15 @@ class AdminConnectionController extends Controller
         }
 
         if (! empty($validated['q'])) {
-            $keyword = '%' . addcslashes(trim((string) $validated['q']), '\\%_') . '%';
-            $query->where(function (Builder $q) use ($keyword) {
-                $q->whereHas('listing', fn (Builder $l) => $l->where('code', 'like', $keyword))
-                    ->orWhereHas('listing.cropSeason', fn (Builder $cs) => $cs->where('crop_name', 'like', $keyword)->orWhere('variety', 'like', $keyword))
-                    ->orWhereHas('farmer.farmerProfile', fn (Builder $fp) => $fp->where('farm_name', 'like', $keyword))
-                    ->orWhereHas('buyer.buyerProfile', fn (Builder $bp) => $bp->where('company_name', 'like', $keyword));
-            });
+            $keyword = SqlLikeEscape::contains((string) $validated['q']);
+            if ($keyword !== null) {
+                $query->where(function (Builder $q) use ($keyword) {
+                    $q->whereHas('listing', fn (Builder $l) => $l->where('code', 'like', $keyword))
+                        ->orWhereHas('listing.cropSeason', fn (Builder $cs) => $cs->where('crop_name', 'like', $keyword)->orWhere('variety', 'like', $keyword))
+                        ->orWhereHas('farmer.farmerProfile', fn (Builder $fp) => $fp->where('farm_name', 'like', $keyword))
+                        ->orWhereHas('buyer.buyerProfile', fn (Builder $bp) => $bp->where('company_name', 'like', $keyword));
+                });
+            }
         }
 
         return PurchaseProposalResource::collection($query->paginate((int) ($validated['per_page'] ?? 20)));
@@ -76,14 +79,16 @@ class AdminConnectionController extends Controller
         }
 
         if (! empty($validated['q'])) {
-            $keyword = '%' . addcslashes(trim((string) $validated['q']), '\\%_') . '%';
-            $query->where(function (Builder $q) use ($keyword) {
-                $q->where('code', 'like', $keyword)
-                    ->orWhere('agreed_crop_name', 'like', $keyword)
-                    ->orWhere('agreed_variety', 'like', $keyword)
-                    ->orWhereHas('farmer.farmerProfile', fn (Builder $fp) => $fp->where('farm_name', 'like', $keyword))
-                    ->orWhereHas('buyer.buyerProfile', fn (Builder $bp) => $bp->where('company_name', 'like', $keyword));
-            });
+            $keyword = SqlLikeEscape::contains((string) $validated['q']);
+            if ($keyword !== null) {
+                $query->where(function (Builder $q) use ($keyword) {
+                    $q->where('code', 'like', $keyword)
+                        ->orWhere('agreed_crop_name', 'like', $keyword)
+                        ->orWhere('agreed_variety', 'like', $keyword)
+                        ->orWhereHas('farmer.farmerProfile', fn (Builder $fp) => $fp->where('farm_name', 'like', $keyword))
+                        ->orWhereHas('buyer.buyerProfile', fn (Builder $bp) => $bp->where('company_name', 'like', $keyword));
+                });
+            }
         }
 
         return ProcurementAgreementResource::collection($query->paginate((int) ($validated['per_page'] ?? 20)));

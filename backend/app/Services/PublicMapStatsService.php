@@ -16,8 +16,9 @@ use Illuminate\Support\Facades\DB;
 class PublicMapStatsService
 {
     /**
-     * Owner Decision (MAP-OUTPUT-INTEGRATION-027):
-     * Replaced k >= 3 suppression with Admin moderation + explicit Farmer opt-in consent (`is_stats_public`).
+     * Owner Decisions (MAP-OUTPUT-INTEGRATION-027 & Stabilization Phase 2 P2-04 Option B):
+     * Uses Admin moderation + explicit listing-level Farmer opt-in consent (`harvest_listings.is_public_map_consented`)
+     * for public supply map stats (and `is_stats_public` for area/season stats) across all roles on `/map`.
      * Even 1 Admin-approved, Farmer-consented supply listing is aggregated at province level
      * while strictly withholding farmer identity, phone/Zalo, and exact garden GPS.
      */
@@ -139,7 +140,8 @@ class PublicMapStatsService
 
     /**
      * Aggregate province-level public map metrics with strict Admin moderation,
-     * Farmer opt-in consent (`is_stats_public`), anti-double-counting, and zero PII/GPS exposure.
+     * listing-level opt-in consent (`is_public_map_consented = true`) for supplies,
+     * `is_stats_public = true` for area/season stats, anti-double-counting, and zero PII/GPS exposure.
      *
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>

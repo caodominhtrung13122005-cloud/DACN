@@ -11,6 +11,7 @@ use App\Models\HarvestListing;
 use App\Models\ProcurementAgreement;
 use App\Models\PurchaseProposal;
 use App\Models\User;
+use App\Support\SqlLikeEscape;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -134,12 +135,14 @@ class BuyerDemandService
         }
 
         if (! empty($filters['q'])) {
-            $keyword = trim((string) $filters['q']);
-            $query->where(function (Builder $q) use ($keyword) {
-                $q->where('title', 'like', "%{$keyword}%")
-                    ->orWhere('crop_name', 'like', "%{$keyword}%")
-                    ->orWhere('variety', 'like', "%{$keyword}%");
-            });
+            $keyword = SqlLikeEscape::contains((string) $filters['q']);
+            if ($keyword !== null) {
+                $query->where(function (Builder $q) use ($keyword) {
+                    $q->where('title', 'like', $keyword)
+                        ->orWhere('crop_name', 'like', $keyword)
+                        ->orWhere('variety', 'like', $keyword);
+                });
+            }
         }
 
         return $query->paginate($perPage);
@@ -184,17 +187,19 @@ class BuyerDemandService
 
         if (! empty($filters['farming_standard']) && $filters['farming_standard'] !== 'ALL') {
             $standard = trim((string) $filters['farming_standard']);
-            $like = '%' . addcslashes($standard, '\\%_') . '%';
-            $query->whereHas('cropSeason.productionArea', function (Builder $q) use ($standard, $like) {
-                if (strcasecmp($standard, 'Organic') === 0) {
-                    $q->where(function (Builder $sub) use ($like) {
-                        $sub->where('farming_standard', 'like', $like)
-                            ->orWhere('farming_standard', 'like', '%hữu cơ%');
-                    });
-                } else {
-                    $q->where('farming_standard', 'like', $like);
-                }
-            });
+            $like = SqlLikeEscape::contains($standard);
+            if ($like !== null) {
+                $query->whereHas('cropSeason.productionArea', function (Builder $q) use ($standard, $like) {
+                    if (strcasecmp($standard, 'Organic') === 0) {
+                        $q->where(function (Builder $sub) use ($like) {
+                            $sub->where('farming_standard', 'like', $like)
+                                ->orWhere('farming_standard', 'like', '%hữu cơ%');
+                        });
+                    } else {
+                        $q->where('farming_standard', 'like', $like);
+                    }
+                });
+            }
         }
 
         if (! empty($filters['harvest_month']) && empty($filters['harvest_from']) && empty($filters['harvest_to'])) {
@@ -228,11 +233,13 @@ class BuyerDemandService
         }
 
         if (! empty($filters['q'])) {
-            $keyword = '%' . addcslashes(trim((string) $filters['q']), '\\%_') . '%';
-            $query->whereHas('cropSeason', function (Builder $q) use ($keyword) {
-                $q->where('crop_name', 'like', $keyword)
-                    ->orWhere('variety', 'like', $keyword);
-            });
+            $keyword = SqlLikeEscape::contains((string) $filters['q']);
+            if ($keyword !== null) {
+                $query->whereHas('cropSeason', function (Builder $q) use ($keyword) {
+                    $q->where('crop_name', 'like', $keyword)
+                        ->orWhere('variety', 'like', $keyword);
+                });
+            }
         }
 
         return $query->paginate($perPage);
@@ -256,7 +263,9 @@ class BuyerDemandService
 
     /**
      * Province-level summary of Admin-approved harvest supplies matching the exact visibility scope
-     * of GET /api/buyer/approved-supplies. Strictly province-level; zero farmer contact or private GPS.
+     * of GET /api/buyer/approved-supplies (for authenticated Buyer overview; NOT public /map, which
+     * enforces Option B `is_public_map_consented = true` via PublicMapStatsService).
+     * Strictly province-level; zero farmer contact or private GPS.
      *
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
@@ -291,11 +300,13 @@ class BuyerDemandService
         }
 
         if (! empty($filters['q'])) {
-            $keyword = '%' . addcslashes(trim((string) $filters['q']), '\\%_') . '%';
-            $query->whereHas('cropSeason', function (Builder $q) use ($keyword) {
-                $q->where('crop_name', 'like', $keyword)
-                    ->orWhere('variety', 'like', $keyword);
-            });
+            $keyword = SqlLikeEscape::contains((string) $filters['q']);
+            if ($keyword !== null) {
+                $query->whereHas('cropSeason', function (Builder $q) use ($keyword) {
+                    $q->where('crop_name', 'like', $keyword)
+                        ->orWhere('variety', 'like', $keyword);
+                });
+            }
         }
 
         $listings = $query->get();

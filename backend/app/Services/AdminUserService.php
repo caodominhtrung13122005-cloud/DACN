@@ -10,6 +10,7 @@ use App\Models\ProcurementAgreement;
 use App\Models\ProductionArea;
 use App\Models\PurchaseProposal;
 use App\Models\User;
+use App\Support\SqlLikeEscape;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -43,14 +44,16 @@ class AdminUserService
         }
 
         if (! empty($filters['q'])) {
-            $keyword = '%' . addcslashes(trim((string) $filters['q']), '\\%_') . '%';
-            $query->where(function (Builder $q) use ($keyword) {
-                $q->where('full_name', 'like', $keyword)
-                    ->orWhere('phone', 'like', $keyword)
-                    ->orWhere('email', 'like', $keyword)
-                    ->orWhereHas('farmerProfile', fn (Builder $fp) => $fp->where('farm_name', 'like', $keyword))
-                    ->orWhereHas('buyerProfile', fn (Builder $bp) => $bp->where('company_name', 'like', $keyword));
-            });
+            $keyword = SqlLikeEscape::contains((string) $filters['q']);
+            if ($keyword !== null) {
+                $query->where(function (Builder $q) use ($keyword) {
+                    $q->where('full_name', 'like', $keyword)
+                        ->orWhere('phone', 'like', $keyword)
+                        ->orWhere('email', 'like', $keyword)
+                        ->orWhereHas('farmerProfile', fn (Builder $fp) => $fp->where('farm_name', 'like', $keyword))
+                        ->orWhereHas('buyerProfile', fn (Builder $bp) => $bp->where('company_name', 'like', $keyword));
+                });
+            }
         }
 
         return $query->paginate($perPage);

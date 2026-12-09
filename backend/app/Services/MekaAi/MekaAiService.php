@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\MekaAi;
 
 use App\Models\User;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class MekaAiService
@@ -129,10 +130,12 @@ class MekaAiService
 
         $apiKey = $this->resolveConfig($this->apiKey, 'services.meka_ai.api_key', 'OPENAI_API_KEY');
         if ($apiKey === '') {
-            throw new RuntimeException('Chưa cấu hình OPENAI_API_KEY trong backend/.env cho dịch vụ Meka AI.', 503);
+            $this->logSafeFailure('missing_api_key', 503, 'Missing AI API key configuration');
+            throw new RuntimeException('Dịch vụ Meka AI tạm thời chưa sẵn sàng. Vui lòng thử lại sau.', 503);
         }
         if (! function_exists('curl_init')) {
-            throw new RuntimeException('PHP chưa bật extension cURL.', 500);
+            $this->logSafeFailure('missing_curl_extension', 503, 'PHP cURL extension is unavailable');
+            throw new RuntimeException('Dịch vụ Meka AI tạm thời chưa sẵn sàng. Vui lòng thử lại sau.', 503);
         }
 
         $model = $this->resolveConfig($this->model, 'services.meka_ai.model', 'OPENAI_MODEL', 'gemini-2.5-flash');
@@ -196,7 +199,7 @@ class MekaAiService
         );
     }
 
-    private function resolveConfig(?string $explicit, string $configKey, string $envKey, string $default = ''): string
+    protected function resolveConfig(?string $explicit, string $configKey, string $envKey, string $default = ''): string
     {
         if (is_string($explicit) && trim($explicit) !== '') {
             return trim($explicit);
@@ -369,44 +372,38 @@ PROMPT;
         }
 
         if ($attempt['rawResponse'] === false) {
-            return [
-                'ok' => false,
-                'content' => '',
-                'httpCode' => 502,
-                'errorMessage' => 'Không thể kết nối tới dịch vụ Meka AI: ' . $attempt['curlError'],
-            ];
+            return $this->buildTransportErrorResult('openai_compat', (string) $attempt['curlError']);
         }
 
         $decoded = json_decode($attempt['rawResponse'], true);
         if (! is_array($decoded)) {
+            $this->logSafeFailure('openai_compat_invalid_json', (int) $attempt['httpCode'], 'Upstream returned non-JSON payload');
+
             return [
                 'ok' => false,
                 'content' => '',
                 'httpCode' => 502,
-                'errorMessage' => 'Phản hồi từ dịch vụ AI không phải JSON hợp lệ (HTTP ' . $attempt['httpCode'] . ').',
+                'errorMessage' => 'Dịch vụ Meka AI tạm thời gián đoạn. Vui lòng thử lại sau.',
             ];
         }
 
         if ($attempt['httpCode'] >= 400) {
-            $apiMessage = $decoded['error']['message']
+            $apiMessage = (string) ($decoded['error']['message']
                 ?? $decoded[0]['error']['message']
-                ?? ('Dịch vụ AI trả về lỗi HTTP ' . $attempt['httpCode']);
+                ?? ('HTTP ' . $attempt['httpCode']));
 
-            return [
-                'ok' => false,
-                'content' => '',
-                'httpCode' => $attempt['httpCode'],
-                'errorMessage' => (string) $apiMessage,
-            ];
+            return $this->buildUpstreamHttpErrorResult('openai_compat', (int) $attempt['httpCode'], $apiMessage);
         }
 
         $rawContent = $decoded['choices'][0]['message']['content'] ?? null;
         if (! is_string($rawContent) || trim($rawContent) === '') {
+            $this->logSafeFailure('openai_compat_empty_content', 502, 'Upstream returned empty completion');
+
             return [
                 'ok' => false,
                 'content' => '',
                 'httpCode' => 502,
-                'errorMessage' => 'Dịch vụ Meka AI không trả về nội dung phản hồi.',
+                'errorMessage' => 'Meka AI chưa tạo được câu trả lời phù hợp lúc này. Vui lòng thử lại sau.',
             ];
         }
 
@@ -440,48 +437,135 @@ PROMPT;
         }
 
         if ($attempt['rawResponse'] === false) {
-            return [
-                'ok' => false,
-                'content' => '',
-                'httpCode' => 502,
-                'errorMessage' => 'Không thể kết nối tới dịch vụ Meka AI: ' . $attempt['curlError'],
-            ];
+            return $this->buildTransportErrorResult('vertex_express', (string) $attempt['curlError']);
         }
 
         $decoded = json_decode($attempt['rawResponse'], true);
         if (! is_array($decoded)) {
+            $this->logSafeFailure('vertex_express_invalid_json', (int) $attempt['httpCode'], 'Upstream returned non-JSON payload');
+
             return [
                 'ok' => false,
                 'content' => '',
                 'httpCode' => 502,
-                'errorMessage' => 'Phản hồi từ dịch vụ AI không phải JSON hợp lệ (HTTP ' . $attempt['httpCode'] . ').',
+                'errorMessage' => 'Dịch vụ Meka AI tạm thời gián đoạn. Vui lòng thử lại sau.',
             ];
         }
 
         if ($attempt['httpCode'] >= 400) {
-            $apiMessage = $decoded['error']['message']
+            $apiMessage = (string) ($decoded['error']['message']
                 ?? $decoded[0]['error']['message']
-                ?? ('Dịch vụ AI trả về lỗi HTTP ' . $attempt['httpCode']);
+                ?? ('HTTP ' . $attempt['httpCode']));
 
-            return [
-                'ok' => false,
-                'content' => '',
-                'httpCode' => $attempt['httpCode'],
-                'errorMessage' => (string) $apiMessage,
-            ];
+            return $this->buildUpstreamHttpErrorResult('vertex_express', (int) $attempt['httpCode'], $apiMessage);
         }
 
         $rawContent = $decoded['candidates'][0]['content']['parts'][0]['text'] ?? null;
         if (! is_string($rawContent) || trim($rawContent) === '') {
+            $this->logSafeFailure('vertex_express_empty_content', 502, 'Upstream returned empty candidate text');
+
             return [
                 'ok' => false,
                 'content' => '',
                 'httpCode' => 502,
-                'errorMessage' => 'Dịch vụ Meka AI không trả về nội dung phản hồi.',
+                'errorMessage' => 'Meka AI chưa tạo được câu trả lời phù hợp lúc này. Vui lòng thử lại sau.',
             ];
         }
 
         return ['ok' => true, 'content' => $rawContent, 'httpCode' => 200, 'errorMessage' => ''];
+    }
+
+    /**
+     * @return array{ok: bool, content: string, httpCode: int, errorMessage: string}
+     */
+    private function buildTransportErrorResult(string $provider, string $curlError): array
+    {
+        $isTimeout = stripos($curlError, 'timed out') !== false
+            || stripos($curlError, 'timeout') !== false;
+        $status = $isTimeout ? 504 : 502;
+        $this->logSafeFailure("{$provider}_transport_error", $status, $curlError);
+
+        return [
+            'ok' => false,
+            'content' => '',
+            'httpCode' => $status,
+            'errorMessage' => $isTimeout
+                ? 'Kết nối tới Meka AI quá thời gian chờ. Vui lòng thử lại sau ít phút.'
+                : 'Không thể kết nối tới dịch vụ Meka AI lúc này. Vui lòng kiểm tra mạng và thử lại sau.',
+        ];
+    }
+
+    /**
+     * @return array{ok: bool, content: string, httpCode: int, errorMessage: string}
+     */
+    private function buildUpstreamHttpErrorResult(string $provider, int $upstreamCode, string $rawMessage): array
+    {
+        $this->logSafeFailure("{$provider}_http_error", $upstreamCode, $rawMessage);
+
+        if ($upstreamCode === 429) {
+            return [
+                'ok' => false,
+                'content' => '',
+                'httpCode' => 429,
+                'errorMessage' => 'Meka AI đang tiếp nhận nhiều yêu cầu. Vui lòng chờ một lát rồi thử lại.',
+            ];
+        }
+
+        if (in_array($upstreamCode, [401, 403], true)) {
+            return [
+                'ok' => false,
+                'content' => '',
+                'httpCode' => 503,
+                'errorMessage' => 'Dịch vụ Meka AI tạm thời chưa sẵn sàng. Vui lòng thử lại sau.',
+            ];
+        }
+
+        if ($upstreamCode === 504) {
+            return [
+                'ok' => false,
+                'content' => '',
+                'httpCode' => 504,
+                'errorMessage' => 'Kết nối tới Meka AI quá thời gian chờ. Vui lòng thử lại sau ít phút.',
+            ];
+        }
+
+        return [
+            'ok' => false,
+            'content' => '',
+            'httpCode' => $upstreamCode === 503 ? 503 : 502,
+            'errorMessage' => 'Dịch vụ Meka AI tạm thời gặp sự cố. Vui lòng thử lại sau.',
+        ];
+    }
+
+    /**
+     * Write debug logs while stripping API keys, bearer tokens, and sensitive query params.
+     */
+    private function logSafeFailure(string $reason, int $httpCode, string $detail): void
+    {
+        Log::warning('Meka AI upstream/service failure', [
+            'reason' => $reason,
+            'http_code' => $httpCode,
+            'detail' => self::redactSensitiveText($detail),
+        ]);
+    }
+
+    public static function redactSensitiveText(string $text): string
+    {
+        $clean = trim($text);
+        if ($clean === '') {
+            return '';
+        }
+
+        $patterns = [
+            '/Bearer\s+[A-Za-z0-9._\-]+/i' => 'Bearer [REDACTED]',
+            '/(x-goog-api-key|authorization|api[_-]?key)\s*[:=]\s*[^\s,;]+/i' => '$1=[REDACTED]',
+            '/([?&](?:key|api_key|token)=)[^&\s]+/i' => '$1[REDACTED]',
+            '/\b(?:sk-[A-Za-z0-9_\-]{12,}|AIza[0-9A-Za-z_\-]{12,}|AQ\.[0-9A-Za-z._\-]{12,})\b/' => '[REDACTED_KEY]',
+        ];
+
+        $redacted = preg_replace(array_keys($patterns), array_values($patterns), $clean);
+
+        return mb_substr(is_string($redacted) ? $redacted : $clean, 0, 300);
     }
 
     /**

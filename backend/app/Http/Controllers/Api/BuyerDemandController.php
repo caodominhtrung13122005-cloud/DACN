@@ -242,8 +242,10 @@ class BuyerDemandController extends Controller
     }
 
     /**
-     * Province-level summary of Admin-approved harvest supplies for authenticated Buyers on /map.
-     * Uses the exact same visibility scope as GET /api/buyer/approved-supplies; never leaks GPS or farmer contact.
+     * Province-level summary of Admin-approved harvest supplies for authenticated Buyers'
+     * output-support overview (synced with GET /api/buyer/approved-supplies).
+     * Note: Public /map enforces Option B via GET /api/public/map/stats (`is_public_map_consented = true`).
+     * Never leaks private GPS or farmer contact.
      * Endpoint: GET /api/buyer/supply-map-summary
      */
     public function supplyMapSummary(Request $request): JsonResponse
