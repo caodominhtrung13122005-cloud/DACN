@@ -7,6 +7,7 @@ import {
   CalendarDays,
   ChevronDown,
   HelpCircle,
+  MapPin,
   Plus,
   Trash2,
   X,
@@ -16,6 +17,7 @@ import type { ApiPublicCrop } from '../../farming/types/apiContract'
 import { farmerPortalService } from '../../../services/api/farmerPortalService'
 import type { PublicCropDetailApiResponse } from '../../../services/api/cropLibraryService'
 import type { FarmerReminderType } from '../../../types/farmerPortal'
+import type { ProductionArea } from '../../../types/productionArea'
 import {
   CUSTOM_CROP_SLUG,
   addCustomSeasonTask,
@@ -60,7 +62,9 @@ interface SeasonPlannerModuleProps {
   onNavigateTool: (tool: FarmingToolKey) => void
   isFarmer: boolean
   isBuyer: boolean
+  farmerAreas: ProductionArea[]
   selectedFarmerAreaId: string
+  onSelectFarmerAreaId: (areaId: string) => void
 }
 
 function getTodayIso(): string {
@@ -88,7 +92,9 @@ export function SeasonPlannerModule({
   onNavigateTool,
   isFarmer,
   isBuyer,
+  farmerAreas,
   selectedFarmerAreaId,
+  onSelectFarmerAreaId,
 }: SeasonPlannerModuleProps) {
   const navigate = useNavigate()
   const toast = useToast()
@@ -296,6 +302,32 @@ export function SeasonPlannerModule({
           aria-label="Nhập thông tin mùa vụ"
           className="lg:col-span-5 bg-white border border-[#E2ECE6] rounded-2xl p-5 sm:p-6 space-y-4"
         >
+          {/* 0. Owned Farmer Area Selector (P3-04 — Farmer only; never overwrites user-entered crop/dates) */}
+          {isFarmer && farmerAreas.length > 0 && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="season-farmer-area"
+                className="flex items-center gap-1.5 text-sm font-semibold text-[#14532D]"
+              >
+                <MapPin className="w-4 h-4 text-[#15803D] shrink-0" aria-hidden="true" />
+                <span>Áp dụng cho vùng trồng (tuỳ chọn)</span>
+              </label>
+              <select
+                id="season-farmer-area"
+                value={selectedFarmerAreaId}
+                onChange={(e) => onSelectFarmerAreaId(e.target.value)}
+                className="w-full h-11 px-3 text-sm font-medium bg-[#FAFCFB] border border-[#CBD5E1] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#15803D]"
+              >
+                <option value="">-- Không gắn vùng trồng --</option>
+                {farmerAreas.map((area) => (
+                  <option key={area.id} value={String(area.id)}>
+                    {area.name} ({area.area_value} {area.area_unit})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {/* 1. Crop Selector */}
           <div className="space-y-1.5">
             <span className="block text-sm font-semibold text-[#334155]">Cây trồng</span>

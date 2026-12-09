@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 
 import scene1Img from '../../assets/story-scene-1-terroir.webp'
-import scene2Img from '../../assets/story-scene-2-harvest.jpg'
-import scene3Img from '../../assets/story-scene-3-mekong.jpg'
+import scene2Img from '../../assets/story-scene-2-harvest.webp'
+import scene3Img from '../../assets/story-scene-3-mekong.webp'
 
 interface ChapterData {
   id: string

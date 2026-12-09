@@ -253,7 +253,7 @@ export function FarmingToolsPage() {
           />
         )}
 
-        {/* 5. Tool 3: Season Planner (GĐ7.4) */}
+        {/* 5. Tool 3: Season Planner (GĐ7.4 + P3-04 Farmer Area Selector) */}
         {activeTool === 'season' && (
           <SeasonPlannerModule
             key={workspace.catalogCropSlug}
@@ -265,7 +265,9 @@ export function FarmingToolsPage() {
             onNavigateTool={(tool) => handleSelectTool(tool)}
             isFarmer={isFarmer}
             isBuyer={isBuyer}
+            farmerAreas={visibleFarmerAreas}
             selectedFarmerAreaId={selectedFarmerAreaId}
+            onSelectFarmerAreaId={setSelectedFarmerAreaId}
           />
         )}
       </div>

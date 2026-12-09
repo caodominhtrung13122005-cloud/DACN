@@ -14,9 +14,9 @@ import {
   Sprout,
   Truck,
 } from 'lucide-react'
-import guestHeroImg from '../../../assets/output-support-hero-vn.jpg'
-import farmerNeedImg from '../../../assets/output-support-card-farmer.jpg'
-import buyerNeedImg from '../../../assets/output-support-card-buyer.jpg'
+import guestHeroImg from '../../../assets/output-support-hero-vn.webp'
+import farmerNeedImg from '../../../assets/output-support-card-farmer.webp'
+import buyerNeedImg from '../../../assets/output-support-card-buyer.webp'
 import {
   normalizeSouthernProvinceDisplayName,
   SOUTHERN_PROVINCE_CODES,
@@ -182,6 +182,8 @@ export function OutputSupportGuestView({
           <img
             src={guestHeroImg}
             alt="Nhà vườn và chuyên viên nông nghiệp trao đổi tại vườn xoài Nam Bộ"
+            fetchPriority="high"
+            decoding="async"
             className="w-full h-full object-cover object-[72%_25%]"
           />
         </div>
@@ -193,6 +195,8 @@ export function OutputSupportGuestView({
               src={guestHeroImg}
               alt=""
               aria-hidden="true"
+              fetchPriority="high"
+              decoding="async"
               className="w-full h-full object-cover object-[72%_52%]"
             />
             <div
@@ -332,6 +336,8 @@ export function OutputSupportGuestView({
               <img
                 src={farmerNeedImg}
                 alt="Nông dân Nam Bộ thu hoạch sọt xoài tươi tại vườn"
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover object-[56%_36%] group-hover:scale-[1.03] transition-transform duration-500"
               />
               <svg
@@ -400,6 +406,8 @@ export function OutputSupportGuestView({
               <img
                 src={buyerNeedImg}
                 alt="Thương nhân kiểm tra nông sản tại điểm thu mua Nam Bộ"
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover object-[54%_28%] group-hover:scale-[1.03] transition-transform duration-500"
               />
               <svg

@@ -5,6 +5,7 @@ import { PublicLayout } from '../layouts/PublicLayout'
 import { ProtectedRoute } from '../components/auth/ProtectedRoute'
 import { GuestRoute } from '../components/auth/GuestRoute'
 import { LayoutLoadingFallback } from '../components/common/LoadingFallback'
+import { PortalNotFoundView } from '../components/common/PortalNotFoundView'
 
 // Lazy-loaded public routes (MEKAGREEN: 6 official Header routes + /guide + Auth)
 const HomePage = lazy(() => import('../pages/public/HomePage'))
@@ -121,7 +122,16 @@ export const router = createBrowserRouter([
       { path: 'demands', element: <Navigate to="/farmer/output-support?tab=matches" replace /> },
       { path: 'proposals', element: <FarmerProposalsPage /> },
       { path: 'agreements', element: <Navigate to="/farmer/proposals?tab=agreements" replace /> },
-      { path: '*', element: <FarmerPlaceholderPage /> },
+      {
+        path: '*',
+        element: (
+          <PortalNotFoundView
+            portalName="Cổng Nông dân"
+            dashboardPath="/farmer"
+            dashboardLabel="Quay lại Tổng quan Nông dân"
+          />
+        ),
+      },
     ],
   },
   {
@@ -146,7 +156,16 @@ export const router = createBrowserRouter([
       { path: 'supply/:id', element: <BuyerSupplyPage /> },
       { path: 'proposals', element: <BuyerProposalsPage /> },
       { path: 'agreements', element: <BuyerAgreementsPage /> },
-      { path: '*', element: <BuyerPlaceholderPage /> },
+      {
+        path: '*',
+        element: (
+          <PortalNotFoundView
+            portalName="Cổng Thương nhân"
+            dashboardPath="/buyer"
+            dashboardLabel="Quay lại Tổng quan Thương nhân"
+          />
+        ),
+      },
     ],
   },
   {
@@ -166,7 +185,16 @@ export const router = createBrowserRouter([
       { path: 'crops', element: <AdminCropsPage /> },
       { path: 'connections', element: <AdminConnectionsPage /> },
       { path: 'logs', element: <AdminModerationLogsPage /> },
-      { path: '*', element: <AdminDashboardPage /> },
+      {
+        path: '*',
+        element: (
+          <PortalNotFoundView
+            portalName="Cổng Quản trị viên"
+            dashboardPath="/admin"
+            dashboardLabel="Quay lại Tổng quan Quản trị"
+          />
+        ),
+      },
     ],
   },
   ...(import.meta.env.DEV && DevPrimitivesPreviewPage
