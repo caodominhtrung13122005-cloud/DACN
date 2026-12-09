@@ -138,6 +138,14 @@ export function CropDetailWorkspace({
         secondaryActions={
           <div className="flex flex-wrap items-center gap-2">
             <Link
+              to={`/farming-tools?tool=condition&crop=${encodeURIComponent(crop.slug)}`}
+              data-testid="crop-detail-open-tools-btn"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#CBEAD5] bg-[#F4FAF6] hover:bg-[#E6F6EC] text-[#063D2C] text-xs sm:text-sm font-semibold transition-colors"
+            >
+              <Sprout className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
+              <span>Công cụ nông vụ</span>
+            </Link>
+            <Link
               to={buildMekaAiUrl('planting_care')}
               data-testid="crop-detail-ask-ai-btn"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#087F5B] hover:bg-[#063D2C] text-white text-xs sm:text-sm font-semibold transition-colors"

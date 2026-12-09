@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
-  ArrowLeft,
   ArrowRight,
   ChevronDown,
   HelpCircle,
@@ -11,6 +10,7 @@ import {
   X,
 } from 'lucide-react'
 import { useMekaAiChat } from '../../meka-ai/MekaAiChatContext'
+import type { ApiPublicCrop } from '../../farming/types/apiContract'
 import { formatViNumber } from '../calculators'
 import {
   CROP_SALINITY_PROFILES,
@@ -20,9 +20,19 @@ import {
 import { evaluateSoilPhCondition } from '../soilPhThresholds'
 import type { FarmingToolsWorkspaceState } from '../workspaceState'
 import type { FarmingToolKey } from './FarmingToolsBanner'
+import {
+  ECOSYSTEM_PHOTOS,
+  buildCropLibraryUrl,
+  getCropPhotoAsset,
+} from '../ecosystemLinks'
+import {
+  ToolEcosystemSection,
+  type EcosystemCardDescriptor,
+} from './ToolEcosystemSection'
 
 interface ConditionCheckModuleProps {
   workspace: FarmingToolsWorkspaceState
+  selectedPublishedCrop: ApiPublicCrop | null
   onOpenCropPicker: () => void
   onNavigateTool: (tool: FarmingToolKey) => void
 }
@@ -391,6 +401,27 @@ export function ConditionCheckModule({
             Kết quả chỉ dựa trên chỉ số bạn đã nhập và ngưỡng đối chiếu hiện có.
           </p>
 
+          {/* Grounded Quick-Reference Threshold Summary (Balances card height & informs before measuring) */}
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#F8FAF9] border border-[#E2ECE6] text-xs sm:text-[13px] text-[#334155] leading-relaxed">
+            {salinityCrop || soilPhEval.profile ? (
+              <>
+                <strong className="text-[#063D2C]">Ngưỡng đối chiếu {workspace.cropName}:</strong>{' '}
+                {salinityCrop
+                  ? `Mặn an toàn ≤ ${formatViNumber(salinityCrop.stages.find((s) => s.key === effectiveStageKey)?.safeMaxPpt ?? salinityCrop.stages[0].safeMaxPpt, 1)}‰`
+                  : 'Mặn: chưa có ngưỡng định lượng'}
+                {' · '}
+                {soilPhEval.profile
+                  ? `pH ${formatViNumber(soilPhEval.profile.minPh, 1)} – ${formatViNumber(soilPhEval.profile.maxPh, 1)}`
+                  : 'pH đất: chưa có ngưỡng định lượng'}
+              </>
+            ) : (
+              <>
+                {workspace.cropName} thuộc nhóm cây tham chiếu — hệ thống chưa có ngưỡng độ mặn và
+                pH đất định lượng riêng cho cây này.
+              </>
+            )}
+          </div>
+
           {/* Expandable "Xem nguồn và giới hạn +" */}
           <div className="pt-1 border-t border-[#E6EFE9]">
             <button
@@ -447,8 +478,8 @@ export function ConditionCheckModule({
           onClick={() => onNavigateTool('design')}
           className="hover:underline inline-flex items-center gap-1 cursor-pointer"
         >
-          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          <span>Tính số cây</span>
+          <span>Tính số cây cần trồng</span>
+          <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </button>
 
         <button
@@ -461,6 +492,86 @@ export function ConditionCheckModule({
           <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
+
+      {/* Real-Photo Lower Ecosystem Band ("Tiếp tục với [Tên cây]") */}
+      <ToolEcosystemSection
+        tool="condition"
+        workspace={workspace}
+        contextSummary={
+          salinityInput.trim() || soilPhInput.trim()
+            ? [
+                workspace.cropName,
+                salinityInput.trim()
+                  ? `Mặn ${salinityInput.trim()}${salinityUnit === 'ppt' ? '‰' : ' mS/cm'}`
+                  : null,
+                soilPhInput.trim() ? `pH ${soilPhInput.trim()}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            : `${workspace.cropName} · Sẵn sàng đối chiếu`
+        }
+        cards={
+          [
+            {
+              key: 'soil-water-guide',
+              imageSrc: getCropPhotoAsset(
+                workspace.catalogCropSlug,
+                workspace.cropName,
+                workspace.publishedCropSlug
+              ).src,
+              imageAlt: getCropPhotoAsset(
+                workspace.catalogCropSlug,
+                workspace.cropName,
+                workspace.publishedCropSlug
+              ).alt,
+              title: 'Yêu cầu đất & nước',
+              description: workspace.hasVerifiedProfile
+                ? `Xem yêu cầu thổ nhưỡng, pH và tưới tiêu đã thẩm định nguồn cho ${workspace.cropName}.`
+                : `${workspace.cropName} thuộc nhóm cây tham chiếu — mở Thư viện để tra cứu nhóm cây tương đương.`,
+              ctaLabel: workspace.hasVerifiedProfile
+                ? `Xem hồ sơ ${workspace.cropName}`
+                : 'Mở Thư viện cây trồng',
+              to: buildCropLibraryUrl(workspace, 'overview'),
+            },
+            {
+              key: 'pest-stress-guide',
+              imageSrc: ECOSYSTEM_PHOTOS.pestInspect,
+              imageAlt: 'Nhà vườn Nam Bộ kiểm tra sớm dấu hiệu sâu bệnh trên tán lá cây trồng',
+              title: 'Sâu bệnh khi cây suy yếu',
+              description: workspace.hasVerifiedProfile
+                ? `Kiểm tra các đối tượng sâu bệnh dễ phát sinh trên ${workspace.cropName} khi gặp hạn mặn hoặc đất chua.`
+                : 'Tra cứu tài liệu sâu bệnh hại Nam Bộ trong Thư viện Giải pháp canh tác.',
+              ctaLabel: workspace.hasVerifiedProfile ? 'Xem sâu bệnh hại' : 'Tra cứu sâu bệnh',
+              to: buildCropLibraryUrl(workspace, 'issues'),
+            },
+            {
+              key: 'meka-ai-treatment',
+              imageSrc: ECOSYSTEM_PHOTOS.digitalFarmer,
+              imageAlt: 'Nhà vườn sử dụng điện thoại tra cứu hướng dẫn xử lý vườn với Meka AI',
+              title: 'Hỏi cách xử lý với Meka AI',
+              description:
+                salinityInput.trim() || soilPhInput.trim()
+                  ? 'Mở khung chat Meka AI mang đầy đủ tên cây, số đo và mức đánh giá bạn vừa kiểm tra.'
+                  : 'Hỏi Meka AI hướng dẫn đo kiểm, rửa mặn và cải tạo đất an toàn cho vườn.',
+              ctaLabel:
+                salinityInput.trim() || soilPhInput.trim()
+                  ? 'Mở chat Meka AI kèm số đo'
+                  : 'Hỏi Meka AI ngay',
+              onClick: () => {
+                if (salinityInput.trim() || soilPhInput.trim()) {
+                  handleAskMekaAi()
+                } else {
+                  openChatWithPrompt({
+                    cropName: workspace.cropName,
+                    cropSlug: workspace.publishedCropSlug,
+                    prompt: `Vườn ${workspace.cropName} của tôi cần lưu ý gì khi kiểm tra độ mặn nước tưới và độ pH đất tại Nam Bộ?`,
+                  })
+                }
+              },
+            },
+          ] satisfies EcosystemCardDescriptor[]
+        }
+      />
 
       {/* On-Demand Measurement Guide Modal */}
       {isMeasureGuideOpen && (

@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { useToast } from '../../../components/ui'
+import type { ApiPublicCrop } from '../../farming/types/apiContract'
 import { farmerPortalService } from '../../../services/api/farmerPortalService'
 import type { PublicCropDetailApiResponse } from '../../../services/api/cropLibraryService'
 import type { FarmerReminderType } from '../../../types/farmerPortal'
@@ -31,6 +32,18 @@ import {
 } from '../calculators'
 import type { FarmingToolsWorkspaceState } from '../workspaceState'
 import type { FarmingToolKey } from './FarmingToolsBanner'
+import {
+  ECOSYSTEM_PHOTOS,
+  buildCropLibraryUrl,
+  buildMapFilterUrl,
+  buildOutputSupportUrl,
+  getCropPhotoAsset,
+  getSingleHarvestMonth,
+} from '../ecosystemLinks'
+import {
+  ToolEcosystemSection,
+  type EcosystemCardDescriptor,
+} from './ToolEcosystemSection'
 
 const CYCLE_MODE_LABELS: Record<SeasonCycleMode, string> = {
   orchard_flower: 'Đang ra hoa / đậu trái',
@@ -40,6 +53,7 @@ const CYCLE_MODE_LABELS: Record<SeasonCycleMode, string> = {
 
 interface SeasonPlannerModuleProps {
   workspace: FarmingToolsWorkspaceState
+  selectedPublishedCrop: ApiPublicCrop | null
   selectedCropDetail: PublicCropDetailApiResponse | null
   isLoadingStages: boolean
   onOpenCropPicker: () => void
@@ -67,6 +81,7 @@ function getTodayIso(): string {
  */
 export function SeasonPlannerModule({
   workspace,
+  selectedPublishedCrop,
   selectedCropDetail,
   isLoadingStages,
   onOpenCropPicker,
@@ -529,9 +544,14 @@ export function SeasonPlannerModule({
           </div>
 
           {isLoadingStages ? (
-            <p className="text-sm text-[#64748B] py-4">
-              Đang tải các giai đoạn sinh trưởng của {workspace.cropName}...
-            </p>
+            <div className="space-y-3 py-2" aria-label={`Đang tải giai đoạn của ${workspace.cropName}`}>
+              {[1, 2, 3].map((idx) => (
+                <div
+                  key={idx}
+                  className="h-11 rounded-lg bg-[#F1F5F3] animate-pulse border border-[#E6EFE9]"
+                />
+              ))}
+            </div>
           ) : (
             <ol className="space-y-4 pl-2 border-l-2 border-[#E2ECE6] ml-2">
               {/* Start Anchor */}
@@ -691,7 +711,7 @@ export function SeasonPlannerModule({
           className="hover:underline inline-flex items-center gap-1 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          <span>Tính số cây</span>
+          <span>Tính số cây cần trồng</span>
         </button>
 
         {isFarmer ? (
@@ -704,6 +724,21 @@ export function SeasonPlannerModule({
             <span>Lưu vào Cổng Nông dân</span>
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </button>
+        ) : isBuyer ? (
+          <Link
+            to={buildOutputSupportUrl(
+              workspace,
+              selectedPublishedCrop,
+              getSingleHarvestMonth(
+                verifiedPlan.expectedHarvestStartIso,
+                verifiedPlan.expectedHarvestEndIso
+              )
+            )}
+            className="hover:underline inline-flex items-center gap-1"
+          >
+            <span>Xem Hỗ trợ đầu ra</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </Link>
         ) : (
           <Link to="/login" className="hover:underline inline-flex items-center gap-1">
             <span>Lưu vào Cổng Nông dân</span>
@@ -711,6 +746,81 @@ export function SeasonPlannerModule({
           </Link>
         )}
       </div>
+
+      {/* Real-Photo Lower Ecosystem Band ("Tiếp tục với [Tên cây]") */}
+      {(() => {
+        const harvestSpan = getSingleHarvestMonth(
+          verifiedPlan.expectedHarvestStartIso,
+          verifiedPlan.expectedHarvestEndIso
+        )
+        const harvestNote = harvestSpan.spansMultiple
+          ? `Thu hoạch trải dài qua nhiều tháng (${harvestSpan.startMonth} – ${harvestSpan.endMonth}) — chỉ lọc theo cây trồng, không tự cắt về 1 tháng.`
+          : harvestSpan.singleMonth
+            ? `Tự động đính kèm tháng thu hoạch dự kiến ${harvestSpan.singleMonth}.`
+            : undefined
+
+        const seasonSummary = verifiedPlan.expectedHarvestStartIso
+          ? `${workspace.cropName} · ${formatIsoToViDate(verifiedPlan.expectedHarvestStartIso)}${
+              verifiedPlan.expectedHarvestEndIso &&
+              verifiedPlan.expectedHarvestEndIso !== verifiedPlan.expectedHarvestStartIso
+                ? ` – ${formatIsoToViDate(verifiedPlan.expectedHarvestEndIso)}`
+                : ''
+            }`
+          : `${workspace.cropName} · Chưa chọn ngày thu hoạch`
+
+        const cards: EcosystemCardDescriptor[] = [
+          {
+            key: 'season-stages-guide',
+            imageSrc: getCropPhotoAsset(
+              workspace.catalogCropSlug,
+              workspace.cropName,
+              workspace.publishedCropSlug
+            ).src,
+            imageAlt: getCropPhotoAsset(
+              workspace.catalogCropSlug,
+              workspace.cropName,
+              workspace.publishedCropSlug
+            ).alt,
+            title: 'Quy trình từng giai đoạn',
+            description: workspace.hasVerifiedProfile
+              ? `Đọc chi tiết công việc chăm sóc và sâu bệnh nhạy cảm ở từng giai đoạn của ${workspace.cropName}.`
+              : `${workspace.cropName} là cây tham chiếu — tra cứu quy trình nhóm cây tương đương trong Thư viện.`,
+            ctaLabel: workspace.hasVerifiedProfile
+              ? 'Xem các giai đoạn'
+              : 'Mở Thư viện cây trồng',
+            to: buildCropLibraryUrl(workspace, 'stages'),
+          },
+          {
+            key: 'season-output-support',
+            imageSrc: ECOSYSTEM_PHOTOS.outputHandshake,
+            imageAlt: 'Kết nối đầu ra nông sản giữa nhà vườn và đơn vị thu mua Nam Bộ',
+            title: 'Chuẩn bị đầu ra mùa vụ',
+            description: `Theo dõi nhu cầu thu mua cho ${workspace.cropName} để chủ động đăng tin nguồn cung trước thu hoạch 15–30 ngày.`,
+            note: harvestNote,
+            ctaLabel: 'Xem Hỗ trợ đầu ra',
+            to: buildOutputSupportUrl(workspace, selectedPublishedCrop, harvestSpan),
+          },
+          {
+            key: 'season-map-supply',
+            imageSrc: ECOSYSTEM_PHOTOS.mapLandscape,
+            imageAlt: 'Bản đồ nguồn cung nông nghiệp Nam Bộ',
+            title: 'Nguồn cung cùng mùa trên Bản đồ',
+            description: `Tham khảo vùng trồng và nguồn cung công bố của ${workspace.cropName} tại 8 tỉnh/thành Nam Bộ.`,
+            note: harvestNote,
+            ctaLabel: 'Xem trên Bản đồ',
+            to: buildMapFilterUrl(workspace, selectedPublishedCrop, harvestSpan),
+          },
+        ]
+
+        return (
+          <ToolEcosystemSection
+            tool="season"
+            workspace={workspace}
+            contextSummary={seasonSummary}
+            cards={cards}
+          />
+        )
+      })()}
 
       {/* On-Demand Guide Modal */}
       {isGuideOpen && (

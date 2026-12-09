@@ -5,9 +5,9 @@ const TOOLBAR_ITEMS: Array<{
   key: FarmingToolKey
   label: string
 }> = [
+  { key: 'condition', label: 'Đất & nước' },
   { key: 'design', label: 'Tính số cây' },
   { key: 'season', label: 'Lịch mùa vụ' },
-  { key: 'condition', label: 'Đất & nước' },
 ]
 
 interface FarmingToolsWorkspaceToolbarProps {

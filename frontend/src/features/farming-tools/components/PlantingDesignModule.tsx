@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
+  ArrowLeft,
   ArrowRight,
   ChevronDown,
   HelpCircle,
@@ -10,6 +11,7 @@ import {
   X,
 } from 'lucide-react'
 import { useToast } from '../../../components/ui'
+import type { ApiPublicCrop } from '../../farming/types/apiContract'
 import type { ProductionArea } from '../../../types/productionArea'
 import {
   AREA_UNIT_LABELS,
@@ -32,9 +34,21 @@ import type { DesignSubMode, FarmingToolsWorkspaceState } from '../workspaceStat
 import type { FarmingToolKey } from './FarmingToolsBanner'
 import { PlantingDesign2DCanvas } from './PlantingDesign2DCanvas'
 import { PlantingInputsGuideSvg } from './PlantingInputsGuideSvg'
+import {
+  ECOSYSTEM_PHOTOS,
+  buildCropLibraryUrl,
+  buildMapFilterUrl,
+  buildOutputSupportUrl,
+  getCropPhotoAsset,
+} from '../ecosystemLinks'
+import {
+  ToolEcosystemSection,
+  type EcosystemCardDescriptor,
+} from './ToolEcosystemSection'
 
 interface PlantingDesignModuleProps {
   workspace: FarmingToolsWorkspaceState
+  selectedPublishedCrop: ApiPublicCrop | null
   cropDirectory: ReadonlyArray<UnifiedCropDirectoryItem>
   onOpenCropPicker: () => void
   onSelectCrop: (crop: UnifiedCropDirectoryItem) => void
@@ -76,6 +90,7 @@ interface PlantingDesignModuleProps {
  */
 export function PlantingDesignModule({
   workspace,
+  selectedPublishedCrop,
   onOpenCropPicker,
   onUpdateArea,
   onSwitchAreaUnit,
@@ -83,6 +98,7 @@ export function PlantingDesignModule({
   onPatchDesign,
   onNavigateTool,
   isFarmer,
+  isBuyer,
   farmerAreas,
   selectedFarmerAreaId,
   onSelectFarmerAreaId,
@@ -875,8 +891,8 @@ export function PlantingDesignModule({
           onClick={() => onNavigateTool('condition')}
           className="hover:underline inline-flex items-center gap-1 cursor-pointer"
         >
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           <span>Kiểm tra đất và nước</span>
-          <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -887,6 +903,86 @@ export function PlantingDesignModule({
           <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
+
+      {/* Real-Photo Lower Ecosystem Band ("Tiếp tục với [Tên cây]") */}
+      <ToolEcosystemSection
+        tool="design"
+        workspace={workspace}
+        contextSummary={
+          effectiveAreaSqmForPrefill > 0
+            ? `${workspace.cropName} · ${formatViNumber(effectiveAreaSqmForPrefill, 0)} m²${
+                !isRice && workspace.designSubMode === 'layout' && layoutOutcome.metrics
+                  ? ` · ${formatViNumber(layoutOutcome.metrics.totalSeedlings, 0)} cây`
+                  : !isRice && quickOutcome.status === 'valid' && quickOutcome.data
+                    ? ` · ${formatViNumber(quickOutcome.data.totalPlants, 0)} cây`
+                    : isRice && riceOutcome.status === 'valid' && riceOutcome.data
+                      ? ` · ${formatViNumber(riceOutcome.data.totalKg, 1)} kg giống`
+                      : ''
+              }`
+            : `${workspace.cropName} · Thiết kế vùng trồng`
+        }
+        cards={
+          [
+            {
+              key: 'crop-technique',
+              imageSrc: getCropPhotoAsset(
+                workspace.catalogCropSlug,
+                workspace.cropName,
+                workspace.publishedCropSlug
+              ).src,
+              imageAlt: getCropPhotoAsset(
+                workspace.catalogCropSlug,
+                workspace.cropName,
+                workspace.publishedCropSlug
+              ).alt,
+              title: 'Kỹ thuật canh tác',
+              description: workspace.hasVerifiedProfile
+                ? `Tìm hiểu mật độ trồng, đào hố và chăm sóc ${workspace.cropName} theo hồ sơ đã thẩm định.`
+                : `${workspace.cropName} là cây tham chiếu — mở Thư viện để tham khảo nhóm cây trồng Nam Bộ.`,
+              ctaLabel: workspace.hasVerifiedProfile
+                ? `Xem kỹ thuật ${workspace.cropName}`
+                : 'Mở Thư viện cây trồng',
+              to: buildCropLibraryUrl(workspace, 'overview'),
+            },
+            {
+              key: 'map-regions',
+              imageSrc: ECOSYSTEM_PHOTOS.mapLandscape,
+              imageAlt: 'Bản đồ phân bố vùng trồng nông nghiệp Nam Bộ',
+              title: 'Vùng trồng trên Bản đồ',
+              description: `Khám phá phân bố vùng trồng và nguồn cung công bố của ${workspace.cropName} tại 8 tỉnh/thành Nam Bộ.`,
+              ctaLabel: 'Xem bản đồ',
+              to: buildMapFilterUrl(workspace, selectedPublishedCrop, null),
+            },
+            isBuyer
+              ? {
+                  key: 'buyer-output-support',
+                  imageSrc: ECOSYSTEM_PHOTOS.outputHandshake,
+                  imageAlt: 'Kết nối nguồn cung nông sản Nam Bộ cho đơn vị thu mua',
+                  title: 'Nguồn cung tại Hỗ trợ đầu ra',
+                  description: `Tài khoản Thương nhân có thể xem nguồn cung ${workspace.cropName} đã kiểm duyệt thay vì tạo vùng trồng.`,
+                  ctaLabel: 'Xem nguồn cung',
+                  to: buildOutputSupportUrl(workspace, selectedPublishedCrop, null),
+                }
+              : {
+                  key: 'farmer-create-area',
+                  imageSrc: ECOSYSTEM_PHOTOS.digitalFarmer,
+                  imageAlt: 'Nhà vườn lưu diện tích khu vườn vào Cổng Nông dân trên điện thoại',
+                  title: 'Quản lý khu vườn',
+                  description:
+                    effectiveAreaSqmForPrefill > 0
+                      ? `Lưu ngay diện tích ${formatViNumber(effectiveAreaSqmForPrefill, 0)} m² (${formatAreaValueVi(effectiveAreaSqmForPrefill / 10000, 'ha')} ha) vào Cổng Nông dân để theo dõi mùa vụ.`
+                      : 'Tạo vùng trồng trong Cổng Nông dân để lưu diện tích và theo dõi lịch chăm sóc.',
+                  ctaLabel: isFarmer ? 'Tạo vùng trồng' : 'Đăng nhập để tạo vùng trồng',
+                  to: (() => {
+                    const target = prefillParams
+                      ? `/farmer/production-areas/create?${prefillParams.toString()}`
+                      : '/farmer/production-areas/create'
+                    return isFarmer ? target : `/login?redirect=${encodeURIComponent(target)}`
+                  })(),
+                },
+          ] satisfies EcosystemCardDescriptor[]
+        }
+      />
 
       {/* On-Demand Guide & Source Modal */}
       {isGuideOpen && (

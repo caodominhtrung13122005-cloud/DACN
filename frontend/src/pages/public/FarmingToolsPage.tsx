@@ -11,6 +11,7 @@ import type { ProductionArea } from '../../types/productionArea'
 import type { SouthernAreaUnit } from '../../features/farming-tools/calculators'
 import {
   buildUnifiedCropDirectory,
+  findUnifiedCropBySlug,
   type UnifiedCropDirectoryItem,
 } from '../../features/farming-tools/cropDirectoryBridge'
 import {
@@ -42,6 +43,15 @@ function resolveToolFromQuery(rawTool: string | null): FarmingToolKey | null {
   return null
 }
 
+function resolveInitialWorkspace(rawCropSlug: string | null): FarmingToolsWorkspaceState {
+  const initialDir = buildUnifiedCropDirectory()
+  const base = createInitialWorkspaceState(initialDir)
+  if (!rawCropSlug) return base
+  const matched = findUnifiedCropBySlug(initialDir, rawCropSlug.trim().toLowerCase())
+  if (!matched) return base
+  return selectWorkspaceCrop(base, matched.catalogSlug, initialDir)
+}
+
 export function FarmingToolsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { user, isAuthenticated } = useAuth()
@@ -49,6 +59,7 @@ export function FarmingToolsPage() {
   const isFarmer = isAuthenticated && user?.role === 'FARMER'
   const isBuyer = isAuthenticated && user?.role === 'BUYER'
   const activeTool = resolveToolFromQuery(searchParams.get('tool'))
+  const urlCropSlug = searchParams.get('crop')
 
   // Published MySQL crops & detail cache for GĐ7.4 growth_stages
   const [publishedCrops, setPublishedCrops] = useState<ApiPublicCrop[]>([])
@@ -65,26 +76,25 @@ export function FarmingToolsPage() {
   )
 
   const [workspace, setWorkspace] = useState<FarmingToolsWorkspaceState>(() =>
-    createInitialWorkspaceState(buildUnifiedCropDirectory())
+    resolveInitialWorkspace(urlCropSlug)
   )
   const [isCropPickerOpen, setIsCropPickerOpen] = useState<boolean>(false)
 
+  const syncUrlParams = (tool: FarmingToolKey | null, cropSlug: string) => {
+    const next = new URLSearchParams()
+    if (tool) next.set('tool', tool)
+    if (cropSlug) next.set('crop', cropSlug)
+    setSearchParams(next)
+  }
+
   const handleSelectTool = (tool: FarmingToolKey | null) => {
-    if (!tool) {
-      setSearchParams({})
-    } else {
-      setSearchParams({ tool })
-    }
+    syncUrlParams(tool, workspace.catalogCropSlug)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const handleSelectSharedCrop = (item: UnifiedCropDirectoryItem) => {
     setWorkspace((prev) => selectWorkspaceCrop(prev, item.catalogSlug, cropDirectory))
-  }
-
-  const handleQuickPickFromHub = (item: UnifiedCropDirectoryItem) => {
-    handleSelectSharedCrop(item)
-    handleSelectTool('design')
+    syncUrlParams(activeTool, item.catalogSlug)
   }
 
   // Load published MySQL crops
@@ -158,6 +168,13 @@ export function FarmingToolsPage() {
   }, [isFarmer])
 
   const visibleFarmerAreas = isFarmer ? farmerAreas : []
+  const selectedPublishedCrop = useMemo(
+    () =>
+      workspace.hasVerifiedProfile
+        ? publishedCrops.find((c) => c.slug === workspace.publishedCropSlug) ?? null
+        : null,
+    [publishedCrops, workspace.hasVerifiedProfile, workspace.publishedCropSlug]
+  )
   const selectedCropDetail = workspace.hasVerifiedProfile
     ? cropDetailsCache[workspace.publishedCropSlug] ?? null
     : null
@@ -182,23 +199,36 @@ export function FarmingToolsPage() {
           />
         )}
 
-        {/* 2. Hub Overview (Preserved Unchanged) */}
+        {/* 2. Hub Overview */}
         {activeTool === null && (
           <FarmingToolsHubOverview
             user={user}
             isAuthenticated={isAuthenticated}
             cropDirectory={cropDirectory}
-            selectedCatalogSlug={workspace.catalogCropSlug}
+            workspace={workspace}
+            selectedPublishedCrop={selectedPublishedCrop}
             onSelectTool={(tool) => handleSelectTool(tool)}
-            onQuickPickCrop={handleQuickPickFromHub}
+            onSelectCropOnHub={handleSelectSharedCrop}
             onOpenCropPicker={() => setIsCropPickerOpen(true)}
           />
         )}
 
-        {/* 3. Tool 1: Planting Design (GĐ7.3c) */}
+        {/* 3. Tool 1: Soil & Water Condition Check + Meka AI (GĐ7.5) */}
+        {activeTool === 'condition' && (
+          <ConditionCheckModule
+            key={workspace.catalogCropSlug}
+            workspace={workspace}
+            selectedPublishedCrop={selectedPublishedCrop}
+            onOpenCropPicker={() => setIsCropPickerOpen(true)}
+            onNavigateTool={(tool) => handleSelectTool(tool)}
+          />
+        )}
+
+        {/* 4. Tool 2: Planting Design (GĐ7.3c) */}
         {activeTool === 'design' && (
           <PlantingDesignModule
             workspace={workspace}
+            selectedPublishedCrop={selectedPublishedCrop}
             cropDirectory={cropDirectory}
             onOpenCropPicker={() => setIsCropPickerOpen(true)}
             onSelectCrop={handleSelectSharedCrop}
@@ -223,11 +253,12 @@ export function FarmingToolsPage() {
           />
         )}
 
-        {/* 4. Tool 2: Season Planner (GĐ7.4) */}
+        {/* 5. Tool 3: Season Planner (GĐ7.4) */}
         {activeTool === 'season' && (
           <SeasonPlannerModule
             key={workspace.catalogCropSlug}
             workspace={workspace}
+            selectedPublishedCrop={selectedPublishedCrop}
             selectedCropDetail={selectedCropDetail}
             isLoadingStages={isLoadingStages}
             onOpenCropPicker={() => setIsCropPickerOpen(true)}
@@ -235,16 +266,6 @@ export function FarmingToolsPage() {
             isFarmer={isFarmer}
             isBuyer={isBuyer}
             selectedFarmerAreaId={selectedFarmerAreaId}
-          />
-        )}
-
-        {/* 5. Tool 3: Soil & Water Condition Check + Meka AI (GĐ7.5) */}
-        {activeTool === 'condition' && (
-          <ConditionCheckModule
-            key={workspace.catalogCropSlug}
-            workspace={workspace}
-            onOpenCropPicker={() => setIsCropPickerOpen(true)}
-            onNavigateTool={(tool) => handleSelectTool(tool)}
           />
         )}
       </div>
