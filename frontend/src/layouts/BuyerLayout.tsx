@@ -24,8 +24,10 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { ChangePasswordModal } from '../components/auth/ChangePasswordModal'
+import { MekaAiFloatingWidget } from '../components/meka-ai/MekaAiFloatingWidget'
 import { Drawer } from '../components/ui'
 import { useAuth } from '../features/auth'
+import { useMekaAiChat } from '../features/meka-ai/MekaAiChatContext'
 
 const SIDEBAR_STORAGE_KEY = 'mekagreen_buyer_sidebar_collapsed'
 
@@ -152,6 +154,7 @@ export function BuyerLayout() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { user, logout } = useAuth()
+  const { openChat } = useMekaAiChat()
   const currentPageTitle = getBuyerPageTitle(pathname)
 
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
@@ -257,15 +260,18 @@ export function BuyerLayout() {
       {/* Bottom: Meka AI Shortcut Card + Home Link */}
       <div className="space-y-3 pt-4 border-t border-[#DFE7E2]">
         {collapsed ? (
-          <Link
-            to="/farming-solutions/ai"
+          <button
+            type="button"
             title="Hỏi Meka AI — Tư vấn thu mua và chất lượng nông sản"
             aria-label="Hỏi Meka AI"
-            onClick={onNavigate}
-            className="min-h-[42px] w-full flex items-center justify-center rounded-xl bg-[#E6F3EB] hover:bg-[#D7EEDF] text-[#087F5B] border border-[#DFE7E2] transition-colors"
+            onClick={() => {
+              onNavigate?.()
+              openChat()
+            }}
+            className="min-h-[42px] w-full flex items-center justify-center rounded-xl bg-[#E6F3EB] hover:bg-[#D7EEDF] text-[#087F5B] border border-[#DFE7E2] transition-colors cursor-pointer"
           >
             <Sparkles className="w-[18px] h-[18px]" aria-hidden="true" />
-          </Link>
+          </button>
         ) : (
           <div className="rounded-xl bg-[#E6F3EB] border border-[#DFE7E2] p-3.5 space-y-2.5">
             <div>
@@ -277,14 +283,17 @@ export function BuyerLayout() {
                 Hỗ trợ thu mua &amp; đối chiếu nguồn cung
               </p>
             </div>
-            <Link
-              to="/farming-solutions/ai"
-              onClick={onNavigate}
-              className="min-h-[40px] w-full inline-flex items-center justify-between px-3 rounded-xl bg-white hover:bg-[#F5F7F6] text-[#063D2C] border border-[#DFE7E2] text-[13px] font-semibold transition-colors"
+            <button
+              type="button"
+              onClick={() => {
+                onNavigate?.()
+                openChat()
+              }}
+              className="min-h-[40px] w-full inline-flex items-center justify-between px-3 rounded-xl bg-white hover:bg-[#F5F7F6] text-[#063D2C] border border-[#DFE7E2] text-[13px] font-semibold transition-colors cursor-pointer"
             >
               <span>Hỏi Meka AI</span>
               <ArrowRight className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
-            </Link>
+            </button>
           </div>
         )}
 
@@ -518,6 +527,8 @@ export function BuyerLayout() {
         isOpen={changePasswordOpen}
         onClose={() => setChangePasswordOpen(false)}
       />
+
+      <MekaAiFloatingWidget />
     </div>
   )
 }

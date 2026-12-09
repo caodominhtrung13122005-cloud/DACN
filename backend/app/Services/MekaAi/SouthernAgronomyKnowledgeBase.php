@@ -21,7 +21,6 @@ class SouthernAgronomyKnowledgeBase
     public static function buildGrounding(string $cropName, string $question): string
     {
         $cleanQuestion = mb_strtolower(trim($question));
-        $cleanCrop = mb_strtolower(trim($cropName));
 
         // Do not inject technical crop profiles when the user is only sending a short greeting
         if (self::isPureGreeting($cleanQuestion)) {
@@ -29,42 +28,13 @@ class SouthernAgronomyKnowledgeBase
         }
 
         $sections = [];
-        $profiles = self::getCropProfiles();
-
-        // 1. Prioritize crop profiles explicitly mentioned in the user's question so sidebar filter never mixes a second crop
-        $matchedFromQuestion = [];
-        foreach ($profiles as $key => $profile) {
-            foreach ($profile['keywords'] as $kw) {
-                if ($cleanQuestion !== '' && mb_stripos($cleanQuestion, $kw) !== false) {
-                    $matchedFromQuestion[$key] = $profile['content'];
-                    break;
-                }
-            }
+        $cropProfile = self::buildCropProfileOnly($cropName, $question);
+        if ($cropProfile['content'] !== '') {
+            $sections[] = $cropProfile['content'];
         }
 
-        if (count($matchedFromQuestion) > 0) {
-            foreach ($matchedFromQuestion as $content) {
-                $sections[] = $content;
-            }
-        } else {
-            // 2. Fall back to the selected cropName filter only when the question did not name a specific crop
-            $dbGrounding = self::lookupFromDatabase($cropName);
-            if ($dbGrounding !== '') {
-                $sections[] = $dbGrounding;
-            }
-
-            foreach ($profiles as $profile) {
-                foreach ($profile['keywords'] as $kw) {
-                    if ($cleanCrop !== '' && mb_stripos($cleanCrop, $kw) !== false) {
-                        $sections[] = $profile['content'];
-                        break;
-                    }
-                }
-            }
-        }
-
-        // 3. Southern Vietnam specialized ecological & weather hazard grounding (Salinity, Phèn, Mưa trái mùa)
-        $hazardGrounding = self::buildRegionalHazardGrounding($cleanQuestion);
+        // Southern Vietnam specialized ecological & weather hazard grounding (Salinity, Phèn, Mưa trái mùa)
+        $hazardGrounding = self::buildRegionalHazardBlock($cleanQuestion);
         if ($hazardGrounding !== '') {
             $sections[] = $hazardGrounding;
         }
@@ -76,7 +46,89 @@ class SouthernAgronomyKnowledgeBase
         return "\n\n" . implode("\n\n", array_unique($sections));
     }
 
-    private static function isPureGreeting(string $normalizedQuestion): bool
+    /**
+     * Detect whether a user question explicitly mentions one of the static Southern crop profiles.
+     */
+    public static function findMatchingProfileKey(string $text): ?string
+    {
+        $clean = mb_strtolower(trim($text));
+        if ($clean === '') {
+            return null;
+        }
+
+        foreach (self::getCropProfiles() as $key => $profile) {
+            foreach ($profile['keywords'] as $kw) {
+                if (mb_stripos($clean, $kw) !== false) {
+                    return $key;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Build static Southern crop profile only (without duplicate MySQL lookup or regional hazard block).
+     *
+     * @return array{cropLabel: string, content: string}
+     */
+    public static function buildCropProfileOnly(string $cropName, string $question): array
+    {
+        $cleanQuestion = mb_strtolower(trim($question));
+        $cleanCrop = mb_strtolower(trim($cropName));
+        $profiles = self::getCropProfiles();
+
+        // 1. Prioritize crop explicitly mentioned in question so sidebar filter never mixes a second crop
+        $matchedFromQuestion = [];
+        $firstLabel = '';
+        foreach ($profiles as $key => $profile) {
+            foreach ($profile['keywords'] as $kw) {
+                if ($cleanQuestion !== '' && mb_stripos($cleanQuestion, $kw) !== false) {
+                    $matchedFromQuestion[$key] = $profile['content'];
+                    if ($firstLabel === '') {
+                        $firstLabel = $profile['label'] ?? '';
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (count($matchedFromQuestion) > 0) {
+            return [
+                'cropLabel' => $firstLabel,
+                'content' => implode("\n\n", array_values($matchedFromQuestion)),
+            ];
+        }
+
+        // 2. Fall back to selected cropName filter only when the question did not name a specific crop
+        $matchedFromFilter = [];
+        foreach ($profiles as $key => $profile) {
+            foreach ($profile['keywords'] as $kw) {
+                if ($cleanCrop !== '' && mb_stripos($cleanCrop, $kw) !== false) {
+                    $matchedFromFilter[$key] = $profile['content'];
+                    if ($firstLabel === '') {
+                        $firstLabel = $profile['label'] ?? '';
+                    }
+                    break;
+                }
+            }
+        }
+
+        return [
+            'cropLabel' => $firstLabel,
+            'content' => implode("\n\n", array_values($matchedFromFilter)),
+        ];
+    }
+
+    /**
+     * Public helper exposing regional hazard grounding (Salinity, Phèn, Mưa trái mùa) for MekaRagRetriever.
+     */
+    public static function buildRegionalHazardBlock(string $normalizedQuestion): string
+    {
+        return self::buildRegionalHazardGrounding($normalizedQuestion);
+    }
+
+    public static function isPureGreeting(string $normalizedQuestion): bool
     {
         if ($normalizedQuestion === '') {
             return false;
@@ -148,49 +200,9 @@ class SouthernAgronomyKnowledgeBase
     }
 
     /**
-     * Dynamically read verified crop knowledge from MySQL `crops` table if available.
-     */
-    private static function lookupFromDatabase(string $cropName): string
-    {
-        $cleanName = trim($cropName);
-        if ($cleanName === '' || $cleanName === 'Cây trồng Nam Bộ') {
-            return '';
-        }
-
-        try {
-            $crop = Crop::published()
-                ->with(['growthStages' => fn ($q) => $q->orderBy('order_index', 'asc')])
-                ->where('common_name', 'like', "%{$cleanName}%")
-                ->first();
-
-            if (! $crop) {
-                return '';
-            }
-
-            $lines = [
-                "Dữ liệu hồ sơ cây trồng đã kiểm duyệt từ CSDL MEKAGREEN cho cây {$crop->common_name} ({$crop->scientific_name}):",
-            ];
-            if (! empty($crop->soil_requirements)) {
-                $lines[] = "- Yêu cầu đất trồng: {$crop->soil_requirements}";
-            }
-            if (! empty($crop->climate_requirements)) {
-                $lines[] = "- Khí hậu & nguồn nước: {$crop->climate_requirements}";
-            }
-            if ($crop->growthStages && $crop->growthStages->count() > 0) {
-                $stageNames = $crop->growthStages->pluck('stage_name')->all();
-                $lines[] = '- Các giai đoạn sinh trưởng: ' . implode(' -> ', $stageNames);
-            }
-
-            return implode("\n", $lines);
-        } catch (Throwable) {
-            return '';
-        }
-    }
-
-    /**
-     * Curated Southern Vietnam crop profiles.
+     * Curated Southern Vietnam crop profiles (fallback for crops not yet seeded in MySQL).
      *
-     * @return array<string, array{keywords: array<int, string>, content: string}>
+     * @return array<string, array{label?: string, keywords: array<int, string>, content: string}>
      */
     private static function getCropProfiles(): array
     {

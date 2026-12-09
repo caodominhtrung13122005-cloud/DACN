@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import { Outlet } from 'react-router-dom'
 import { PublicHeader } from '../components/navigation/PublicHeader'
 import { PublicFooter } from '../components/navigation/PublicFooter'
+import { MekaAiFloatingWidget } from '../components/meka-ai/MekaAiFloatingWidget'
 import { PageLoadingFallback } from '../components/common/LoadingFallback'
 import { usePublicSmoothMotion } from '../utils/smoothScroll'
 
@@ -22,6 +23,9 @@ export function PublicLayout() {
 
       {/* Public Footer — Forest Green Agritech Theme */}
       <PublicFooter />
+
+      {/* Unified Meka AI Floating Chat Widget */}
+      <MekaAiFloatingWidget />
     </div>
   )
 }

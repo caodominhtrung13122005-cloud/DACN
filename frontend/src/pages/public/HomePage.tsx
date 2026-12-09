@@ -6,7 +6,6 @@ import { CinematicChaptersSection } from '../../components/home/CinematicChapter
 import { SolutionsCarouselSection } from '../../components/home/SolutionsCarouselSection'
 import { EcosystemSection } from '../../components/home/EcosystemSection'
 import { PartnerCollaborationBanner } from '../../components/common/PartnerCollaborationBanner'
-import { FloatingQuickActions } from '../../components/common/FloatingQuickActions'
 import { refreshAOS } from '../../utils/smoothScroll'
 
 // Responsive WebP Hero Images (800w for mobile, 1600w for desktop — clean landscape without embedded UI)
@@ -291,11 +290,6 @@ export function HomePage() {
           SECTION 6: PARTNER COLLABORATION BANNER (Đồng hành cùng MEKAGREEN)
           ========================================================================= */}
       <PartnerCollaborationBanner />
-
-      {/* =========================================================================
-          SECTION 7: FLOATING MEKA AI QUICK ACTIONS (Strictly UI-Only)
-          ========================================================================= */}
-      <FloatingQuickActions />
     </div>
   )
 }

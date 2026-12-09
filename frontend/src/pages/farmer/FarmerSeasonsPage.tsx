@@ -368,6 +368,53 @@ export function FarmerSeasonsPage() {
     })
   }, [urlTab, loadingAreas, areas.length, openCreateModal, selectedAreaFilter, searchParams, setSearchParams])
 
+  // Prefill create-season modal when navigated from Công cụ nông vụ (/farming-tools)
+  useEffect(() => {
+    if (searchParams.get('prefill_source') !== 'farming-tools' || loadingAreas) return
+    void Promise.resolve().then(() => {
+      const requestedAreaId = searchParams.get('area_id') || ''
+      const requestedCropId = searchParams.get('crop_id') || ''
+      const requestedCropName = searchParams.get('crop_name') || ''
+      const requestedStart = searchParams.get('start_date') || ''
+      const requestedHarvestStart = searchParams.get('harvest_start') || ''
+      const requestedHarvestEnd = searchParams.get('harvest_end') || ''
+
+      const targetArea =
+        activeAreas.find((a) => String(a.id) === requestedAreaId) ?? activeAreas[0]
+      const matchedLibCrop = libraryCrops.find((c) => String(c.id) === requestedCropId)
+
+      setEditingSeason(null)
+      setFormDraft({
+        productionAreaId: targetArea ? String(targetArea.id) : '',
+        cropSourceMode: matchedLibCrop ? 'LIBRARY' : 'CUSTOM',
+        cropId: matchedLibCrop ? String(matchedLibCrop.id) : '',
+        seasonName: requestedCropName ? `Vụ ${requestedCropName}` : '',
+        category: matchedLibCrop?.category?.key || categories[0]?.key || 'fruit',
+        cropName: matchedLibCrop ? matchedLibCrop.common_name : requestedCropName,
+        variety: '',
+        expectedYieldKg: '',
+        startDate: requestedStart,
+        expectedHarvestStart: requestedHarvestStart,
+        expectedHarvestEnd: requestedHarvestEnd,
+        status: 'PLANNING',
+        isStatsPublic: false,
+      })
+      setFormErrors({})
+      setFormSubmitError(null)
+      setFormOpen(true)
+
+      const next = new URLSearchParams(searchParams)
+      next.delete('prefill_source')
+      next.delete('area_id')
+      next.delete('crop_id')
+      next.delete('crop_name')
+      next.delete('start_date')
+      next.delete('harvest_start')
+      next.delete('harvest_end')
+      setSearchParams(next, { replace: true })
+    })
+  }, [activeAreas, categories, libraryCrops, loadingAreas, searchParams, setSearchParams])
+
   const openEditModal = (season: ApiCropSeason) => {
     setEditingSeason(season)
     setFormDraft({

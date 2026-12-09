@@ -72,9 +72,13 @@ export const farmerPortalService = {
 
   async createReminder(
     payload: CreateFarmerReminderPayload,
-  ): Promise<{ message: string; data: FarmerReminder }> {
+  ): Promise<{ message: string; deduplicated?: boolean; data: FarmerReminder }> {
     await ensureCsrfCookie()
-    const res = await apiClient.post<{ message: string; data: FarmerReminder }>(
+    const res = await apiClient.post<{
+      message: string
+      deduplicated?: boolean
+      data: FarmerReminder
+    }>(
       '/farmer/reminders',
       payload,
     )

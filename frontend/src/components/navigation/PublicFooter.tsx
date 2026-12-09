@@ -76,6 +76,15 @@ export function PublicFooter() {
               </li>
               <li>
                 <Link
+                  to="/farming-tools"
+                  className="text-stone-200/90 hover:text-white transition-colors flex items-center gap-1.5 group"
+                >
+                  <span className="text-[#B4E878] text-[10px] group-hover:translate-x-0.5 transition-transform">›</span>
+                  <span>Công cụ nông vụ</span>
+                </Link>
+              </li>
+              <li>
+                <Link
                   to="/farming-solutions/ai"
                   className="text-stone-200/90 hover:text-white transition-colors flex items-center gap-1.5 group"
                 >

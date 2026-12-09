@@ -111,6 +111,16 @@ class FarmingAiController extends Controller
 
             $servicePayload = $request->all();
 
+            // Validate, whitelist and sanitize optional workspace_context BEFORE AI invocation
+            $rawWorkspaceContext = $request->has('workspace_context')
+                ? $request->input('workspace_context')
+                : ($request->has('workspaceContext') ? $request->input('workspaceContext') : null);
+            $sanitizedWorkspaceContext = MekaAiService::sanitizeWorkspaceContext($rawWorkspaceContext);
+            unset($servicePayload['workspace_context'], $servicePayload['workspaceContext']);
+            if ($sanitizedWorkspaceContext !== null) {
+                $servicePayload['workspace_context'] = $sanitizedWorkspaceContext;
+            }
+
             // Requirement #4: For authenticated users, NEVER trust client-supplied conversation_history
             if ($user !== null) {
                 unset(

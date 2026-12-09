@@ -626,177 +626,21 @@ class AgronomyContextHelper
 
     /**
      * Inject verified MEKAGREEN institutional reference context for Southern Vietnam crops & hazards.
-     * Priority 1: Live published MySQL Crop Library (`crops` + `crop_growth_stages` + `knowledge_sources`).
-     * Priority 2: Fallback to `SouthernAgronomyKnowledgeBase` for non-seeded or reference Southern crops.
+     * Delegates to MekaRagRetriever (question-first entity resolution, chunk scoring on MySQL + Static KB).
      */
     public static function buildVerifiedCropGrounding(string $cropName, string $question): string
     {
-        $dbGrounding = self::buildMySqlPublishedCropGrounding($cropName, $question);
-        $staticGrounding = SouthernAgronomyKnowledgeBase::buildGrounding($cropName, $question);
-
-        if ($dbGrounding !== '' && $staticGrounding !== '') {
-            return $dbGrounding . "\n" . $staticGrounding;
-        }
-
-        return $dbGrounding !== '' ? $dbGrounding : $staticGrounding;
+        return MekaRagRetriever::retrieve($cropName, $question)['groundingText'];
     }
 
     /**
-     * Resolve official verified sources directly from MySQL for a matched published crop.
+     * Resolve official verified sources directly from MySQL for a matched published crop
+     * (prioritizing the crop mentioned in the user's question before falling back to cropName filter).
      *
      * @return array<int, array<string, string>>
      */
     public static function resolvePublishedCropSources(string $cropName, string $question = ''): array
     {
-        try {
-            $matchedCrop = self::matchPublishedMySqlCrop($cropName, $question);
-            if (! $matchedCrop instanceof Crop || $matchedCrop->sources->isEmpty()) {
-                return [];
-            }
-
-            return $matchedCrop->sources
-                ->map(static function ($src): array {
-                    $item = [
-                        'id' => (string) ($src->code ?: "src-{$src->id}"),
-                        'title' => (string) $src->title,
-                        'organization' => (string) ($src->author_organization ?: $src->publisher ?: 'Cơ quan chuyên môn nông nghiệp'),
-                    ];
-                    if (! empty($src->legal_decision_no)) {
-                        $item['legalDecisionNo'] = (string) $src->legal_decision_no;
-                    }
-                    if (! empty($src->url)) {
-                        $item['url'] = (string) $src->url;
-                    }
-
-                    return $item;
-                })
-                ->values()
-                ->all();
-        } catch (Throwable) {
-            return [];
-        }
-    }
-
-    /**
-     * Match a published MySQL crop record by explicitly selected crop name first,
-     * falling back to word-boundary match in the user's question.
-     */
-    private static function matchPublishedMySqlCrop(string $cropName, string $question = ''): ?Crop
-    {
-        $cropNameAscii = Str::ascii(mb_strtolower(trim($cropName)));
-        $questionAscii = Str::ascii(mb_strtolower(trim($question)));
-        if ($cropNameAscii === '' && $questionAscii === '') {
-            return null;
-        }
-
-        $publishedCrops = Crop::published()
-            ->with(['growthStages', 'sources'])
-            ->get();
-
-        if ($publishedCrops->isEmpty()) {
-            return null;
-        }
-
-        $matchesWord = static function (string $text, string $needle): bool {
-            if ($text === '' || $needle === '') {
-                return false;
-            }
-
-            return (bool) preg_match('/(?:^|[^a-z0-9])' . preg_quote($needle, '/') . '(?:$|[^a-z0-9])/', $text);
-        };
-
-        // Priority 1: Match explicitly selected crop name first.
-        if ($cropNameAscii !== '') {
-            foreach ($publishedCrops as $crop) {
-                $nameAscii = Str::ascii(mb_strtolower(trim((string) $crop->common_name)));
-                $slugPlain = str_replace('-', ' ', strtolower((string) $crop->slug));
-                if (
-                    $matchesWord($cropNameAscii, $nameAscii) ||
-                    $matchesWord($cropNameAscii, $slugPlain)
-                ) {
-                    return $crop;
-                }
-            }
-        }
-
-        // Priority 2: Fallback to matching crop mentioned in user question.
-        if ($questionAscii !== '') {
-            foreach ($publishedCrops as $crop) {
-                $nameAscii = Str::ascii(mb_strtolower(trim((string) $crop->common_name)));
-                $slugPlain = str_replace('-', ' ', strtolower((string) $crop->slug));
-                if (
-                    $matchesWord($questionAscii, $nameAscii) ||
-                    $matchesWord($questionAscii, $slugPlain)
-                ) {
-                    return $crop;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * Query published MySQL crop records matching the selected crop or question so Admin-managed
-     * verified crop knowledge immediately grounds Meka AI responses.
-     */
-    private static function buildMySqlPublishedCropGrounding(string $cropName, string $question): string
-    {
-        try {
-            $matchedCrop = self::matchPublishedMySqlCrop($cropName, $question);
-
-            if (! $matchedCrop instanceof Crop) {
-                return '';
-            }
-
-            $lines = [
-                sprintf(
-                    'Hồ sơ cây trồng đã thẩm định trong Thư viện MEKAGREEN (%s%s):',
-                    $matchedCrop->common_name,
-                    $matchedCrop->scientific_name ? " — {$matchedCrop->scientific_name}" : ''
-                ),
-            ];
-
-            if ($matchedCrop->short_description) {
-                $lines[] = '- Tổng quan: ' . self::truncateText((string) $matchedCrop->short_description, 320);
-            }
-            if ($matchedCrop->soil_requirements) {
-                $lines[] = '- Thổ nhưỡng & làm đất: ' . self::truncateText((string) $matchedCrop->soil_requirements, 420);
-            }
-            if ($matchedCrop->climate_requirements) {
-                $lines[] = '- Khí hậu & nước tưới: ' . self::truncateText((string) $matchedCrop->climate_requirements, 360);
-            }
-
-            if ($matchedCrop->growthStages->isNotEmpty()) {
-                $lines[] = '- Các giai đoạn sinh trưởng & lưu ý chính:';
-                foreach ($matchedCrop->growthStages->take(6) as $stage) {
-                    $tasks = is_array($stage->key_care_tasks) ? array_slice($stage->key_care_tasks, 0, 2) : [];
-                    $issues = is_array($stage->sensitive_issues) ? $stage->sensitive_issues : [];
-                    $stageLine = "  * {$stage->stage_name}";
-                    if (! empty($issues)) {
-                        $stageLine .= ' (Sâu bệnh nhạy cảm: ' . implode(', ', $issues) . ')';
-                    }
-                    if (! empty($tasks)) {
-                        $stageLine .= ' — ' . self::truncateText(implode('; ', $tasks), 260);
-                    }
-                    $lines[] = $stageLine;
-                }
-            }
-
-            if ($matchedCrop->sources->isNotEmpty()) {
-                $sourceLabels = $matchedCrop->sources
-                    ->map(fn ($s) => trim($s->title . ($s->legal_decision_no ? " ({$s->legal_decision_no})" : '')))
-                    ->filter()
-                    ->values()
-                    ->all();
-                if (! empty($sourceLabels)) {
-                    $lines[] = '- Nguồn tài liệu chính thống đã đối chiếu: ' . implode(' | ', $sourceLabels);
-                }
-            }
-
-            return "\n\n" . implode("\n", $lines);
-        } catch (Throwable) {
-            return '';
-        }
+        return MekaRagRetriever::resolvePublishedCropSources($cropName, $question);
     }
 }

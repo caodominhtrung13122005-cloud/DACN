@@ -10,6 +10,7 @@ import { LayoutLoadingFallback } from '../components/common/LoadingFallback'
 const HomePage = lazy(() => import('../pages/public/HomePage'))
 const AboutPage = lazy(() => import('../pages/public/AboutPage'))
 const FarmingSolutionsPage = lazy(() => import('../pages/public/FarmingSolutionsPage'))
+const FarmingToolsPage = lazy(() => import('../pages/public/FarmingToolsPage'))
 const FarmingAiPage = lazy(() => import('../pages/public/FarmingAiPage'))
 const CropDetailPage = lazy(() => import('../pages/public/CropDetailPage'))
 const MapPage = lazy(() => import('../pages/public/MapPage'))
@@ -67,6 +68,7 @@ export const router = createBrowserRouter([
       { index: true, element: <HomePage /> },
       { path: 'about', element: <AboutPage /> },
       { path: 'farming-solutions', element: <FarmingSolutionsPage /> },
+      { path: 'farming-tools', element: <FarmingToolsPage /> },
       { path: 'farming-solutions/ai', element: <FarmingAiPage /> },
       { path: 'farming-solutions/crops/:slug', element: <CropDetailPage /> },
       { path: 'smartfarm-3d', element: <Navigate to="/farming-solutions/ai" replace /> },

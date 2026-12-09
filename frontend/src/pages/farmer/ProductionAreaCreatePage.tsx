@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft,
   ChevronDown,
@@ -38,6 +38,7 @@ import { parseApiValidationError } from '../../utils/apiError'
 
 export function ProductionAreaCreatePage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const toast = useToast()
   const { user } = useAuth()
   const {
@@ -47,12 +48,20 @@ export function ProductionAreaCreatePage() {
     error: provincesError,
   } = useSouthernProvinces()
 
+  const prefillAreaValue = (() => {
+    const raw = searchParams.get('area_value')
+    if (!raw) return ''
+    const num = Number(raw)
+    return Number.isFinite(num) && num > 0 ? String(num) : ''
+  })()
+  const prefillAreaUnit: AreaUnit = searchParams.get('area_unit') === 'm2' ? 'm2' : 'ha'
+
   // Trường bắt buộc mặc định (không tự chọn tỉnh/xã đầu tiên)
   const [name, setName] = useState('')
   const [selectedProvinceCode, setSelectedProvinceCode] = useState('')
   const [selectedCommuneCode, setSelectedCommuneCode] = useState('')
-  const [areaValue, setAreaValue] = useState('')
-  const [areaUnit, setAreaUnit] = useState<AreaUnit>('ha')
+  const [areaValue, setAreaValue] = useState(prefillAreaValue)
+  const [areaUnit, setAreaUnit] = useState<AreaUnit>(prefillAreaUnit)
   const [areaConfirmed, setAreaConfirmed] = useState(false)
   const [unitTypoFixPending, setUnitTypoFixPending] = useState(false)
   const [unitTypoFixConfirmed, setUnitTypoFixConfirmed] = useState(false)

@@ -10,10 +10,13 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Throwable;
 
 class FarmerReminderController extends Controller
 {
+    private const LOCK_TIMEOUT_SECONDS = 5;
     /**
      * List reminders owned by the authenticated Farmer with status/time filtering and summary counts.
      * Endpoint: GET /api/farmer/reminders
@@ -125,37 +128,124 @@ class FarmerReminderController extends Controller
 
         /** @var User $farmer */
         $farmer = $request->user();
+        $requestedAreaId = isset($validated['production_area_id']) ? (int) $validated['production_area_id'] : null;
+        $requestedSeasonId = isset($validated['crop_season_id']) ? (int) $validated['crop_season_id'] : null;
+        $trimmedTitle = trim((string) $validated['title']);
+        $normalizedTitle = self::normalizeReminderTitle($trimmedTitle);
 
-        $resolved = $this->resolveOwnedAreaAndSeason(
-            $farmer,
-            isset($validated['production_area_id']) ? (int) $validated['production_area_id'] : null,
-            isset($validated['crop_season_id']) ? (int) $validated['crop_season_id'] : null
-        );
-        if ($resolved instanceof JsonResponse) {
-            return $resolved;
+        // Pre-validate ownership before acquiring lock (re-verified atomically inside lock/transaction)
+        $preCheck = $this->resolveOwnedAreaAndSeason($farmer, $requestedAreaId, $requestedSeasonId);
+        if ($preCheck instanceof JsonResponse) {
+            return $preCheck;
         }
 
-        $reminder = FarmerReminder::create([
-            'farmer_id' => $farmer->id,
-            'production_area_id' => $resolved['production_area_id'],
-            'crop_season_id' => $resolved['crop_season_id'],
-            'title' => trim((string) $validated['title']),
-            'reminder_type' => $validated['reminder_type'] ?? FarmerReminder::TYPE_OTHER,
-            'due_date' => $validated['due_date'],
-            'due_time' => $validated['due_time'] ?? null,
-            'note' => isset($validated['note']) && trim((string) $validated['note']) !== ''
-                ? trim((string) $validated['note'])
-                : null,
-            'status' => FarmerReminder::STATUS_PENDING,
-        ]);
+        $connection = DB::connection();
+        $isMySql = $connection->getDriverName() === 'mysql';
+        $lockName = self::buildFarmerLockName((int) $farmer->id);
+        $timeoutSeconds = max(
+            1,
+            (int) config('services.farmer_reminders.lock_timeout_seconds', self::LOCK_TIMEOUT_SECONDS)
+        );
+        $lockAcquired = false;
 
-        $reminder->load(['productionArea', 'cropSeason']);
+        if ($isMySql) {
+            $lockRow = $connection->selectOne('SELECT GET_LOCK(?, ?) AS acquired', [$lockName, $timeoutSeconds]);
+            $lockAcquired = (int) ($lockRow->acquired ?? 0) === 1;
+            if (! $lockAcquired) {
+                return response()->json([
+                    'message' => 'Hệ thống đang xử lý lưu nhắc việc trước đó của bạn. Vui lòng thử lại sau vài giây.',
+                ], 409);
+            }
+        }
+
+        try {
+            $outcome = $connection->transaction(function () use (
+                $farmer,
+                $requestedAreaId,
+                $requestedSeasonId,
+                $trimmedTitle,
+                $normalizedTitle,
+                $validated
+            ): array|JsonResponse {
+                $resolved = $this->resolveOwnedAreaAndSeason($farmer, $requestedAreaId, $requestedSeasonId);
+                if ($resolved instanceof JsonResponse) {
+                    return $resolved;
+                }
+
+                $existingQuery = FarmerReminder::query()
+                    ->forFarmer($farmer->id)
+                    ->whereDate('due_date', $validated['due_date'])
+                    ->where('status', '!=', FarmerReminder::STATUS_DISMISSED);
+
+                if ($resolved['crop_season_id'] !== null) {
+                    $existingQuery->where('crop_season_id', $resolved['crop_season_id']);
+                } else {
+                    $existingQuery->whereNull('crop_season_id');
+                }
+
+                /** @var FarmerReminder|null $existing */
+                $existing = $existingQuery
+                    ->orderBy('id')
+                    ->get()
+                    ->first(
+                        fn (FarmerReminder $item): bool => self::normalizeReminderTitle((string) $item->title) === $normalizedTitle
+                    );
+
+                if ($existing !== null) {
+                    $existing->load(['productionArea', 'cropSeason']);
+
+                    return [
+                        'deduplicated' => true,
+                        'reminder' => $existing,
+                    ];
+                }
+
+                $reminder = FarmerReminder::create([
+                    'farmer_id' => $farmer->id,
+                    'production_area_id' => $resolved['production_area_id'],
+                    'crop_season_id' => $resolved['crop_season_id'],
+                    'title' => $trimmedTitle,
+                    'reminder_type' => $validated['reminder_type'] ?? FarmerReminder::TYPE_OTHER,
+                    'due_date' => $validated['due_date'],
+                    'due_time' => $validated['due_time'] ?? null,
+                    'note' => isset($validated['note']) && trim((string) $validated['note']) !== ''
+                        ? trim((string) $validated['note'])
+                        : null,
+                    'status' => FarmerReminder::STATUS_PENDING,
+                ]);
+                $reminder->load(['productionArea', 'cropSeason']);
+
+                return [
+                    'deduplicated' => false,
+                    'reminder' => $reminder,
+                ];
+            });
+        } finally {
+            if ($isMySql && $lockAcquired) {
+                try {
+                    $connection->selectOne('SELECT RELEASE_LOCK(?) AS released', [$lockName]);
+                } catch (Throwable) {
+                    // Best-effort release on the same DB connection; MySQL also releases session locks on disconnect
+                }
+            }
+        }
+
+        if ($outcome instanceof JsonResponse) {
+            return $outcome;
+        }
+
+        /** @var FarmerReminder $reminder */
+        $reminder = $outcome['reminder'];
+        $deduplicated = (bool) $outcome['deduplicated'];
         $today = CarbonImmutable::today()->format('Y-m-d');
 
         return response()->json([
-            'message' => 'Đã tạo nhắc việc thành công.',
+            'message' => $deduplicated
+                ? 'Nhắc việc này đã tồn tại trong lịch của bạn.'
+                : 'Đã tạo nhắc việc thành công.',
+            'deduplicated' => $deduplicated,
             'data' => $this->serializeReminder($reminder, $today),
-        ], 201);
+        ], $deduplicated ? 200 : 201);
     }
 
     /**
@@ -280,6 +370,18 @@ class FarmerReminderController extends Controller
         return response()->json([
             'message' => 'Đã xóa nhắc việc thành công.',
         ], 200);
+    }
+
+    public static function buildFarmerLockName(int $farmerId): string
+    {
+        return sprintf('mekagreen_rem_f%d', $farmerId);
+    }
+
+    public static function normalizeReminderTitle(string $title): string
+    {
+        $collapsed = preg_replace('/\s+/u', ' ', trim($title)) ?? trim($title);
+
+        return mb_strtolower($collapsed, 'UTF-8');
     }
 
     private function findOwnedReminder(User $farmer, int|string $id): FarmerReminder|JsonResponse

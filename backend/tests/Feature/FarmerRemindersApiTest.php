@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\FarmerReminderController;
 use App\Models\CropSeason;
 use App\Models\FarmerReminder;
 use App\Models\ProductionArea;
@@ -10,6 +11,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
+use PDO;
 use Tests\TestCase;
 
 class FarmerRemindersApiTest extends TestCase
@@ -200,5 +202,251 @@ class FarmerRemindersApiTest extends TestCase
         Sanctum::actingAs($this->farmer);
         $this->deleteJson("/api/farmer/reminders/{$rem2Id}")->assertStatus(200);
         $this->assertDatabaseMissing('farmer_reminders', ['id' => $rem2Id]);
+    }
+
+    public function test_duplicate_reminder_is_deduplicated_by_farmer_season_date_and_normalized_title(): void
+    {
+        $dueDate = CarbonImmutable::today()->addDays(5)->format('Y-m-d');
+        Sanctum::actingAs($this->farmer);
+
+        // 1. First create -> 201 Created, deduplicated=false
+        $first = $this->postJson('/api/farmer/reminders', [
+            'title' => 'Tưới nước giữ ẩm đợt 1',
+            'reminder_type' => 'WATERING',
+            'due_date' => $dueDate,
+            'crop_season_id' => $this->season->id,
+        ])->assertStatus(201)
+            ->assertJsonPath('deduplicated', false);
+
+        $firstId = (int) $first->json('data.id');
+
+        // 2. Duplicate with different casing and extra whitespace -> 200 OK, deduplicated=true, same ID
+        $dup = $this->postJson('/api/farmer/reminders', [
+            'title' => '  TƯỚI   NƯỚC giữ ẩm đợt 1 ',
+            'reminder_type' => 'WATERING',
+            'due_date' => $dueDate,
+            'crop_season_id' => $this->season->id,
+        ])->assertStatus(200)
+            ->assertJsonPath('deduplicated', true)
+            ->assertJsonPath('data.id', $firstId);
+
+        $this->assertSame(1, FarmerReminder::forFarmer($this->farmer->id)->count());
+
+        // 3. Null crop_season_id deduplicates independently from seasonal reminder
+        $nullFirst = $this->postJson('/api/farmer/reminders', [
+            'title' => 'Tưới nước giữ ẩm đợt 1',
+            'reminder_type' => 'WATERING',
+            'due_date' => $dueDate,
+        ])->assertStatus(201)
+            ->assertJsonPath('deduplicated', false);
+
+        $this->postJson('/api/farmer/reminders', [
+            'title' => 'tưới nước giữ ẩm đợt 1',
+            'reminder_type' => 'WATERING',
+            'due_date' => $dueDate,
+        ])->assertStatus(200)
+            ->assertJsonPath('deduplicated', true)
+            ->assertJsonPath('data.id', (int) $nullFirst->json('data.id'));
+
+        $this->assertSame(2, FarmerReminder::forFarmer($this->farmer->id)->count());
+
+        // 4. Dismissed reminder does NOT block creating a fresh one for the same slot
+        $this->patchJson("/api/farmer/reminders/{$firstId}/complete", [
+            'status' => FarmerReminder::STATUS_DISMISSED,
+        ])->assertStatus(200);
+
+        $recreated = $this->postJson('/api/farmer/reminders', [
+            'title' => 'Tưới nước giữ ẩm đợt 1',
+            'reminder_type' => 'WATERING',
+            'due_date' => $dueDate,
+            'crop_season_id' => $this->season->id,
+        ])->assertStatus(201)
+            ->assertJsonPath('deduplicated', false);
+
+        $this->assertNotSame($firstId, (int) $recreated->json('data.id'));
+
+        // 5. Cross-farmer IDOR season is rejected with 422 before creating anything
+        Sanctum::actingAs($this->otherFarmer);
+        $this->postJson('/api/farmer/reminders', [
+            'title' => 'Đánh cắp mùa vụ',
+            'due_date' => $dueDate,
+            'crop_season_id' => $this->season->id,
+        ])->assertStatus(422);
+    }
+
+    public function test_reminder_advisory_lock_timeout_returns_409_and_releases_lock_cleanly(): void
+    {
+        if (DB::connection()->getDriverName() !== 'mysql') {
+            $this->markTestSkipped('MySQL advisory lock test requires MySQL connection.');
+        }
+
+        config()->set('services.farmer_reminders.lock_timeout_seconds', 1);
+        $dueDate = CarbonImmutable::today()->addDays(7)->format('Y-m-d');
+        $lockName = FarmerReminderController::buildFarmerLockName((int) $this->farmer->id);
+
+        // Open an independent secondary MySQL PDO connection to hold the farmer's advisory lock
+        $dbConfig = config('database.connections.mysql');
+        $dsn = sprintf(
+            'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
+            $dbConfig['host'] ?? '127.0.0.1',
+            $dbConfig['port'] ?? '3306',
+            $dbConfig['database'] ?? 'mekagreen_testing'
+        );
+        $blockerPdo = new PDO($dsn, (string) ($dbConfig['username'] ?? 'root'), (string) ($dbConfig['password'] ?? ''));
+
+        $stmtAcquire = $blockerPdo->prepare('SELECT GET_LOCK(?, 2)');
+        $stmtAcquire->execute([$lockName]);
+        $this->assertSame(1, (int) $stmtAcquire->fetchColumn());
+
+        try {
+            Sanctum::actingAs($this->farmer);
+
+            // Request must time out cleanly with 409 Conflict and insert 0 rows
+            $this->postJson('/api/farmer/reminders', [
+                'title' => 'Kiểm tra khóa đồng thời',
+                'due_date' => $dueDate,
+                'crop_season_id' => $this->season->id,
+            ])->assertStatus(409);
+
+            $this->assertSame(0, FarmerReminder::forFarmer($this->farmer->id)->count());
+        } finally {
+            $stmtRelease = $blockerPdo->prepare('SELECT RELEASE_LOCK(?)');
+            $stmtRelease->execute([$lockName]);
+            $blockerPdo = null;
+        }
+
+        // Once released, request succeeds with 201 and lock MUST be free afterwards (released in finally)
+        $this->postJson('/api/farmer/reminders', [
+            'title' => 'Kiểm tra khóa đồng thời',
+            'due_date' => $dueDate,
+            'crop_season_id' => $this->season->id,
+        ])->assertStatus(201)
+            ->assertJsonPath('deduplicated', false);
+
+        $freeRow = DB::connection()->selectOne('SELECT IS_FREE_LOCK(?) AS is_free', [$lockName]);
+        $this->assertSame(1, (int) ($freeRow->is_free ?? 0));
+    }
+
+    public function test_concurrent_reminder_requests_produce_single_row_on_mysql(): void
+    {
+        if (DB::connection()->getDriverName() !== 'mysql') {
+            $this->markTestSkipped('Concurrent MySQL lock test requires MySQL connection.');
+        }
+
+        $testDbName = (string) config('database.connections.mysql.database', '');
+        $this->assertNotSame('', $testDbName);
+        $this->assertNotSame('mekagreen', $testDbName, 'Safety guard: concurrent test must run on testing DB, never operational mekagreen.');
+
+        $dueDate = CarbonImmutable::today()->addDays(10)->format('Y-m-d');
+        $farmerId = (int) $this->farmer->id;
+        $seasonId = (int) $this->season->id;
+        $title = 'Bón phân thúc đợt ra hoa đồng thời';
+        $plainToken = $this->farmer->createToken('concurrent-reminder-test')->plainTextToken;
+
+        $workerCode = <<<'PHP'
+<?php
+require $argv[1] . '/vendor/autoload.php';
+$app = require $argv[1] . '/bootstrap/app.php';
+$kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+// Explicitly enforce testing database connection so operational DB can never be touched.
+config()->set('database.default', 'mysql');
+config()->set('database.connections.mysql.database', $argv[6]);
+Illuminate\Support\Facades\DB::purge('mysql');
+
+// Synchronize both workers to fire the HTTP request at the exact same moment.
+$targetTs = (float) $argv[7];
+$remainingUs = (int) (($targetTs - microtime(true)) * 1_000_000);
+if ($remainingUs > 0 && $remainingUs < 3_000_000) {
+    usleep($remainingUs);
+}
+
+$request = Illuminate\Http\Request::create('/api/farmer/reminders', 'POST', [
+    'title' => $argv[4],
+    'reminder_type' => 'FERTILIZING',
+    'due_date' => $argv[5],
+    'crop_season_id' => (int) $argv[3],
+]);
+$request->headers->set('Accept', 'application/json');
+$request->headers->set('Authorization', 'Bearer ' . $argv[2]);
+
+$response = $kernel->handle($request);
+$payload = json_decode((string) $response->getContent(), true);
+echo json_encode([
+    'status' => $response->getStatusCode(),
+    'deduplicated' => $payload['deduplicated'] ?? null,
+    'id' => $payload['data']['id'] ?? null,
+    'message' => $payload['message'] ?? null,
+]);
+$kernel->terminate($request, $response);
+PHP;
+
+        $tmpWorker = tempnam(sys_get_temp_dir(), 'meka_rem_worker_');
+        $this->assertNotFalse($tmpWorker);
+        file_put_contents($tmpWorker, $workerCode);
+
+        $basePath = base_path();
+        $targetTs = sprintf('%.6f', microtime(true) + 0.6);
+        $baseEnv = getenv();
+        $env = array_merge(is_array($baseEnv) ? $baseEnv : [], [
+            'APP_ENV' => 'testing',
+            'DB_CONNECTION' => 'mysql',
+            'DB_HOST' => (string) config('database.connections.mysql.host', '127.0.0.1'),
+            'DB_PORT' => (string) config('database.connections.mysql.port', '3306'),
+            'DB_DATABASE' => $testDbName,
+            'DB_USERNAME' => (string) config('database.connections.mysql.username', 'root'),
+            'DB_PASSWORD' => (string) config('database.connections.mysql.password', ''),
+        ]);
+
+        $procs = [];
+        $pipesList = [];
+
+        try {
+            $cmd = [PHP_BINARY, $tmpWorker, $basePath, $plainToken, (string) $seasonId, $title, $dueDate, $testDbName, $targetTs];
+            for ($i = 0; $i < 2; $i++) {
+                $pipes = [];
+                $proc = proc_open($cmd, [
+                    0 => ['pipe', 'r'],
+                    1 => ['pipe', 'w'],
+                    2 => ['pipe', 'w'],
+                ], $pipes, $basePath, $env);
+                $this->assertIsResource($proc);
+                fclose($pipes[0]);
+                $procs[] = $proc;
+                $pipesList[] = $pipes;
+            }
+
+            $results = [];
+            foreach ($procs as $idx => $proc) {
+                $stdout = stream_get_contents($pipesList[$idx][1]);
+                $stderr = stream_get_contents($pipesList[$idx][2]);
+                fclose($pipesList[$idx][1]);
+                fclose($pipesList[$idx][2]);
+                $exitCode = proc_close($proc);
+                $this->assertSame(0, $exitCode, "Worker {$idx} failed: {$stderr}");
+                $decoded = json_decode(trim((string) $stdout), true);
+                $this->assertIsArray($decoded, "Worker {$idx} returned invalid JSON: {$stdout}");
+                $results[] = $decoded;
+            }
+        } finally {
+            @unlink($tmpWorker);
+        }
+
+        $statuses = array_column($results, 'status');
+        sort($statuses);
+        $this->assertSame([200, 201], $statuses, 'Expected one 201 Created and one 200 OK deduplicated: ' . json_encode($results));
+
+        $dedupFlags = array_column($results, 'deduplicated');
+        sort($dedupFlags);
+        $this->assertSame([false, true], $dedupFlags);
+
+        $ids = array_unique(array_column($results, 'id'));
+        $this->assertCount(1, $ids, 'Both concurrent requests must reference the exact same reminder ID.');
+        $this->assertSame(1, FarmerReminder::forFarmer($farmerId)->count(), 'Exactly 1 row must exist in DB.');
+
+        $lockName = FarmerReminderController::buildFarmerLockName($farmerId);
+        $freeRow = DB::connection()->selectOne('SELECT IS_FREE_LOCK(?) AS is_free', [$lockName]);
+        $this->assertSame(1, (int) ($freeRow->is_free ?? 0));
     }
 }

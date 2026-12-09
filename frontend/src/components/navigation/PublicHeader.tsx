@@ -9,7 +9,7 @@ const PRIMARY_NAV_ITEMS: Array<{ label: string; path: string; end?: boolean }> =
   { label: 'Trang chủ', path: '/', end: true },
   { label: 'Về chúng tôi', path: '/about' },
   { label: 'Giải pháp canh tác', path: '/farming-solutions' },
-  { label: 'Meka AI', path: '/farming-solutions/ai' },
+  { label: 'Công cụ nông vụ', path: '/farming-tools' },
   { label: 'Bản đồ nông nghiệp', path: '/map' },
   { label: 'Hỗ trợ đầu ra', path: '/output-support' },
 ]
