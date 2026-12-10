@@ -21,6 +21,7 @@ import {
   type LandmarkSearchCandidate,
   type MapCameraTarget,
 } from '../utils/southernVietnamGeo'
+import { renderCropCatalogIconMarkup } from './cropIconMarkup'
 
 // Default center: Southern Vietnam (ĐBSCL & Đông Nam Bộ)
 const SOUTHERN_VN_CENTER: [number, number] = [10.45, 106.35]
@@ -52,9 +53,44 @@ export interface ProductionAreaMapPickerProps {
   title?: string
   height?: string
   fillHeight?: boolean
+  /** Optional resolved 52-crop catalog slug for the area's primary crop marker badge */
+  markerCropSlug?: string | null
+  /** Optional readable cultivated crop label(s) displayed in the private marker popup */
+  markerCropLabel?: string | null
 }
 
-function createEmeraldPinIcon(): L.DivIcon {
+function escapeMarkerHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function createEmeraldPinIcon(cropSlug?: string | null): L.DivIcon {
+  const cropSvg = cropSlug ? renderCropCatalogIconMarkup(cropSlug, 21) : ''
+
+  if (cropSvg) {
+    const html = `
+      <div style="position: relative; display: flex; flex-direction: column; align-items: center; cursor: pointer; transform: translate(-50%, -100%);">
+        <div style="width: 38px; height: 38px; border-radius: 50% 50% 50% 0; background: #087F5B; transform: rotate(-45deg); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(6,61,44,0.34); border: 2px solid #ffffff;">
+          <div style="width: 28px; height: 28px; border-radius: 50%; background: #ffffff; transform: rotate(45deg); display: flex; align-items: center; justify-content: center; overflow: hidden;">
+            ${cropSvg}
+          </div>
+        </div>
+        <div style="width: 16px; height: 5px; border-radius: 50%; background: rgba(0,0,0,0.28); margin-top: -1px; filter: blur(1px);"></div>
+      </div>
+    `
+    return L.divIcon({
+      html,
+      className: 'mekagreen-custom-pin',
+      iconSize: [38, 44],
+      iconAnchor: [19, 44],
+      popupAnchor: [0, -44],
+    })
+  }
+
   const html = `
     <div style="position: relative; display: flex; flex-direction: column; align-items: center; cursor: pointer; transform: translate(-50%, -100%);">
       <div style="width: 32px; height: 32px; border-radius: 50% 50% 50% 0; background: #087F5B; transform: rotate(-45deg); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(0,0,0,0.35); border: 2px solid #ffffff;">
@@ -83,6 +119,8 @@ export function ProductionAreaMapPicker({
   title,
   height = '320px',
   fillHeight = false,
+  markerCropSlug = null,
+  markerCropLabel = null,
 }: ProductionAreaMapPickerProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
   const mapInstanceRef = useRef<L.Map | null>(null)
@@ -268,22 +306,36 @@ export function ProductionAreaMapPicker({
     }
   }, [isExpanded])
 
-  // Sync Marker when coordinates change
+  // Sync Marker when coordinates or cultivated crop icon change
   useEffect(() => {
     const map = mapInstanceRef.current
     if (!map) return
 
     if (hasCoordinates) {
       const position: [number, number] = [numLat, numLng]
-      const icon = createEmeraldPinIcon()
+      const icon = createEmeraldPinIcon(markerCropSlug)
+      const popupHtml = title
+        ? `<div style="font-family: sans-serif; font-size: 13px; line-height: 1.4;">
+            <strong>${escapeMarkerHtml(title)}</strong>${
+              markerCropLabel
+                ? `<div style="color: #087F5B; font-weight: 600; font-size: 12px; margin-top: 2px;">${escapeMarkerHtml(markerCropLabel)}</div>`
+                : ''
+            }
+            <span style="color: #64748B; font-size: 11px;">${position[0].toFixed(5)}, ${position[1].toFixed(5)}</span>
+          </div>`
+        : null
 
       if (markerRef.current) {
         markerRef.current.setLatLng(position)
+        markerRef.current.setIcon(icon)
+        if (popupHtml) {
+          markerRef.current.bindPopup(popupHtml)
+        }
       } else {
         const marker = L.marker(position, {
           icon,
           draggable: !readOnly,
-          title: title || 'Vị trí tham chiếu vùng trồng',
+          title: markerCropLabel ? `${title || 'Vùng trồng'} — ${markerCropLabel}` : title || 'Vị trí tham chiếu vùng trồng',
         }).addTo(map)
 
         if (!readOnly && onChange) {
@@ -294,13 +346,8 @@ export function ProductionAreaMapPicker({
           })
         }
 
-        if (title) {
-          marker.bindPopup(
-            `<div style="font-family: sans-serif; font-size: 13px;">
-              <strong>${title}</strong><br/>
-              <span style="color: #666; font-size: 11px;">${position[0].toFixed(5)}, ${position[1].toFixed(5)}</span>
-            </div>`,
-          )
+        if (popupHtml) {
+          marker.bindPopup(popupHtml)
         }
 
         markerRef.current = marker
@@ -311,7 +358,7 @@ export function ProductionAreaMapPicker({
         markerRef.current = null
       }
     }
-  }, [hasCoordinates, numLat, numLng, readOnly, title, onChange])
+  }, [hasCoordinates, numLat, numLng, readOnly, title, onChange, markerCropSlug, markerCropLabel])
 
   // Pan camera to selected commune/province (strictly read-only viewport pan; never writes farm GPS)
   useEffect(() => {

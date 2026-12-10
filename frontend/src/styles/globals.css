@@ -159,3 +159,82 @@ html[data-reduced-motion='true'] [data-aos] {
   object-fit: cover;
   object-position: center;
 }
+
+.leaflet-tooltip.mekagreen-province-tooltip {
+  background: #ffffff;
+  border: 1px solid #d5e2db;
+  border-radius: 12px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
+  padding: 8px 10px;
+  color: #0f172a;
+}
+
+.leaflet-tooltip-top.mekagreen-province-tooltip::before {
+  border-top-color: #ffffff;
+}
+
+.leaflet-tooltip-bottom.mekagreen-province-tooltip::before {
+  border-bottom-color: #ffffff;
+}
+
+.mekagreen-map-crop-stack {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+}
+
+.mekagreen-map-crop-chip {
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2px solid #2e7d32;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mekagreen-map-crop-chip--overlap {
+  margin-left: -8px;
+}
+
+.mekagreen-map-crop-overflow {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background: #063d2c;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: -8px;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .mekagreen-map-crop-stack {
+    margin-right: 4px;
+  }
+  .mekagreen-map-crop-chip {
+    width: 22px;
+    height: 22px;
+  }
+  .mekagreen-map-crop-chip svg {
+    width: 15px !important;
+    height: 15px !important;
+  }
+  .mekagreen-map-crop-chip--overlap {
+    margin-left: -7px;
+  }
+  .mekagreen-map-crop-overflow {
+    min-width: 22px;
+    height: 22px;
+    margin-left: -7px;
+    font-size: 10px;
+  }
+}

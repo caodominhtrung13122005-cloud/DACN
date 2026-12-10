@@ -16,6 +16,7 @@ import { PortalKpiCard } from '../../components/portal/PortalKpiCard'
 import { PortalRefreshButton } from '../../components/portal/PortalRefreshButton'
 import { Alert, Button, Input, Modal, Select, Skeleton, Textarea } from '../../components/ui'
 import { useAuth } from '../../features/auth'
+import { CropIconBadge } from '../../features/farming/components/CropIconVisual'
 import {
   FARMING_ACTIVITY_DISPLAY,
   FARMING_ACTIVITY_OPTIONS,
@@ -350,30 +351,40 @@ export function FarmerPlaceholderPage() {
                     key={season.id}
                     className="rounded-xl border border-[#DFE7E2] p-4 hover:bg-[#F5F7F6]/60 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[15px] font-semibold text-[#063D2C]">
-                          {season.season_name}
-                        </span>
-                        <span className="text-[12px] font-medium text-[#087F5B]">
-                          {statusInfo?.label || season.status}
-                        </span>
-                      </div>
-                      <div className="text-[13px] text-[#52645C]">
-                        {season.crop_name}
-                        {season.variety ? ` (${season.variety})` : ''} ·{' '}
-                        {season.production_area_name || 'Chưa rõ vùng trồng'}
-                      </div>
-                      <div className="text-[12px] text-[#52645C]">
-                        Thu hoạch dự kiến:{' '}
-                        <strong className="text-[#172B24]">
-                          {season.expected_harvest_start
-                            ? formatViDate(season.expected_harvest_start)
-                            : 'Chưa cập nhật'}
-                        </strong>
-                        {season.expected_yield_kg
-                          ? ` · Ước tính ${formatKgValue(season.expected_yield_kg)}`
-                          : ''}
+                    <div className="flex items-start gap-3 min-w-0">
+                      <CropIconBadge
+                        crop={{
+                          slug: season.crop_slug,
+                          name: season.crop_name,
+                        }}
+                        size="md"
+                        fallback="sprout"
+                      />
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[15px] font-semibold text-[#063D2C]">
+                            {season.season_name}
+                          </span>
+                          <span className="text-[12px] font-medium text-[#087F5B]">
+                            {statusInfo?.label || season.status}
+                          </span>
+                        </div>
+                        <div className="text-[13px] text-[#52645C]">
+                          {season.crop_name}
+                          {season.variety ? ` (${season.variety})` : ''} ·{' '}
+                          {season.production_area_name || 'Chưa rõ vùng trồng'}
+                        </div>
+                        <div className="text-[12px] text-[#52645C]">
+                          Thu hoạch dự kiến:{' '}
+                          <strong className="text-[#172B24]">
+                            {season.expected_harvest_start
+                              ? formatViDate(season.expected_harvest_start)
+                              : 'Chưa cập nhật'}
+                          </strong>
+                          {season.expected_yield_kg
+                            ? ` · Ước tính ${formatKgValue(season.expected_yield_kg)}`
+                            : ''}
+                        </div>
                       </div>
                     </div>
 
@@ -441,7 +452,16 @@ export function FarmerPlaceholderPage() {
               to="/farmer/seasons"
               className="block rounded-xl bg-[#F5F7F6] border border-[#DFE7E2] hover:border-[#087F5B] p-3.5 transition-colors"
             >
-              <div className="text-[13px] font-semibold text-[#063D2C]">Thu hoạch sắp tới</div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[13px] font-semibold text-[#063D2C]">Thu hoạch sắp tới</div>
+                {dashboard?.attention_items.upcoming_harvest_season?.crop_name && (
+                  <CropIconBadge
+                    crop={{ name: dashboard.attention_items.upcoming_harvest_season.crop_name }}
+                    size="xs"
+                    fallback="none"
+                  />
+                )}
+              </div>
               <p className="text-[13px] text-[#52645C] mt-1">
                 {dashboard?.attention_items.upcoming_harvest_season ? (
                   <>

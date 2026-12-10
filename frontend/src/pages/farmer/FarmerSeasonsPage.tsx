@@ -13,7 +13,6 @@ import {
   Scale,
   ShieldCheck,
   Sparkles,
-  Sprout,
   Trash2,
   Trees,
   TrendingUp,
@@ -28,14 +27,13 @@ import {
   Select,
   Skeleton,
 } from '../../components/ui'
-import { SOUTHERN_CROP_CATALOG } from '../../data/farming/cropCatalog'
 import { PUBLIC_CATEGORIES } from '../../data/farming/publicDataset'
-import { CropCatalogIcon } from '../../features/farming/components/CropCatalogIcon'
+import { CropIconBadge } from '../../features/farming/components/CropIconVisual'
 import {
   SEASON_STATUS_DISPLAY,
   formatViDate,
 } from '../../features/farming/constants/farmerLabels'
-import { normalizeVietnameseSearch } from '../../features/farming/utils/searchUtils'
+import { resolveCropIconVisual } from '../../features/farming/utils/cropIconResolver'
 import type {
   ApiCropSeason,
   ApiPaginationMeta,
@@ -104,18 +102,12 @@ function parsePositiveNum(value: string | number | null | undefined): number | n
 }
 
 function resolveSeasonCropSlug(season: ApiCropSeason): string | null {
-  if (season.crop?.slug) return season.crop.slug
-  const rawName = (season.crop?.common_name || season.crop_name || season.season_name || '').trim()
-  if (!rawName) return null
-  const normalized = normalizeVietnameseSearch(rawName)
-  const exact = SOUTHERN_CROP_CATALOG.find(
-    (entry) => normalizeVietnameseSearch(entry.name) === normalized,
-  )
-  if (exact) return exact.slug
-  const partial = SOUTHERN_CROP_CATALOG.find((entry) =>
-    normalized.includes(normalizeVietnameseSearch(entry.name)),
-  )
-  return partial?.slug ?? null
+  const resolved = resolveCropIconVisual({
+    slug: season.crop?.slug ?? null,
+    name: season.crop?.common_name || season.crop_name || season.season_name,
+    category: season.category,
+  })
+  return resolved.matchKind === 'catalog' ? resolved.iconSlug : null
 }
 
 function validateSeasonDraft(draft: SeasonFormDraft): Record<string, string> {
@@ -828,7 +820,6 @@ export function FarmerSeasonsPage() {
               season.status !== 'CANCELLED' &&
               season.status !== 'COMPLETED' &&
               season.production_area?.status !== 'INACTIVE'
-            const cropSlug = resolveSeasonCropSlug(season)
             const isMenuOpen = openMenuSeasonId === season.id
 
             return (
@@ -840,13 +831,15 @@ export function FarmerSeasonsPage() {
                   {/* Top Row: Crop Icon + Season Name + Area + Status + Overflow Menu */}
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <div className="w-11 h-11 rounded-2xl bg-[#FAFAF7] border border-emerald-900/10 flex items-center justify-center shrink-0">
-                        {cropSlug ? (
-                          <CropCatalogIcon slug={cropSlug} className="w-8 h-8" />
-                        ) : (
-                          <Sprout className="w-5 h-5 text-[#087F5B]" aria-hidden="true" />
-                        )}
-                      </div>
+                      <CropIconBadge
+                        crop={{
+                          slug: season.crop?.slug ?? null,
+                          name: season.crop?.common_name || season.crop_name,
+                          category: season.category,
+                        }}
+                        size="md"
+                        fallback="sprout"
+                      />
 
                       <div className="min-w-0 space-y-1 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -1106,16 +1099,27 @@ export function FarmerSeasonsPage() {
       >
         {viewingSeason && (
           <div className="space-y-4 text-sm">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={SEASON_STATUS_DISPLAY[viewingSeason.status].variant} size="sm">
-                {SEASON_STATUS_DISPLAY[viewingSeason.status].label}
-              </Badge>
-              <Badge variant={viewingSeason.is_stats_public ? 'success' : 'neutral'} size="sm">
-                {viewingSeason.is_stats_public ? 'Chia sẻ thống kê công khai' : 'Thống kê riêng tư'}
-              </Badge>
-              <span className="text-xs text-[var(--color-text-muted)]">
-                {resolveCategoryLabel(viewingSeason.category)}
-              </span>
+            <div className="flex items-center gap-3">
+              <CropIconBadge
+                crop={{
+                  slug: viewingSeason.crop?.slug ?? null,
+                  name: viewingSeason.crop?.common_name || viewingSeason.crop_name,
+                  category: viewingSeason.category,
+                }}
+                size="md"
+                fallback="sprout"
+              />
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <Badge variant={SEASON_STATUS_DISPLAY[viewingSeason.status].variant} size="sm">
+                  {SEASON_STATUS_DISPLAY[viewingSeason.status].label}
+                </Badge>
+                <Badge variant={viewingSeason.is_stats_public ? 'success' : 'neutral'} size="sm">
+                  {viewingSeason.is_stats_public ? 'Chia sẻ thống kê công khai' : 'Thống kê riêng tư'}
+                </Badge>
+                <span className="text-xs text-[var(--color-text-muted)]">
+                  {resolveCategoryLabel(viewingSeason.category)}
+                </span>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-[var(--radius-md,8px)] bg-slate-50 border border-slate-200 p-3.5 text-xs">

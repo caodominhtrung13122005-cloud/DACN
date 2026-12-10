@@ -23,6 +23,12 @@ import {
   PublicProvinceListContent,
   type PublicMapFilterChip,
 } from '../../features/farming/components/PublicMapParts'
+import { renderCropCatalogIconMarkup } from '../../features/farming/components/cropIconMarkup'
+import {
+  getProvinceCropIconInputs,
+  selectDistinctCropIcons,
+} from '../../features/farming/utils/cropIconResolver'
+import { formatKgValue } from '../../utils/apiError'
 import {
   formatHarvestMonthLabel,
   getProvinceMetricSummaryForMode,
@@ -83,16 +89,36 @@ function buildProvinceMarkerIcon(
     province.province_code,
     province.province_name
   )
+  const shortName = displayName.replace(/^(Tỉnh|Thành phố)\s+/i, '')
   const metric = getProvinceMetricSummaryForMode(province, viewMode)
-  const label = metric ? `${displayName} • ${metric}` : displayName
+  const compactMetric = metric ? metric.split('•')[0].trim() : ''
+  const desktopLabel = metric ? `${displayName} • ${metric}` : displayName
+  const mobileLabel = compactMetric ? `${shortName} · ${compactMetric}` : shortName
   const ring = isSelected
     ? 'ring-3 ring-[#2E7D32]/35 scale-105'
     : 'hover:scale-105'
 
+  // Real crop icons from disclosed API data only (max 3 distinct crops + "+N"); none => neutral label-only pill
+  const selection = selectDistinctCropIcons(getProvinceCropIconInputs(province, viewMode), 3)
+  const chipsHtml = selection.visible
+    .map(
+      (chip, idx) =>
+        `<span class="mekagreen-map-crop-chip${idx > 0 ? ' mekagreen-map-crop-chip--overlap' : ''}">${renderCropCatalogIconMarkup(chip.iconSlug, 19)}</span>`,
+    )
+    .join('')
+  const overflowHtml =
+    selection.overflowCount > 0
+      ? `<span class="mekagreen-map-crop-overflow">+${selection.overflowCount}</span>`
+      : ''
+  const hasIcons = selection.visible.length > 0
+  const iconsBlock = hasIcons
+    ? `<span class="mekagreen-map-crop-stack">${chipsHtml}${overflowHtml}</span>`
+    : ''
+
   const html = `
-    <div class="inline-flex flex-col items-center cursor-pointer transition-transform duration-150 ${ring}">
-      <div class="px-2.5 py-1 rounded-full bg-[#2E7D32] text-white border-2 border-white shadow-md whitespace-nowrap text-[11px] font-semibold leading-none">
-        ${escapeHtml(label)}
+    <div style="position:absolute;left:0;top:0;transform:translate(-50%,-100%);" class="inline-flex flex-col items-center cursor-pointer transition-transform duration-150 ${ring}">
+      <div class="inline-flex items-center ${hasIcons ? 'pl-1 pr-2.5 sm:pr-3 py-0.5 sm:py-1' : 'px-2 sm:px-2.5 py-0.5 sm:py-1'} rounded-full bg-[#2E7D32] text-white border-2 border-white shadow-md whitespace-nowrap text-[10.5px] sm:text-[11px] font-semibold leading-none">
+        ${iconsBlock}<span class="hidden sm:inline">${escapeHtml(desktopLabel)}</span><span class="sm:hidden">${escapeHtml(mobileLabel)}</span>
       </div>
       <div class="w-2 h-2 bg-[#2E7D32] rotate-45 -mt-1 border-r border-b border-white"></div>
     </div>
@@ -101,11 +127,36 @@ function buildProvinceMarkerIcon(
   return L.divIcon({
     html,
     className: 'mekagreen-province-stat-marker',
-    iconSize: [160, 32],
-    iconAnchor: [80, 30],
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
     popupAnchor: [0, -28],
   })
 }
+
+function buildProvinceTooltipHtml(
+  province: PublicMapProvinceEntry,
+  viewMode: PublicMapViewMode,
+  displayName: string
+): string {
+  const selection = selectDistinctCropIcons(getProvinceCropIconInputs(province, viewMode), 3)
+  if (selection.all.length === 0) {
+    return `<strong>${escapeHtml(displayName)}</strong>`
+  }
+  const unit = viewMode === 'supply' ? 'tin' : 'vụ'
+  const rows = selection.all
+    .slice(0, 6)
+    .map((c) => {
+      const kg = c.totalSecondaryWeight > 0 ? ` • ${formatKgValue(String(c.totalSecondaryWeight))}` : ''
+      return `<div style="display:flex;align-items:center;gap:6px;margin-top:4px;"><span style="width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;">${renderCropCatalogIconMarkup(c.iconSlug, 18)}</span><span style="font-weight:600;">${escapeHtml(c.label)}</span><span style="color:#52645C;">${c.totalWeight} ${unit}${escapeHtml(kg)}</span></div>`
+    })
+    .join('')
+  const more =
+    selection.all.length > 6
+      ? `<div style="margin-top:4px;color:#52645C;">+${selection.all.length - 6} loại khác</div>`
+      : ''
+  return `<div><strong>${escapeHtml(displayName)}</strong>${rows}${more}</div>`
+}
+
 
 export function MapPage() {
   const { user } = useAuth()
@@ -649,6 +700,13 @@ export function MapPage() {
         ),
         title: displayName,
       }).addTo(map)
+
+      marker.bindTooltip(buildProvinceTooltipHtml(province, viewMode, displayName), {
+        direction: 'top',
+        offset: [0, -34],
+        opacity: 0.98,
+        className: 'mekagreen-province-tooltip',
+      })
 
       marker.on('click', () => {
         handleOpenProvinceRef.current(province.province_code)

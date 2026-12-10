@@ -27,11 +27,18 @@ import {
   Skeleton,
 } from '../../components/ui'
 import { matchesSearchQuery } from '../../features/farming/utils/searchUtils'
+import { CropIconStack } from '../../features/farming/components/CropIconVisual'
+import {
+  resolveProductionAreaVisual,
+  type WeightedCropIconInput,
+} from '../../features/farming/utils/cropIconResolver'
+import type { ApiCropSeason } from '../../features/farming/types/apiContract'
 import {
   formatAreaLocationLabel,
   formatAreaValueDisplay,
   isLegacyAreaOverLimit,
 } from '../../features/farming/utils/productionAreaUtils'
+import { cropSeasonService } from '../../services/api/cropSeasonService'
 import { productionAreaService } from '../../services/api/productionAreaService'
 import type { ProductionArea } from '../../types/productionArea'
 
@@ -116,8 +123,64 @@ async function fetchAllProductionAreas(): Promise<LoadedDatasetState> {
   }
 }
 
+async function fetchAllFarmerSeasonsForIcons(): Promise<ApiCropSeason[]> {
+  const firstPage = await cropSeasonService.getSeasons({ page: 1, per_page: API_FETCH_PER_PAGE })
+  const collected: ApiCropSeason[] = [...firstPage.data]
+  const lastPage = Math.max(1, firstPage.meta?.last_page ?? 1)
+  const cappedLastPage = Math.min(lastPage, API_MAX_PAGES)
+
+  if (cappedLastPage > 1) {
+    const remainingPages: number[] = []
+    for (let page = 2; page <= cappedLastPage; page += 1) {
+      remainingPages.push(page)
+    }
+
+    const settled = await Promise.allSettled(
+      remainingPages.map((page) =>
+        cropSeasonService.getSeasons({ page, per_page: API_FETCH_PER_PAGE }),
+      ),
+    )
+
+    const seenIds = new Set(collected.map((item) => item.id))
+    for (const outcome of settled) {
+      if (outcome.status === 'fulfilled') {
+        for (const item of outcome.value.data) {
+          if (!seenIds.has(item.id)) {
+            seenIds.add(item.id)
+            collected.push(item)
+          }
+        }
+      }
+    }
+  }
+
+  return collected
+}
+
+function buildAreaCropInputsByAreaId(
+  seasons: ApiCropSeason[],
+): Map<number, WeightedCropIconInput[]> {
+  const grouped = new Map<number, WeightedCropIconInput[]>()
+  for (const season of seasons) {
+    if (season.status === 'CANCELLED') continue
+    const areaId = Number(season.production_area_id)
+    if (!Number.isFinite(areaId) || areaId <= 0) continue
+
+    const list = grouped.get(areaId) ?? []
+    list.push({
+      slug: season.crop?.slug ?? null,
+      name: season.crop?.common_name || season.crop_name,
+      category: season.category,
+      weight: season.status === 'COMPLETED' ? 1 : 3,
+    })
+    grouped.set(areaId, list)
+  }
+  return grouped
+}
+
 export function ProductionAreaListPage() {
   const [areas, setAreas] = useState<ProductionArea[]>([])
+  const [seasons, setSeasons] = useState<ApiCropSeason[]>([])
   const [totalExpectedCount, setTotalExpectedCount] = useState(0)
   const [isIncompleteDataset, setIsIncompleteDataset] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -132,6 +195,17 @@ export function ProductionAreaListPage() {
   const executeLoad = useCallback(async () => {
     const requestId = requestSeqRef.current + 1
     requestSeqRef.current = requestId
+
+    // Hydrate area crop icons in background across bounded pages (max 10 pages = 1,000 seasons, zero N+1)
+    void fetchAllFarmerSeasonsForIcons()
+      .then((allSeasons) => {
+        if (requestSeqRef.current === requestId) {
+          setSeasons(allSeasons)
+        }
+      })
+      .catch(() => {
+        // Non-blocking: falls back cleanly to name hint / Trees icon if seasons fail
+      })
 
     try {
       const result = await fetchAllProductionAreas()
@@ -155,6 +229,16 @@ export function ProductionAreaListPage() {
     let cancelled = false
     const requestId = requestSeqRef.current + 1
     requestSeqRef.current = requestId
+
+    void fetchAllFarmerSeasonsForIcons()
+      .then((allSeasons) => {
+        if (!cancelled && requestSeqRef.current === requestId) {
+          setSeasons(allSeasons)
+        }
+      })
+      .catch(() => {
+        // Non-blocking: falls back cleanly to name hint / Trees icon if seasons fail
+      })
 
     void fetchAllProductionAreas()
       .then((result) => {
@@ -200,6 +284,11 @@ export function ProductionAreaListPage() {
     setStatusFilter('ALL')
     setCurrentPage(1)
   }
+
+  const areaCropInputsByAreaId = useMemo(
+    () => buildAreaCropInputsByAreaId(seasons),
+    [seasons],
+  )
 
   const filteredAreas = useMemo(() => {
     return areas.filter((area) => {
@@ -520,8 +609,22 @@ export function ProductionAreaListPage() {
               const hasGps = Boolean(area.exact_latitude && area.exact_longitude)
               const hasGpsMismatch = Boolean(area.gps_mismatch_warning)
               const hasOversizedLegacyArea = isLegacyAreaOverLimit(area.area_value, area.area_unit)
-              const AreaIcon = isActive ? Sprout : Trees
               const secondaryArea = formatAreaSecondaryEquivalent(area.area_value, area.area_unit)
+              const areaCropInputs = areaCropInputsByAreaId.get(area.id) ?? []
+              const areaVisual = resolveProductionAreaVisual(area.name, areaCropInputs, 3)
+              const areaCropSelection = areaVisual.selection
+              const areaCropSummaryLabel =
+                areaVisual.source === 'seasons' && areaCropSelection.visible.length > 0
+                  ? `${areaCropSelection.visible.map((item) => item.label).join(', ')}${
+                      areaCropSelection.overflowCount > 0
+                        ? ` +${areaCropSelection.overflowCount}`
+                        : ''
+                    }`
+                  : null
+              const areaIconTitleOverride =
+                areaVisual.source === 'area_name_hint' && areaVisual.hintCropName
+                  ? `${areaVisual.hintCropName} (minh họa theo tên vùng trồng — chưa có mùa vụ)`
+                  : undefined
 
               if (viewMode === 'list') {
                 return (
@@ -532,15 +635,14 @@ export function ProductionAreaListPage() {
                   >
                     <CardContent className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                       <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                        <div
-                          className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
-                            isActive
-                              ? 'bg-[#E8F5EC] text-[#087F5B] border border-[#CBEAD5]'
-                              : 'bg-slate-100 text-slate-500 border border-slate-200'
-                          }`}
-                        >
-                          <AreaIcon className="w-5 h-5" aria-hidden="true" />
-                        </div>
+                        <CropIconStack
+                          items={areaVisual.items}
+                          maxIcons={3}
+                          size="md"
+                          fallback="trees"
+                          muted={!isActive}
+                          titleOverride={areaIconTitleOverride}
+                        />
                         <div className="min-w-0 space-y-1 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <h2 className="font-heading font-bold text-base text-[#063D2C]">
@@ -559,6 +661,11 @@ export function ProductionAreaListPage() {
                             <MapPin className="w-4 h-4 shrink-0 text-[#087F5B]" aria-hidden="true" />
                             <span>{formatAreaLocationLabel(area)}</span>
                           </p>
+                          {areaCropSummaryLabel && (
+                            <p className="text-xs font-medium text-[#087F5B] truncate">
+                              Cây trồng: {areaCropSummaryLabel}
+                            </p>
+                          )}
                           {(hasGpsMismatch || hasOversizedLegacyArea) && (
                             <div className="flex flex-wrap gap-2 pt-1">
                               {hasGpsMismatch && (
@@ -625,32 +732,70 @@ export function ProductionAreaListPage() {
                 >
                   <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
                     <div className="space-y-4">
-                      {/* Header: Icon + Name + Status + Location */}
+                      {/* Header: Icon(s) + Name + Status + Location */}
                       <div className="space-y-2.5">
-                        <div className="flex items-start justify-between gap-2.5">
-                          <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <div
-                              className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
-                                isActive
-                                  ? 'bg-[#E8F5EC] text-[#087F5B] border border-[#CBEAD5]'
-                                  : 'bg-slate-100 text-slate-500 border border-slate-200'
-                              }`}
-                            >
-                              <AreaIcon className="w-5 h-5" aria-hidden="true" />
+                        {areaCropSelection.visible.length > 1 ? (
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <CropIconStack
+                                items={areaVisual.items}
+                                maxIcons={3}
+                                size="sm"
+                                fallback="trees"
+                                muted={!isActive}
+                                titleOverride={areaIconTitleOverride}
+                              />
+                              <Badge
+                                variant={isActive ? 'success' : 'neutral'}
+                                size="sm"
+                                className="shrink-0"
+                              >
+                                {isActive ? 'Đang hoạt động' : 'Tạm ngưng'}
+                              </Badge>
                             </div>
-                            <h2 className="font-heading font-bold text-base sm:text-[17px] text-[#063D2C] leading-snug break-words min-w-0">
-                              {area.name}
-                            </h2>
+                            <div className="min-w-0">
+                              <h2 className="font-heading font-bold text-base sm:text-[17px] text-[#063D2C] leading-snug break-words">
+                                {area.name}
+                              </h2>
+                              {areaCropSummaryLabel && (
+                                <p className="text-xs font-medium text-[#087F5B] truncate mt-0.5">
+                                  {areaCropSummaryLabel}
+                                </p>
+                              )}
+                            </div>
                           </div>
+                        ) : (
+                          <div className="flex items-start justify-between gap-2.5">
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                              <CropIconStack
+                                items={areaVisual.items}
+                                maxIcons={3}
+                                size="md"
+                                fallback="trees"
+                                muted={!isActive}
+                                titleOverride={areaIconTitleOverride}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <h2 className="font-heading font-bold text-base sm:text-[17px] text-[#063D2C] leading-snug break-words min-w-0">
+                                  {area.name}
+                                </h2>
+                                {areaCropSummaryLabel && (
+                                  <p className="text-xs font-medium text-[#087F5B] truncate mt-0.5">
+                                    {areaCropSummaryLabel}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
 
-                          <Badge
-                            variant={isActive ? 'success' : 'neutral'}
-                            size="sm"
-                            className="shrink-0"
-                          >
-                            {isActive ? 'Đang hoạt động' : 'Tạm ngưng'}
-                          </Badge>
-                        </div>
+                            <Badge
+                              variant={isActive ? 'success' : 'neutral'}
+                              size="sm"
+                              className="shrink-0"
+                            >
+                              {isActive ? 'Đang hoạt động' : 'Tạm ngưng'}
+                            </Badge>
+                          </div>
+                        )}
 
                         <p className="text-sm text-slate-600 flex items-start gap-1.5 leading-snug">
                           <MapPin

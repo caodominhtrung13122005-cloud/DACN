@@ -32,9 +32,14 @@ import {
 } from '../../components/ui'
 import type { BadgeVariant } from '../../components/ui'
 import { GpsMismatchWarningBanner } from '../../features/farming/components/GpsMismatchWarningBanner'
+import { CropIconBadge, CropIconStack } from '../../features/farming/components/CropIconVisual'
 import { ProductionAreaMapPicker } from '../../features/farming/components/ProductionAreaMapPicker'
 import { useSouthernProvinces } from '../../features/farming/hooks/useSouthernProvinces'
 import type { ApiCropSeason, SeasonStatus } from '../../features/farming/types/apiContract'
+import {
+  selectDistinctCropIcons,
+  type WeightedCropIconInput,
+} from '../../features/farming/utils/cropIconResolver'
 import {
   AREA_STATUS_OPTIONS,
   AREA_UNIT_OPTIONS,
@@ -318,6 +323,30 @@ export function ProductionAreaDetailPage() {
   const showOversizedAreaAlert = Boolean(
     productionArea && isLegacyAreaOverLimit(productionArea.area_value, productionArea.area_unit),
   )
+
+  const areaCropInputs = useMemo<WeightedCropIconInput[]>(() => {
+    return seasons
+      .filter((season) => season.status !== 'CANCELLED')
+      .map((season) => ({
+        slug: season.crop?.slug ?? null,
+        name: season.crop?.common_name || season.crop_name,
+        category: season.category,
+        weight: season.status === 'COMPLETED' ? 1 : 3,
+      }))
+  }, [seasons])
+
+  const areaCropSelection = useMemo(
+    () => selectDistinctCropIcons(areaCropInputs, 3),
+    [areaCropInputs],
+  )
+
+  const primaryMapCropSlug = areaCropSelection.visible[0]?.iconSlug ?? null
+  const areaCropSummaryLabel =
+    areaCropSelection.visible.length > 0
+      ? `${areaCropSelection.visible.map((item) => item.label).join(', ')}${
+          areaCropSelection.overflowCount > 0 ? ` +${areaCropSelection.overflowCount}` : ''
+        }`
+      : null
 
   // Modal Edit computed state
   const editSelectedProvince = useMemo(
@@ -608,19 +637,34 @@ export function ProductionAreaDetailPage() {
         </Link>
 
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--color-text-primary)] tracking-tight break-words">
-                {productionArea.name}
-              </h1>
-              <Badge variant={isActive ? 'success' : 'neutral'} size="md">
-                {isActive ? 'Đang hoạt động' : 'Tạm ngưng'}
-              </Badge>
+          <div className="flex items-start gap-3.5 min-w-0">
+            <CropIconStack
+              items={areaCropInputs}
+              maxIcons={3}
+              size="md"
+              fallback="trees"
+              muted={!isActive}
+              className="mt-0.5"
+            />
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--color-text-primary)] tracking-tight break-words">
+                  {productionArea.name}
+                </h1>
+                <Badge variant={isActive ? 'success' : 'neutral'} size="md">
+                  {isActive ? 'Đang hoạt động' : 'Tạm ngưng'}
+                </Badge>
+              </div>
+              <p className="text-sm text-[var(--color-text-muted)] flex items-center gap-1.5">
+                <MapPin className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+                <span>{locationDisplay}</span>
+              </p>
+              {areaCropSummaryLabel && (
+                <p className="text-xs font-semibold text-[#087F5B]">
+                  Cây đang canh tác: {areaCropSummaryLabel}
+                </p>
+              )}
             </div>
-            <p className="text-sm text-[var(--color-text-muted)] flex items-center gap-1.5">
-              <MapPin className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
-              <span>{locationDisplay}</span>
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -858,25 +902,36 @@ export function ProductionAreaDetailPage() {
                     key={season.id}
                     className="p-4 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
                   >
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-sm sm:text-base text-[var(--color-text-primary)]">
-                          {season.season_name}
-                        </span>
-                        <Badge variant={statusMeta.variant} size="sm">
-                          {statusMeta.label}
-                        </Badge>
-                      </div>
-                      {cropTitle && (
-                        <p className="text-xs sm:text-sm text-[var(--color-text-secondary)]">
-                          Cây trồng: <span className="font-medium">{cropTitle}</span>
+                    <div className="flex items-start gap-3 min-w-0">
+                      <CropIconBadge
+                        crop={{
+                          slug: season.crop?.slug ?? null,
+                          name: season.crop?.common_name || season.crop_name,
+                          category: season.category,
+                        }}
+                        size="md"
+                        fallback="sprout"
+                      />
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-sm sm:text-base text-[var(--color-text-primary)]">
+                            {season.season_name}
+                          </span>
+                          <Badge variant={statusMeta.variant} size="sm">
+                            {statusMeta.label}
+                          </Badge>
+                        </div>
+                        {cropTitle && (
+                          <p className="text-xs sm:text-sm text-[var(--color-text-secondary)]">
+                            Cây trồng: <span className="font-medium">{cropTitle}</span>
+                          </p>
+                        )}
+                        <p className="text-xs text-[var(--color-text-muted)]">
+                          Bắt đầu: {formatDateVi(season.start_date)} • Dự kiến thu hoạch:{' '}
+                          {formatDateVi(season.expected_harvest_start)} –{' '}
+                          {formatDateVi(season.expected_harvest_end)}
                         </p>
-                      )}
-                      <p className="text-xs text-[var(--color-text-muted)]">
-                        Bắt đầu: {formatDateVi(season.start_date)} • Dự kiến thu hoạch:{' '}
-                        {formatDateVi(season.expected_harvest_start)} –{' '}
-                        {formatDateVi(season.expected_harvest_end)}
-                      </p>
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1015,7 +1070,9 @@ export function ProductionAreaDetailPage() {
                       latitude={productionArea.exact_latitude}
                       longitude={productionArea.exact_longitude}
                       readOnly
-                      title="Vị trí khu vườn đã lưu"
+                      title={productionArea.name}
+                      markerCropSlug={primaryMapCropSlug}
+                      markerCropLabel={areaCropSummaryLabel}
                       height="260px"
                     />
                   )}
@@ -1485,7 +1542,9 @@ export function ProductionAreaDetailPage() {
                     }}
                     centerCommune={editMapCameraTarget}
                     focusTrigger={editMapFocusTrigger}
-                    title="Vị trí tham chiếu vùng trồng"
+                    title={editName.trim() || productionArea.name}
+                    markerCropSlug={primaryMapCropSlug}
+                    markerCropLabel={areaCropSummaryLabel}
                     height="270px"
                   />
                 </div>

@@ -33,6 +33,8 @@ import type {
 import type { PublicMapErrorInfo } from '../../../services/api/publicMapService'
 import { formatKgValue } from '../../../utils/apiError'
 import { normalizeVietnameseSearchText } from '../utils/southernVietnamGeo'
+import { CropIconBadge, CropIconStack } from './CropIconVisual'
+import { getProvinceCropIconInputs, selectDistinctCropIcons } from '../utils/cropIconResolver'
 import {
   formatHaValue,
   formatHarvestMonthLabel,
@@ -405,7 +407,14 @@ export function PublicMapSearchBar({
                           }`}
                         >
                           <span className="flex items-center gap-2.5 min-w-0">
-                            <Sprout className="w-4 h-4 text-[var(--color-brand-primary)] shrink-0" aria-hidden="true" />
+                            <CropIconBadge
+                              crop={{
+                                name: item.label,
+                                category: item.kind !== 'province' ? item.categoryKey : null,
+                              }}
+                              size="xs"
+                              fallback="sprout"
+                            />
                             <span className="truncate font-medium">{item.label}</span>
                           </span>
                           {item.subtitle && (
@@ -799,6 +808,10 @@ export function PublicProvinceListContent({
           const hasSupplyPresence =
             viewMode === 'supply' && !disclosed && Boolean(presenceByCode?.has(prov.code))
           const isSelected = selectedProvinceCode === prov.code
+          const listCropInputs = getProvinceCropIconInputs(entry, viewMode)
+          const listCropNames = selectDistinctCropIcons(listCropInputs, 3)
+            .visible.map((c) => c.label)
+            .join(', ')
 
           return (
             <li key={prov.code}>
@@ -827,14 +840,13 @@ export function PublicProvinceListContent({
                     <span className="text-[13px] font-semibold truncate block">{prov.name}</span>
                     {!loadingStats &&
                       !hasError &&
-                      viewMode === 'supply' &&
                       disclosed &&
-                      (entry?.published_supply_stats.crops?.length ?? 0) > 0 && (
-                        <span className="text-[11px] text-slate-500 truncate block">
-                          {entry!.published_supply_stats
-                            .crops!.slice(0, 3)
-                            .map((c) => c.crop_name)
-                            .join(', ')}
+                      listCropInputs.length > 0 && (
+                        <span className="mt-1 flex items-center gap-1.5 min-w-0">
+                          <CropIconStack items={listCropInputs} size="xs" maxIcons={3} fallback="none" />
+                          <span className="text-[11px] text-slate-500 truncate">
+                            {listCropNames}
+                          </span>
                         </span>
                       )}
                   </div>
@@ -1101,7 +1113,14 @@ export function PublicProvinceDetailContent({
                       key={crop.crop_key}
                       className="py-1.5 flex items-center justify-between gap-2 text-xs"
                     >
-                      <span className="font-semibold text-slate-800 truncate">{crop.crop_name}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <CropIconBadge
+                          crop={{ cropKey: crop.crop_key, name: crop.crop_name, category: crop.category }}
+                          size="sm"
+                          fallback="sprout"
+                        />
+                        <span className="font-semibold text-slate-800 truncate">{crop.crop_name}</span>
+                      </span>
                       <span className="text-[var(--color-brand-dark)] font-semibold shrink-0 tabular-nums">
                         {crop.listings_count} tin • {formatKgValue(crop.available_quantity_kg)}
                       </span>
@@ -1118,9 +1137,10 @@ export function PublicProvinceDetailContent({
                   {buyerCropNames.slice(0, 6).map((cropName) => (
                     <span
                       key={cropName}
-                      className="text-[11px] font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200/80 pl-1 pr-2 py-0.5 rounded-full"
                     >
-                      {cropName}
+                      <CropIconBadge crop={{ name: cropName }} size="xs" fallback="none" />
+                      <span>{cropName}</span>
                     </span>
                   ))}
                 </div>
@@ -1225,7 +1245,14 @@ export function PublicProvinceDetailContent({
                         key={crop.crop_key}
                         className="py-1.5 flex items-center justify-between gap-2 text-xs"
                       >
-                        <span className="font-medium text-slate-800 truncate">{crop.crop_name}</span>
+                        <span className="flex items-center gap-2 min-w-0">
+                          <CropIconBadge
+                            crop={{ cropKey: crop.crop_key, name: crop.crop_name, category: crop.category }}
+                            size="sm"
+                            fallback="sprout"
+                          />
+                          <span className="font-medium text-slate-800 truncate">{crop.crop_name}</span>
+                        </span>
                         <span className="text-[var(--color-brand-dark)] font-semibold shrink-0">
                           {crop.seasons_count} vụ • {formatKgValue(crop.expected_yield_kg)}
                         </span>
