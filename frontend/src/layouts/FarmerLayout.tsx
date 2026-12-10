@@ -19,13 +19,13 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   SearchCheck,
-  Sparkles,
   Trees,
   User,
   type LucideIcon,
 } from 'lucide-react'
 import { ChangePasswordModal } from '../components/auth/ChangePasswordModal'
 import { MekaAiFloatingWidget } from '../components/meka-ai/MekaAiFloatingWidget'
+import { NotificationBell } from '../components/portal/NotificationBell'
 import { getPortalUserInitials } from '../components/portal/portalUtils'
 import { Drawer } from '../components/ui'
 import { useAuth } from '../features/auth'
@@ -295,18 +295,31 @@ export function FarmerLayout() {
             }}
             className="min-h-[42px] w-full flex items-center justify-center rounded-xl bg-[#E6F3EB] hover:bg-[#D7EEDF] text-[#087F5B] border border-[#DFE7E2] transition-colors cursor-pointer"
           >
-            <Sparkles className="w-[18px] h-[18px]" aria-hidden="true" />
+            <img
+              src="/images/farming/ai-mascot-left.webp"
+              alt="Meka AI"
+              className="w-7 h-7 object-contain"
+            />
           </button>
         ) : (
           <div className="rounded-xl bg-[#E6F3EB] border border-[#DFE7E2] p-3.5 space-y-2.5">
-            <div>
-              <div className="text-[15px] font-semibold text-[#063D2C] leading-tight flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
-                <span>Meka AI</span>
+            <div className="flex items-center gap-2.5">
+              <span className="w-9 h-9 rounded-full bg-white border border-[#DFE7E2] flex items-center justify-center overflow-hidden shrink-0">
+                <img
+                  src="/images/farming/ai-mascot-left.webp"
+                  alt=""
+                  aria-hidden="true"
+                  className="w-8 h-8 object-contain translate-y-0.5"
+                />
+              </span>
+              <div className="min-w-0">
+                <div className="text-[14.5px] font-bold text-[#063D2C] leading-tight">
+                  Meka AI
+                </div>
+                <p className="text-[11.5px] text-[#52645C] mt-0.5 leading-snug">
+                  Hỗ trợ chăm sóc cây trồng
+                </p>
               </div>
-              <p className="text-[12px] text-[#52645C] mt-1 leading-snug">
-                Hỗ trợ chăm sóc cây trồng
-              </p>
             </div>
             <button
               type="button"
@@ -453,7 +466,8 @@ export function FarmerLayout() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            <NotificationBell idPrefix="farmer" />
             <div className="relative" ref={userMenuRef}>
               <button
                 type="button"

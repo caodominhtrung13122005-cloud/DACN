@@ -22,6 +22,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { ChangePasswordModal } from '../components/auth/ChangePasswordModal'
+import { NotificationBell } from '../components/portal/NotificationBell'
 import { getPortalUserInitials } from '../components/portal/portalUtils'
 import { Drawer } from '../components/ui'
 import { useAuth } from '../features/auth'
@@ -424,8 +425,9 @@ export function AdminLayout() {
             </nav>
           </div>
 
-          {/* Topbar Right: Admin User Profile */}
-          <div className="flex items-center gap-3 shrink-0">
+          {/* Topbar Right: Notifications + Admin User Profile */}
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            <NotificationBell idPrefix="admin" />
             <div ref={userMenuRef} className="relative">
               <button
                 type="button"

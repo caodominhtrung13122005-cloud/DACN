@@ -133,7 +133,9 @@ export function KnowledgeSearchSection({
   const handleCategorySelect = (category: CropCategoryKey) => {
     onSelectCategory(category)
     setVisibleCount(INITIAL_VISIBLE_COUNT)
-    setActiveCropSlug(null)
+    if (selectedCropSlug === undefined) {
+      setInternalSelectedSlug(null)
+    }
     setShowAiComingSoonNotice(false)
     if (hasSearchQuery) {
       onSearchChange('')

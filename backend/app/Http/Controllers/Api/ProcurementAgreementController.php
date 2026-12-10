@@ -10,6 +10,7 @@ use App\Http\Resources\ContactAccessLogResource;
 use App\Http\Resources\ProcurementAgreementResource;
 use App\Models\ProcurementAgreement;
 use App\Services\ContactAccessService;
+use App\Services\PortalNotificationService;
 use App\Services\ProcurementAgreementService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
@@ -23,7 +24,8 @@ class ProcurementAgreementController extends Controller
 {
     public function __construct(
         private readonly ProcurementAgreementService $agreementService,
-        private readonly ContactAccessService $contactAccessService
+        private readonly ContactAccessService $contactAccessService,
+        private readonly PortalNotificationService $notificationService
     ) {}
 
     /**
@@ -110,6 +112,7 @@ class ProcurementAgreementController extends Controller
 
         try {
             $result = $this->agreementService->confirmForParty($agreement, $actor);
+            $this->notificationService->notifyAgreementConfirmed($result['agreement'], $actor, (bool) $result['fully_confirmed']);
 
             Log::info('Party confirmed procurement agreement', [
                 'actor_id' => $actor->id,
@@ -159,6 +162,7 @@ class ProcurementAgreementController extends Controller
                 (string) $request->validated('cancellation_reason'),
                 $request->validated('cancellation_note')
             );
+            $this->notificationService->notifyAgreementCancelled($updated, $actor);
 
             Log::info('Party cancelled pending procurement agreement', [
                 'actor_id' => $actor->id,
@@ -197,6 +201,7 @@ class ProcurementAgreementController extends Controller
 
         try {
             $result = $this->agreementService->completeForParty($agreement, $actor);
+            $this->notificationService->notifyAgreementCompleted($result['agreement'], $actor, (bool) $result['fully_completed']);
 
             Log::info('Party confirmed completion of procurement agreement', [
                 'actor_id' => $actor->id,

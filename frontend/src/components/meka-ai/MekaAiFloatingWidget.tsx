@@ -8,12 +8,10 @@ import {
   History,
   ImagePlus,
   Maximize2,
-  MessageSquare,
   Minimize2,
   Plus,
   RefreshCw,
   Send,
-  Sprout,
   X,
 } from 'lucide-react'
 import { useAuth } from '../../features/auth'
@@ -233,23 +231,28 @@ export function MekaAiFloatingWidget({
           role="dialog"
           aria-modal="false"
           aria-label="Cửa sổ trò chuyện Meka AI"
-          className={`fixed sm:static inset-x-2 bottom-2 top-16 sm:inset-auto sm:mb-3 flex flex-col bg-white border border-[#CBD5E1] rounded-xl shadow-[0_20px_25px_-5px_rgba(0,0,0,0.12),0_8px_10px_-6px_rgba(0,0,0,0.08)] overflow-hidden transition-[width] duration-200 ${
+          className={`fixed sm:static inset-x-2 bottom-2 top-16 sm:inset-auto sm:mb-3 flex flex-col bg-white border border-[#DFE7E2] rounded-2xl shadow-[0_20px_32px_-8px_rgba(6,61,44,0.18),0_8px_12px_-6px_rgba(6,61,44,0.08)] overflow-hidden transition-[width] duration-200 ${
             isExpanded
-              ? 'sm:w-[540px] sm:h-[min(660px,calc(100vh-110px))]'
-              : 'sm:w-[395px] sm:h-[min(590px,calc(100vh-110px))]'
+              ? 'sm:w-[520px] sm:h-[min(640px,calc(100vh-110px))]'
+              : 'sm:w-[388px] sm:h-[min(570px,calc(100vh-110px))]'
           }`}
         >
           {/* Header (uses scoped --color-brand-dark: #1B5E20 on Public, #063D2C in Portals) */}
-          <header className="h-14 px-3.5 bg-[var(--color-brand-dark,#1B5E20)] text-white flex items-center justify-between gap-2 shrink-0">
+          <header className="h-[60px] px-3.5 bg-[var(--color-brand-dark,#1B5E20)] text-white flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-                <Sprout className="w-4 h-4 text-white" aria-hidden="true" />
+              <div className="relative w-9 h-9 rounded-full bg-white ring-2 ring-white/25 overflow-hidden flex items-center justify-center shrink-0">
+                <img
+                  src="/images/farming/ai-mascot-left.webp"
+                  alt=""
+                  aria-hidden="true"
+                  className="w-8 h-8 object-contain translate-y-0.5"
+                />
               </div>
               <div className="min-w-0">
-                <h2 className="font-heading font-bold text-[15px] leading-tight truncate">
+                <h2 className="font-heading font-bold text-[15px] !text-white leading-tight truncate">
                   Meka AI
                 </h2>
-                <p className="text-[11px] text-emerald-100 leading-tight truncate">
+                <p className="text-[11px] !text-emerald-100 leading-tight truncate">
                   {roleSubtitle}
                 </p>
               </div>
@@ -424,24 +427,33 @@ export function MekaAiFloatingWidget({
               </div>
             ) : messages.length === 0 ? (
               <div className="space-y-3 py-1">
-                <div className="p-3.5 rounded-xl bg-[#FAFAF7] border border-[#E2E8F0] text-sm text-[#334155] leading-relaxed">
-                  <p className="font-semibold text-[#0F172A] mb-1">
-                    Xin chào, tôi là Meka AI
-                  </p>
-                  <p className="text-[13px]">
-                    Hỏi nhanh về kỹ thuật canh tác, sâu bệnh, độ mặn nước tưới hoặc gửi ảnh cây trồng để nhận gợi ý tham khảo dựa trên kho tri thức đã đối chiếu của MEKAGREEN.
-                  </p>
+                <div className="p-3.5 rounded-xl bg-[#F5F9F6] border border-[#DFE7E2] flex items-start gap-3 text-sm text-[#334155] leading-relaxed">
+                  <div className="w-11 h-11 rounded-xl bg-white border border-[#DFE7E2] flex items-center justify-center shrink-0 overflow-hidden">
+                    <img
+                      src="/images/farming/ai-mascot-left.webp"
+                      alt="Meka AI"
+                      className="w-10 h-10 object-contain translate-y-0.5"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#063D2C] mb-0.5">
+                      Xin chào, tôi là Meka AI
+                    </p>
+                    <p className="text-[12.5px] text-[#52645C] leading-snug">
+                      Hỏi nhanh kỹ thuật canh tác, độ mặn, sâu bệnh hoặc gửi ảnh cây trồng để tra cứu theo dữ liệu MEKAGREEN.
+                    </p>
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <p className="text-xs font-semibold text-[#475569]">Gợi ý câu hỏi nhanh:</p>
+                  <p className="text-xs font-semibold text-[#52645C]">Gợi ý câu hỏi nhanh:</p>
                   {suggestions.map((q) => (
                     <button
                       key={q}
                       type="button"
                       disabled={isSending}
                       onClick={() => void sendMessage(q)}
-                      className="w-full text-left px-3 py-2.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#E8F5E9] hover:border-[#2E7D32] text-[13px] text-[#0F172A] transition-colors cursor-pointer disabled:opacity-50"
+                      className="w-full text-left px-3 py-2.5 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F2FAF5] hover:border-[var(--color-brand-primary,#2E7D32)] text-[13px] text-[#172B24] transition-colors cursor-pointer disabled:opacity-50"
                     >
                       {q}
                     </button>
@@ -643,9 +655,9 @@ export function MekaAiFloatingWidget({
                     void handleSubmit()
                   }
                 }}
-                placeholder="Nhập câu hỏi canh tác hoặc thu mua..."
+                placeholder="Nhập câu hỏi cho Meka AI..."
                 aria-label="Nội dung câu hỏi cho Meka AI"
-                className="flex-1 min-h-[40px] max-h-[96px] px-3 py-2 text-sm bg-white border border-[var(--color-border-control,#94A3B8)] rounded-lg text-[var(--color-text-primary,#0F172A)] placeholder:text-[#64748B] focus:outline-none focus:border-[var(--color-brand-primary,#2E7D32)] resize-none"
+                className="flex-1 min-h-[40px] max-h-[96px] px-3 py-2 text-sm bg-white border border-[var(--color-border-control,#94A3B8)] rounded-lg text-[var(--color-text-primary,#0F172A)] placeholder:text-[#64748B] focus:outline-none focus:border-[var(--color-brand-primary,#2E7D32)] resize-none overflow-hidden"
               />
 
               <button
@@ -661,7 +673,7 @@ export function MekaAiFloatingWidget({
         </section>
       )}
 
-      {/* Compact Floating Toggle Button (hidden on mobile while chat sheet is open; optionally hidden on md+ when closed inside portals) */}
+      {/* Corner Meka AI Mascot Trigger (compact circular avatar on Mobile, clean mascot pill on Desktop; hidden on md+ when closed inside portals) */}
       <button
         type="button"
         onClick={toggleChat}
@@ -669,21 +681,32 @@ export function MekaAiFloatingWidget({
         aria-label={isOpen ? 'Thu gọn trợ lý Meka AI' : 'Mở trợ lý Meka AI'}
         className={`${
           isOpen
-            ? 'hidden sm:inline-flex'
-            : hideClosedTriggerOnDesktop
-              ? 'inline-flex md:hidden'
-              : 'inline-flex'
-        } items-center justify-center gap-2 h-[52px] w-[52px] sm:w-auto sm:px-4 rounded-full bg-[var(--color-brand-primary,#2E7D32)] hover:bg-[var(--color-brand-primary-hover,#1B5E20)] text-white font-heading font-semibold text-sm shadow-[0_6px_16px_rgba(6,61,44,0.28)] border border-white/20 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--color-brand-primary,#2E7D32)] focus-visible:outline-offset-2`}
+            ? 'hidden sm:inline-flex h-11 w-11 rounded-full bg-[var(--color-brand-dark,#1B5E20)] hover:bg-[var(--color-brand-primary,#2E7D32)] text-white shadow-[0_8px_20px_rgba(6,61,44,0.24)] border border-white/20'
+            : `${
+                hideClosedTriggerOnDesktop ? 'inline-flex md:hidden' : 'inline-flex'
+              } h-14 w-14 sm:h-[52px] sm:w-auto sm:pl-1.5 sm:pr-4 rounded-full bg-white hover:bg-[#F2FAF5] text-[#063D2C] border-2 border-[var(--color-brand-primary,#2E7D32)] shadow-[0_10px_26px_rgba(6,61,44,0.18)]`
+        } relative items-center justify-center gap-2.5 font-heading font-semibold text-sm transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--color-brand-primary,#2E7D32)] focus-visible:outline-offset-2`}
       >
         {isOpen ? (
-          <>
-            <X className="w-5 h-5" aria-hidden="true" />
-            <span className="hidden sm:inline">Thu gọn</span>
-          </>
+          <X className="w-5 h-5" aria-hidden="true" />
         ) : (
           <>
-            <MessageSquare className="w-5 h-5" aria-hidden="true" />
-            <span className="hidden sm:inline">Hỏi Meka AI</span>
+            <span className="relative w-11 h-11 sm:w-9 sm:h-9 rounded-full bg-[#E6F3EB] flex items-center justify-center overflow-hidden shrink-0">
+              <img
+                src="/images/farming/ai-mascot-left.webp"
+                alt=""
+                aria-hidden="true"
+                className="w-10 h-10 sm:w-8 sm:h-8 object-contain translate-y-0.5"
+              />
+            </span>
+            <span className="hidden sm:flex flex-col items-start leading-tight">
+              <span className="text-[13.5px] font-bold text-[#063D2C]">Meka AI</span>
+              <span className="text-[11px] font-medium text-[#52645C]">Hỏi trợ lý</span>
+            </span>
+            <span
+              aria-hidden="true"
+              className="absolute top-0.5 right-0.5 sm:static sm:w-2 sm:h-2 w-3 h-3 rounded-full bg-[#10B981] ring-2 ring-white sm:ring-0"
+            />
           </>
         )}
       </button>

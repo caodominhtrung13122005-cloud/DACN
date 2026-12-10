@@ -262,10 +262,10 @@ export function BuyerAgreementsPage() {
     if (!rawId || deepLinkHandledRef.current === rawId) return
     const idNum = Number(rawId)
     if (!Number.isInteger(idNum) || idNum <= 0) return
-    deepLinkHandledRef.current = rawId
     let active = true
     void Promise.resolve().then(async () => {
       if (!active) return
+      deepLinkHandledRef.current = rawId
       setLoadingDetail(true)
       setDetailError(null)
       try {

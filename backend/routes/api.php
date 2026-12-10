@@ -24,6 +24,7 @@ use App\Http\Controllers\Api\FarmerPurchaseProposalController;
 use App\Http\Controllers\Api\FarmerReminderController;
 use App\Http\Controllers\Api\FarmerReportController;
 use App\Http\Controllers\Api\FarmingAiController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\ProcurementAgreementController;
 use App\Http\Controllers\Api\ProductionAreaController;
 use App\Http\Controllers\Api\ProfileController;
@@ -68,6 +69,14 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
     // Self-Service Profile Endpoints (Role-aware)
     Route::get('/profile', [ProfileController::class, 'getProfile']);
+
+    // Portal Notification Center (Persisted in MySQL, strictly user-scoped across Farmer/Buyer/Admin)
+    Route::prefix('notifications')->group(function () {
+        Route::get('/', [NotificationController::class, 'index']);
+        Route::get('/unread-count', [NotificationController::class, 'unreadCount']);
+        Route::patch('/read-all', [NotificationController::class, 'markAllAsRead']);
+        Route::patch('/{id}/read', [NotificationController::class, 'markAsRead'])->whereNumber('id');
+    });
 
     // Meka AI Persistent Conversation History (Active authenticated accounts only, owner-scoped)
     Route::get('/farming/ai-conversations', [FarmingAiController::class, 'indexConversations']);

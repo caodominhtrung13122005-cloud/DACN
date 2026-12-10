@@ -8,6 +8,7 @@ use App\Http\Requests\RejectPurchaseProposalRequest;
 use App\Http\Resources\ProcurementAgreementResource;
 use App\Http\Resources\PurchaseProposalResource;
 use App\Models\PurchaseProposal;
+use App\Services\PortalNotificationService;
 use App\Services\PurchaseProposalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,7 +20,8 @@ use InvalidArgumentException;
 class FarmerPurchaseProposalController extends Controller
 {
     public function __construct(
-        private readonly PurchaseProposalService $proposalService
+        private readonly PurchaseProposalService $proposalService,
+        private readonly PortalNotificationService $notificationService
     ) {}
 
     /**
@@ -98,6 +100,7 @@ class FarmerPurchaseProposalController extends Controller
 
         try {
             $result = $this->proposalService->acceptForFarmer($proposal, $farmer);
+            $this->notificationService->notifyProposalAccepted($result['proposal'], $result['agreement']);
 
             Log::info('Farmer accepted purchase proposal and initialized agreement', [
                 'actor_id' => $farmer->id,
@@ -145,6 +148,7 @@ class FarmerPurchaseProposalController extends Controller
                 $farmer,
                 (string) $request->validated('reason')
             );
+            $this->notificationService->notifyProposalRejected($updated);
 
             Log::info('Farmer rejected purchase proposal', [
                 'actor_id' => $farmer->id,

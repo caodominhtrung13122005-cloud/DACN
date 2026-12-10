@@ -8,6 +8,7 @@ use App\Http\Requests\StorePurchaseProposalRequest;
 use App\Http\Requests\WithdrawPurchaseProposalRequest;
 use App\Http\Resources\PurchaseProposalResource;
 use App\Models\PurchaseProposal;
+use App\Services\PortalNotificationService;
 use App\Services\PurchaseProposalService;
 use DomainException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -21,7 +22,8 @@ use InvalidArgumentException;
 class BuyerPurchaseProposalController extends Controller
 {
     public function __construct(
-        private readonly PurchaseProposalService $proposalService
+        private readonly PurchaseProposalService $proposalService,
+        private readonly PortalNotificationService $notificationService
     ) {}
 
     /**
@@ -70,6 +72,7 @@ class BuyerPurchaseProposalController extends Controller
 
         try {
             $proposal = $this->proposalService->createForBuyer($buyer, $request->validated());
+            $this->notificationService->notifyProposalSubmitted($proposal);
 
             Log::info('Buyer submitted purchase proposal', [
                 'actor_id' => $buyer->id,
@@ -137,6 +140,7 @@ class BuyerPurchaseProposalController extends Controller
                 $buyer,
                 $request->validated('reason')
             );
+            $this->notificationService->notifyProposalWithdrawn($updated);
 
             Log::info('Buyer withdrew purchase proposal', [
                 'actor_id' => $buyer->id,

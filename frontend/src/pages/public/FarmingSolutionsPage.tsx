@@ -79,7 +79,7 @@ export function FarmingSolutionsPage() {
       return
     }
     const matched = findMergedCropBySlug(mergedCatalog, slug)
-    const nextCategory = matched ? selectedCategory : selectedCategory
+    const nextCategory = matched?.categoryKey ?? selectedCategory
     updateUrlContext(nextCategory, matched?.slug ?? slug)
   }
 

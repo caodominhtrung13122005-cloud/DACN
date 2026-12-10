@@ -9,6 +9,7 @@ use App\Http\Requests\UpdateHarvestListingStatusRequest;
 use App\Http\Resources\FarmerHarvestListingResource;
 use App\Models\HarvestListing;
 use App\Services\FarmerHarvestListingService;
+use App\Services\PortalNotificationService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,7 +21,8 @@ use InvalidArgumentException;
 class FarmerHarvestListingController extends Controller
 {
     public function __construct(
-        private readonly FarmerHarvestListingService $listingService
+        private readonly FarmerHarvestListingService $listingService,
+        private readonly PortalNotificationService $notificationService
     ) {}
 
     /**
@@ -99,6 +101,7 @@ class FarmerHarvestListingController extends Controller
 
         try {
             $result = $this->listingService->createForFarmer($farmer, $request->validated());
+            $this->notificationService->notifyAdminsListingPending($result['listing'], false);
 
             Log::info('Farmer created harvest listing', [
                 'actor_id' => $farmer->id,
@@ -143,6 +146,9 @@ class FarmerHarvestListingController extends Controller
 
         try {
             $result = $this->listingService->updateForFarmer($listing, $farmer, $request->validated());
+            if (! empty($result['remoderation_triggered'])) {
+                $this->notificationService->notifyAdminsListingPending($result['listing'], true);
+            }
 
             Log::info('Farmer updated harvest listing', [
                 'actor_id' => $farmer->id,

@@ -12,6 +12,7 @@ use App\Http\Resources\PurchaseProposalResource;
 use App\Models\BuyerDemand;
 use App\Models\BuyerSavedListing;
 use App\Services\BuyerDemandService;
+use App\Services\PortalNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -23,7 +24,8 @@ use InvalidArgumentException;
 class BuyerDemandController extends Controller
 {
     public function __construct(
-        private readonly BuyerDemandService $buyerDemandService
+        private readonly BuyerDemandService $buyerDemandService,
+        private readonly PortalNotificationService $notificationService
     ) {}
 
     /**
@@ -82,6 +84,7 @@ class BuyerDemandController extends Controller
         $buyer = $request->user();
 
         $demand = $this->buyerDemandService->createForBuyer($buyer, $request->validated());
+        $this->notificationService->notifyAdminsDemandPending($demand, false);
 
         Log::info('Buyer created procurement demand', [
             'actor_id' => $buyer->id,
@@ -108,7 +111,14 @@ class BuyerDemandController extends Controller
         $this->authorize('update', $demand);
 
         try {
+            $previousModerationStatus = $demand->moderation_status;
             $updated = $this->buyerDemandService->updateForBuyer($demand, $request->validated());
+            if (
+                $previousModerationStatus !== BuyerDemand::MODERATION_PENDING
+                && $updated->moderation_status === BuyerDemand::MODERATION_PENDING
+            ) {
+                $this->notificationService->notifyAdminsDemandPending($updated, true);
+            }
 
             Log::info('Buyer updated procurement demand', [
                 'actor_id' => $request->user()->id,

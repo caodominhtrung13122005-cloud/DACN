@@ -10,6 +10,7 @@ use App\Models\HarvestListing;
 use App\Services\AdminReportService;
 use App\Services\BuyerDemandModerationService;
 use App\Services\HarvestListingModerationService;
+use App\Services\PortalNotificationService;
 use DomainException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
@@ -29,7 +30,8 @@ class AdminModerationController extends Controller
 
     public function __construct(
         private readonly HarvestListingModerationService $moderationService,
-        private readonly BuyerDemandModerationService $demandModerationService
+        private readonly BuyerDemandModerationService $demandModerationService,
+        private readonly PortalNotificationService $notificationService
     ) {}
 
     /**
@@ -83,6 +85,7 @@ class AdminModerationController extends Controller
                 $request->user(),
                 $validated['reason'] ?? null
             );
+            $this->notificationService->notifyListingModerated($listing, 'APPROVED', $validated['reason'] ?? null);
 
             return response()->json([
                 'message' => 'Đã duyệt công bố tin thu hoạch.',
@@ -119,6 +122,7 @@ class AdminModerationController extends Controller
                 $request->user(),
                 $validated['reason']
             );
+            $this->notificationService->notifyListingModerated($listing, 'REJECTED', $validated['reason']);
 
             return response()->json([
                 'message' => 'Đã từ chối tin thu hoạch.',
@@ -188,6 +192,7 @@ class AdminModerationController extends Controller
                 $request->user(),
                 (string) $validated['reason']
             );
+            $this->notificationService->notifyListingModerated($listing, 'HIDDEN', (string) $validated['reason']);
 
             return response()->json([
                 'message' => 'Đã tạm ẩn tin nguồn cung khỏi danh sách công bố.',
@@ -223,6 +228,7 @@ class AdminModerationController extends Controller
                 $request->user(),
                 $validated['reason'] ?? null
             );
+            $this->notificationService->notifyListingModerated($listing, 'RESTORED', $validated['reason'] ?? null);
 
             return response()->json([
                 'message' => 'Đã khôi phục công bố tin nguồn cung.',
@@ -261,6 +267,7 @@ class AdminModerationController extends Controller
                 $request->user(),
                 (string) $validated['reason']
             );
+            $this->notificationService->notifyDemandModerated($demand, 'HIDDEN', (string) $validated['reason']);
 
             return response()->json([
                 'message' => 'Đã tạm ẩn nhu cầu thu mua.',
@@ -294,6 +301,7 @@ class AdminModerationController extends Controller
                 $request->user(),
                 $validated['reason'] ?? null
             );
+            $this->notificationService->notifyDemandModerated($demand, 'RESTORED', $validated['reason'] ?? null);
 
             return response()->json([
                 'message' => 'Đã khôi phục công bố nhu cầu thu mua.',
@@ -327,6 +335,7 @@ class AdminModerationController extends Controller
                 $request->user(),
                 $validated['reason'] ?? null
             );
+            $this->notificationService->notifyDemandModerated($demand, 'APPROVED', $validated['reason'] ?? null);
 
             return response()->json([
                 'message' => 'Đã duyệt công bố nhu cầu thu mua.',
@@ -362,6 +371,7 @@ class AdminModerationController extends Controller
                 $request->user(),
                 $validated['reason']
             );
+            $this->notificationService->notifyDemandModerated($demand, 'REJECTED', $validated['reason']);
 
             return response()->json([
                 'message' => 'Đã từ chối nhu cầu thu mua.',
