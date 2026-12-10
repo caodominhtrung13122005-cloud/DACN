@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   CheckCircle2,
+  Clock,
   ExternalLink,
   Eye,
   FileCheck2,
@@ -14,6 +15,8 @@ import {
   Sprout,
   XCircle,
 } from 'lucide-react'
+import { PortalKpiCard } from '../../components/portal/PortalKpiCard'
+import { PortalRefreshButton } from '../../components/portal/PortalRefreshButton'
 import {
   Alert,
   Badge,
@@ -185,34 +188,22 @@ export function BuyerAgreementsPage() {
   const [loadingLogs, setLoadingLogs] = useState<boolean>(false)
   const [logsError, setLogsError] = useState<string | null>(null)
 
-  // KPI Summary (Figma 35:1302)
+  // KPI Summary
+  const [searchParams, setSearchParams] = useSearchParams()
   const [agreementKpi, setAgreementKpi] = useState({
     pending_confirmation: 0,
     confirmed: 0,
     completed: 0,
     total_committed_quantity_kg: '0.00',
   })
+  const [kpiLoaded, setKpiLoaded] = useState(false)
 
   const reqSeqRef = useRef(0)
+  const deepLinkHandledRef = useRef<string | null>(null)
 
-  const fetchAgreements = useCallback(async (filter: AgreementStatus | 'ALL', pageNum: number = 1) => {
-    const reqId = reqSeqRef.current + 1
-    reqSeqRef.current = reqId
-    setLoading(true)
-    setLoadError(null)
-
+  const loadAgreementKpi = useCallback(async () => {
     try {
-      const [res, dash] = await Promise.all([
-        connectionCoreService.getBuyerAgreements({
-          status: filter,
-          page: pageNum,
-          per_page: 20,
-        }),
-        buyerDemandService.getBuyerDashboard().catch(() => null),
-      ])
-      if (reqSeqRef.current !== reqId) return
-      setAgreements(res.data ?? [])
-      setAgreementsMeta(res.meta ?? null)
+      const dash = await buyerDemandService.getBuyerDashboard()
       if (dash?.agreements) {
         setAgreementKpi({
           pending_confirmation: dash.agreements.pending_confirmation,
@@ -221,6 +212,28 @@ export function BuyerAgreementsPage() {
           total_committed_quantity_kg: dash.agreements.total_committed_quantity_kg,
         })
       }
+    } catch {
+      // Keep previous summary on transient error
+    } finally {
+      setKpiLoaded(true)
+    }
+  }, [])
+
+  const fetchAgreements = useCallback(async (filter: AgreementStatus | 'ALL', pageNum: number = 1) => {
+    const reqId = reqSeqRef.current + 1
+    reqSeqRef.current = reqId
+    setLoading(true)
+    setLoadError(null)
+
+    try {
+      const res = await connectionCoreService.getBuyerAgreements({
+        status: filter,
+        page: pageNum,
+        per_page: 20,
+      })
+      if (reqSeqRef.current !== reqId) return
+      setAgreements(res.data ?? [])
+      setAgreementsMeta(res.meta ?? null)
     } catch (err) {
       if (reqSeqRef.current !== reqId) return
       const parsed = parseApiValidationError(
@@ -236,8 +249,42 @@ export function BuyerAgreementsPage() {
   }, [])
 
   useEffect(() => {
+    void Promise.resolve().then(() => loadAgreementKpi())
+  }, [loadAgreementKpi])
+
+  useEffect(() => {
     void Promise.resolve().then(() => fetchAgreements(statusFilter, agreementsPage))
   }, [fetchAgreements, statusFilter, agreementsPage])
+
+  // Support deep link /buyer/agreements?agreement_id=123
+  useEffect(() => {
+    const rawId = searchParams.get('agreement_id')
+    if (!rawId || deepLinkHandledRef.current === rawId) return
+    const idNum = Number(rawId)
+    if (!Number.isInteger(idNum) || idNum <= 0) return
+    deepLinkHandledRef.current = rawId
+    let active = true
+    void Promise.resolve().then(async () => {
+      if (!active) return
+      setLoadingDetail(true)
+      setDetailError(null)
+      try {
+        const fresh = await connectionCoreService.getAgreement(idNum)
+        if (!active) return
+        setDetailAgreement(fresh)
+        const next = new URLSearchParams(searchParams)
+        next.delete('agreement_id')
+        setSearchParams(next, { replace: true })
+      } catch {
+        // Ignore invalid/unauthorized deep link silently
+      } finally {
+        if (active) setLoadingDetail(false)
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [searchParams, setSearchParams])
 
   const handleOpenDetail = async (agreement: ApiProcurementAgreement) => {
     setDetailAgreement(agreement)
@@ -272,7 +319,7 @@ export function BuyerAgreementsPage() {
           : 'Đã ghi nhận xác nhận của thương nhân',
         text: res.message,
       })
-      await fetchAgreements(statusFilter)
+      await Promise.all([fetchAgreements(statusFilter, agreementsPage), loadAgreementKpi()])
     } catch (err) {
       const status = getHttpStatus(err)
       const parsed = parseApiValidationError(err, 'Không thể xác nhận thỏa thuận lúc này.')
@@ -285,7 +332,7 @@ export function BuyerAgreementsPage() {
             : 'Không thể xác nhận thỏa thuận',
         text: parsed.message,
       })
-      await fetchAgreements(statusFilter)
+      await Promise.all([fetchAgreements(statusFilter, agreementsPage), loadAgreementKpi()])
     } finally {
       setConfirming(false)
     }
@@ -309,7 +356,7 @@ export function BuyerAgreementsPage() {
           : 'Đã ghi nhận xác nhận hoàn tất của thương nhân',
         text: res.message,
       })
-      await fetchAgreements(statusFilter)
+      await Promise.all([fetchAgreements(statusFilter, agreementsPage), loadAgreementKpi()])
     } catch (err) {
       const status = getHttpStatus(err)
       const parsed = parseApiValidationError(err, 'Không thể xác nhận hoàn tất thỏa thuận lúc này.')
@@ -322,7 +369,7 @@ export function BuyerAgreementsPage() {
             : 'Không thể xác nhận hoàn tất thỏa thuận',
         text: parsed.message,
       })
-      await fetchAgreements(statusFilter)
+      await Promise.all([fetchAgreements(statusFilter, agreementsPage), loadAgreementKpi()])
     } finally {
       setCompleting(false)
     }
@@ -361,7 +408,7 @@ export function BuyerAgreementsPage() {
         title: 'Đã hủy thỏa thuận chờ xác nhận',
         text: res.message || 'Đã hủy thỏa thuận và giải phóng khối lượng giữ chỗ về nguồn cung.',
       })
-      await fetchAgreements(statusFilter)
+      await Promise.all([fetchAgreements(statusFilter, agreementsPage), loadAgreementKpi()])
     } catch (err) {
       const status = getHttpStatus(err)
       const parsed = parseApiValidationError(err, 'Không thể hủy thỏa thuận lúc này.')
@@ -374,7 +421,7 @@ export function BuyerAgreementsPage() {
           title: status === 409 ? 'Không thể hủy do trạng thái đã thay đổi' : 'Không thể hủy thỏa thuận',
           text: parsed.message,
         })
-        await fetchAgreements(statusFilter)
+        await Promise.all([fetchAgreements(statusFilter, agreementsPage), loadAgreementKpi()])
       }
     } finally {
       setCancelling(false)
@@ -444,58 +491,53 @@ export function BuyerAgreementsPage() {
   }
 
   return (
-    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#DFE7E2] pb-5">
         <div>
-          <h1 className="font-heading text-2xl sm:text-[30px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
+          <h1 className="font-heading text-[28px] sm:text-[30px] font-bold text-[#063D2C] tracking-tight leading-tight">
             Thỏa thuận &amp; Kết nối nhà vườn
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
+          <p className="text-sm text-[#52645C] mt-1">
             Xác nhận thỏa thuận hai chiều, theo dõi khối lượng giữ chỗ/cam kết và mở thông tin liên
             hệ trực tiếp của nhà vườn sau khi cả hai bên xác nhận.
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() => void fetchAgreements(statusFilter)}
-          disabled={loading}
-          icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}
-          className="self-start sm:self-center shrink-0 rounded-xl min-h-[40px]"
-        >
-          Làm mới dữ liệu
-        </Button>
+        <PortalRefreshButton
+          onClick={() => void Promise.all([fetchAgreements(statusFilter, agreementsPage), loadAgreementKpi()])}
+          loading={loading}
+          className="self-start sm:self-center"
+        />
       </div>
 
-      {/* 4 KPI Cards + 4-Step Connection Flow Strip (Figma 35:1302) */}
+      {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5">
-          <div className="text-xs font-medium text-[#52645C]">Chờ xác nhận 2 phía</div>
-          <div className="font-heading text-2xl font-extrabold text-amber-700 mt-1 tabular-nums">
-            {agreementKpi.pending_confirmation}
-          </div>
-        </div>
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5">
-          <div className="text-xs font-medium text-[#52645C]">Đã xác nhận cam kết</div>
-          <div className="font-heading text-2xl font-extrabold text-[#087F5B] mt-1 tabular-nums">
-            {agreementKpi.confirmed}
-          </div>
-        </div>
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5">
-          <div className="text-xs font-medium text-[#52645C]">Đã hoàn tất 2 phía</div>
-          <div className="font-heading text-2xl font-extrabold text-[#063D2C] mt-1 tabular-nums">
-            {agreementKpi.completed}
-          </div>
-        </div>
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5">
-          <div className="text-xs font-medium text-[#52645C]">Tổng khối lượng cam kết</div>
-          <div className="font-heading text-2xl font-extrabold text-[#087F5B] mt-1 tabular-nums">
-            {formatKgValue(agreementKpi.total_committed_quantity_kg)}
-          </div>
-        </div>
+        <PortalKpiCard
+          label="Chờ xác nhận 2 phía"
+          value={agreementKpi.pending_confirmation}
+          icon={<Clock className="w-5 h-5" />}
+          tone={agreementKpi.pending_confirmation > 0 ? 'warning' : 'default'}
+          loading={!kpiLoaded}
+        />
+        <PortalKpiCard
+          label="Đã xác nhận cam kết"
+          value={agreementKpi.confirmed}
+          icon={<FileCheck2 className="w-5 h-5" />}
+          loading={!kpiLoaded}
+        />
+        <PortalKpiCard
+          label="Đã hoàn tất 2 phía"
+          value={agreementKpi.completed}
+          icon={<CheckCircle2 className="w-5 h-5" />}
+          loading={!kpiLoaded}
+        />
+        <PortalKpiCard
+          label="Tổng khối lượng cam kết"
+          value={formatKgValue(agreementKpi.total_committed_quantity_kg)}
+          icon={<Package className="w-5 h-5" />}
+          loading={!kpiLoaded}
+        />
       </div>
 
       <div className="rounded-2xl bg-white border border-[#DFE7E2] px-4 py-3 grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
@@ -687,7 +729,9 @@ export function BuyerAgreementsPage() {
 
                       <div className="space-y-1 min-w-0 flex-1">
                         <h2 className="font-heading text-base sm:text-[17px] font-bold text-[#063D2C] leading-snug">
-                          {agreement.agreed_crop_name} — {agreement.agreed_variety}
+                          {[agreement.agreed_crop_name, agreement.agreed_variety]
+                            .filter(Boolean)
+                            .join(' — ')}
                         </h2>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
                           <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
@@ -835,8 +879,8 @@ export function BuyerAgreementsPage() {
                           <span className="text-slate-700">
                             Hoàn tất:{' '}
                             <strong className="text-[#063D2C]">
-                              TN {agreement.buyer_completed_at ? '✓' : '—'} · NV{' '}
-                              {agreement.farmer_completed_at ? '✓' : '—'}
+                              Thương nhân {agreement.buyer_completed_at ? 'đã xác nhận' : 'chưa xác nhận'} · Nhà vườn{' '}
+                              {agreement.farmer_completed_at ? 'đã xác nhận' : 'chưa xác nhận'}
                             </strong>
                           </span>
                         </span>
@@ -999,7 +1043,9 @@ export function BuyerAgreementsPage() {
                     {detailAgreement.code}
                   </span>
                   <span className="font-heading font-bold text-base text-[var(--color-text-primary)]">
-                    {detailAgreement.agreed_crop_name} — {detailAgreement.agreed_variety}
+                    {[detailAgreement.agreed_crop_name, detailAgreement.agreed_variety]
+                      .filter(Boolean)
+                      .join(' — ')}
                   </span>
                 </div>
                 <div className="text-xs text-[var(--color-text-muted)] mt-1">
@@ -1197,7 +1243,8 @@ export function BuyerAgreementsPage() {
             <p className="text-[var(--color-text-secondary)] leading-relaxed">
               Xác nhận thỏa thuận <strong>{confirmTarget.code}</strong> thu mua{' '}
               <strong>{formatKgValue(confirmTarget.agreed_quantity_kg)}</strong>{' '}
-              {confirmTarget.agreed_crop_name} ({confirmTarget.agreed_variety}) với mức giá{' '}
+              {confirmTarget.agreed_crop_name}
+              {confirmTarget.agreed_variety ? ` (${confirmTarget.agreed_variety})` : ''} với mức giá{' '}
               <strong>{confirmTarget.agreed_price}</strong> từ{' '}
               <strong>{confirmTarget.farmer_summary.farm_name}</strong>.
             </p>
@@ -1247,7 +1294,10 @@ export function BuyerAgreementsPage() {
             <p className="text-[var(--color-text-secondary)] leading-relaxed">
               Xác nhận đã hoàn tất giao nhận cho thỏa thuận <strong>{completeTarget.code}</strong> (
               <strong>{formatKgValue(completeTarget.agreed_quantity_kg)}</strong>{' '}
-              {completeTarget.agreed_crop_name} — {completeTarget.agreed_variety}) với{' '}
+              {[completeTarget.agreed_crop_name, completeTarget.agreed_variety]
+                .filter(Boolean)
+                .join(' — ')}
+              ) với{' '}
               <strong>{completeTarget.farmer_summary.farm_name}</strong>.
             </p>
 

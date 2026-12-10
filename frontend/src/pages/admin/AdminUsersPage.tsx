@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { History, Lock, MapPin, RotateCcw, RotateCw, Search, Unlock } from 'lucide-react'
-import { Alert, Button, Modal, Skeleton, Textarea } from '../../components/ui'
+import { Alert, Badge, Button, Modal, Skeleton, Textarea } from '../../components/ui'
 import { adminPortalService } from '../../services/api/adminPortalService'
 import { parseApiValidationError } from '../../utils/apiError'
 import {
@@ -343,49 +343,6 @@ export function AdminUsersPage() {
         </button>
       </div>
 
-      {/* Role Quick Tabs */}
-      <div
-        role="tablist"
-        aria-label="Lọc vai trò tài khoản"
-        className="flex items-center gap-6 border-b border-[#DFE7E2] overflow-x-auto"
-      >
-        {[
-          {
-            value: 'ALL' as const,
-            label: totalAccounts !== null ? `Tất cả (${totalAccounts})` : 'Tất cả',
-          },
-          {
-            value: 'FARMER' as const,
-            label: farmersTotal !== null ? `Nông dân (${farmersTotal})` : 'Nông dân',
-          },
-          {
-            value: 'BUYER' as const,
-            label: buyersTotal !== null ? `Thương nhân (${buyersTotal})` : 'Thương nhân',
-          },
-        ].map((tab) => {
-          const active = roleFilter === tab.value
-          return (
-            <button
-              key={tab.value}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => updateUrlFilters({ role: tab.value })}
-              className={`relative pb-3 text-[14px] whitespace-nowrap transition-colors cursor-pointer ${
-                active
-                  ? 'font-semibold text-[#063D2C]'
-                  : 'font-normal text-[#52645C] hover:text-[#063D2C]'
-              }`}
-            >
-              {tab.label}
-              {active && (
-                <span className="absolute left-0 right-0 bottom-0 h-[3px] rounded-[2px] bg-[#087F5B]" />
-              )}
-            </button>
-          )
-        })}
-      </div>
-
       {/* Inline Search + Status Filter Bar */}
       <form
         onSubmit={handleSearchSubmit}
@@ -534,9 +491,9 @@ export function AdminUsersPage() {
                         {locationText || 'Chưa cập nhật'}
                       </td>
                       <td className="py-4 px-4 whitespace-nowrap">
-                        <span className={`font-medium ${getStatusTextClass(u.status)}`}>
+                        <Badge variant={statusMeta.variant} size="sm">
                           {statusMeta.label}
-                        </span>
+                        </Badge>
                       </td>
                       <td className="py-4 px-4 whitespace-nowrap text-[13px] text-[#52645C] tabular-nums">
                         {formatAdminDateTime(u.created_at)}
@@ -599,11 +556,9 @@ export function AdminUsersPage() {
                         {u.organization_name || 'Chưa cập nhật đơn vị'}
                       </div>
                     </div>
-                    <span
-                      className={`text-[13px] font-medium shrink-0 ${getStatusTextClass(u.status)}`}
-                    >
+                    <Badge variant={statusMeta.variant} size="sm" className="shrink-0">
                       {statusMeta.label}
-                    </span>
+                    </Badge>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[#52645C]">

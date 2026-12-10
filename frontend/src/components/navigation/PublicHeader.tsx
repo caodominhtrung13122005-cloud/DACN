@@ -104,7 +104,7 @@ export function PublicHeader() {
 
   const rolePortalMap: Record<UserRole, { path: string; label: string }> = {
     FARMER: { path: '/farmer', label: 'Cổng Nông dân' },
-    BUYER: { path: '/buyer', label: 'Cổng Thu mua' },
+    BUYER: { path: '/buyer', label: 'Cổng Thương nhân' },
     ADMIN: { path: '/admin', label: 'Quản trị' },
   }
 

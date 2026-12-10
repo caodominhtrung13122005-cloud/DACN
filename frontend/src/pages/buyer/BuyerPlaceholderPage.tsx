@@ -13,10 +13,10 @@ import {
   Package,
   RefreshCw,
   Search,
-  Sparkles,
   Target,
   UserCheck,
 } from 'lucide-react'
+import { PortalRefreshButton } from '../../components/portal/PortalRefreshButton'
 import { Alert, Badge, Button, Skeleton } from '../../components/ui'
 import type { BadgeVariant } from '../../components/ui'
 import { useAuth } from '../../features/auth'
@@ -77,7 +77,9 @@ export function BuyerPlaceholderPage() {
   const pendingProposalCount = dashboard?.proposals.pending ?? 0
   const waitingMyConfirm = dashboard?.action_required?.agreements_waiting_my_confirm ?? pendingConfirmCount
   const upcoming7d = dashboard?.action_required?.upcoming_pickups_7d ?? 0
-  const hasActivity = dashboard?.has_activity ?? (recentAgreements.length > 0 || recentProposals.length > 0)
+  const hasActivity =
+    dashboard?.has_activity ??
+    ((dashboard?.demands.total ?? 0) > 0 || recentAgreements.length > 0 || recentProposals.length > 0)
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
@@ -96,10 +98,11 @@ export function BuyerPlaceholderPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <PortalRefreshButton onClick={() => void loadDashboard()} loading={loading} />
           <Link
             to={isProfileIncomplete ? '/buyer/profile' : '/buyer/supply'}
             data-testid="buyer-overview-primary-cta"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-[#087F5B] hover:bg-[#063D2C] text-white text-sm font-semibold transition-colors"
+            className="inline-flex items-center justify-center gap-2 px-4 h-10 rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white text-sm font-semibold transition-colors whitespace-nowrap"
           >
             {isProfileIncomplete ? (
               <>
@@ -116,7 +119,7 @@ export function BuyerPlaceholderPage() {
 
           <Link
             to="/buyer/demands"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-white hover:bg-[#F5F7F6] text-[#063D2C] border border-[#DFE7E2] text-sm font-semibold transition-colors"
+            className="inline-flex items-center justify-center gap-2 px-4 h-10 rounded-xl bg-white hover:bg-[#F5F7F6] text-[#063D2C] border border-[#DFE7E2] text-sm font-semibold transition-colors whitespace-nowrap"
           >
             <ClipboardList className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
             <span>Đăng nhu cầu thu mua</span>
@@ -298,15 +301,14 @@ export function BuyerPlaceholderPage() {
         </Link>
       </div>
 
-      {/* Quick Action Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      {/* Quick Action Strip — 5 core procurement shortcuts without text truncation */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
         {[
           { to: '/buyer/supply', label: 'Tìm nguồn cung', icon: Search, meta: 'Đã kiểm duyệt' },
           { to: '/buyer/matches', label: 'Nguồn cung phù hợp', icon: Target, meta: 'Đối chiếu nhu cầu' },
           { to: '/buyer/saved', label: 'Nguồn cung đã lưu', icon: Bookmark, meta: `${savedCount} tin đã lưu` },
           { to: '/buyer/demands', label: 'Nhu cầu thu mua', icon: ClipboardList, meta: 'Đăng & quản lý' },
           { to: '/buyer/calendar', label: 'Lịch nhận hàng', icon: CalendarClock, meta: `${upcoming7d} mốc 7 ngày` },
-          { to: '/farming-solutions/ai', label: 'Hỏi Meka AI', icon: Sparkles, meta: 'Ngữ cảnh thu mua' },
         ].map((action) => {
           const Icon = action.icon
           return (
@@ -319,10 +321,10 @@ export function BuyerPlaceholderPage() {
                 <Icon className="w-4 h-4" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <div className="text-[13px] font-semibold text-[#063D2C] truncate group-hover:text-[#087F5B]">
+                <div className="text-[13.5px] font-semibold text-[#063D2C] leading-snug group-hover:text-[#087F5B]">
                   {action.label}
                 </div>
-                <div className="text-[11px] text-[#52645C] truncate">{action.meta}</div>
+                <div className="text-[12px] text-[#52645C] leading-snug">{action.meta}</div>
               </div>
             </Link>
           )
@@ -529,7 +531,7 @@ export function BuyerPlaceholderPage() {
                     return (
                       <Link
                         key={ag.id}
-                        to="/buyer/agreements"
+                        to={`/buyer/agreements?agreement_id=${ag.id}`}
                         className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-[#F5F7F6]/70 transition-colors"
                       >
                         <div className="min-w-0 space-y-0.5">

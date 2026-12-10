@@ -60,11 +60,13 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       >
         {loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />}
         {!loading && icon && iconPosition === 'left' && (
-          <span className="shrink-0">{icon}</span>
+          <span className="shrink-0 inline-flex items-center">{icon}</span>
         )}
-        <span>{loading && loadingText ? loadingText : children}</span>
+        <span className="inline-flex items-center justify-center gap-1.5">
+          {loading && loadingText ? loadingText : children}
+        </span>
         {!loading && icon && iconPosition === 'right' && (
-          <span className="shrink-0">{icon}</span>
+          <span className="shrink-0 inline-flex items-center">{icon}</span>
         )}
       </button>
     )

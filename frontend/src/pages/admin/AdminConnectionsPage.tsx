@@ -72,16 +72,37 @@ function PartyStatusBadge({ label, done }: { label: string; done: boolean }) {
   )
 }
 
+const VALID_PROPOSAL_STATUSES = new Set<ProposalStatus | 'ALL'>([
+  'ALL',
+  'PENDING',
+  'ACCEPTED',
+  'REJECTED',
+  'WITHDRAWN',
+  'EXPIRED',
+])
+const VALID_AGREEMENT_STATUSES = new Set<AgreementStatus | 'ALL'>([
+  'ALL',
+  'PENDING_CONFIRMATION',
+  'CONFIRMED',
+  'COMPLETED',
+  'CANCELLED',
+])
+
 export function AdminConnectionsPage() {
   const [searchParams] = useSearchParams()
   const activeTab = searchParams.get('tab') === 'agreements' ? 'agreements' : 'proposals'
+  const urlStatusParam = (searchParams.get('status') || '').toUpperCase()
 
   const [connSummary, setConnSummary] = useState<AdminDashboardData['connections'] | null>(null)
   const [searchInput, setSearchInput] = useState('')
   const [appliedQuery, setAppliedQuery] = useState('')
 
   // Proposals state
-  const [proposalStatus, setProposalStatus] = useState<ProposalStatus | 'ALL'>('ALL')
+  const [proposalStatus, setProposalStatus] = useState<ProposalStatus | 'ALL'>(() =>
+    activeTab === 'proposals' && VALID_PROPOSAL_STATUSES.has(urlStatusParam as ProposalStatus)
+      ? (urlStatusParam as ProposalStatus)
+      : 'ALL',
+  )
   const [proposals, setProposals] = useState<ApiPurchaseProposal[]>([])
   const [loadingProposals, setLoadingProposals] = useState(true)
   const [proposalsError, setProposalsError] = useState<string | null>(null)
@@ -90,13 +111,44 @@ export function AdminConnectionsPage() {
   const proposalSeqRef = useRef(0)
 
   // Agreements state
-  const [agreementStatus, setAgreementStatus] = useState<AgreementStatus | 'ALL'>('ALL')
+  const [agreementStatus, setAgreementStatus] = useState<AgreementStatus | 'ALL'>(() =>
+    activeTab === 'agreements' && VALID_AGREEMENT_STATUSES.has(urlStatusParam as AgreementStatus)
+      ? (urlStatusParam as AgreementStatus)
+      : 'ALL',
+  )
   const [agreements, setAgreements] = useState<ApiProcurementAgreement[]>([])
   const [loadingAgreements, setLoadingAgreements] = useState(false)
   const [agreementsError, setAgreementsError] = useState<string | null>(null)
   const [agreementPage, setAgreementPage] = useState(1)
   const [agreementMeta, setAgreementMeta] = useState({ current_page: 1, last_page: 1, total: 0 })
   const agreementSeqRef = useRef(0)
+  const prevTabRef = useRef(activeTab)
+
+  // Reset search when switching between Proposals & Agreements tabs and sync URL ?status= deep links
+  useEffect(() => {
+    const tabChanged = prevTabRef.current !== activeTab
+    prevTabRef.current = activeTab
+    void Promise.resolve().then(() => {
+      if (tabChanged) {
+        setSearchInput('')
+        setAppliedQuery('')
+        setProposalPage(1)
+        setAgreementPage(1)
+      }
+      if (urlStatusParam) {
+        if (activeTab === 'proposals' && VALID_PROPOSAL_STATUSES.has(urlStatusParam as ProposalStatus)) {
+          setProposalStatus(urlStatusParam as ProposalStatus)
+          setProposalPage(1)
+        } else if (
+          activeTab === 'agreements' &&
+          VALID_AGREEMENT_STATUSES.has(urlStatusParam as AgreementStatus)
+        ) {
+          setAgreementStatus(urlStatusParam as AgreementStatus)
+          setAgreementPage(1)
+        }
+      }
+    })
+  }, [activeTab, urlStatusParam])
 
   // Modals 10 & 11: Read-only Detail Modals (Figma 11:605 & 11:622)
   const [detailProposal, setDetailProposal] = useState<ApiPurchaseProposal | null>(null)
@@ -244,63 +296,129 @@ export function AdminConnectionsPage() {
       {/* KPI Cards */}
       {activeTab === 'proposals' ? (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-[920px]">
-          <div className="flex flex-col justify-between rounded-[12px] bg-white border border-[#E1E7E3] p-5 min-h-[136px]">
+          <button
+            type="button"
+            onClick={() => {
+              setProposalStatus('PENDING')
+              setProposalPage(1)
+            }}
+            className={`text-left flex flex-col justify-between rounded-[12px] bg-white border p-5 min-h-[136px] transition-colors cursor-pointer ${
+              proposalStatus === 'PENDING'
+                ? 'border-[#087F5B] ring-1 ring-[#087F5B]/15'
+                : 'border-[#E1E7E3] hover:border-[#087F5B]/60'
+            }`}
+          >
             <span className="text-[15px] font-medium text-[#52645C]">Chờ phản hồi</span>
             <div className="font-heading text-[38px] font-bold text-[#063D2C] tabular-nums leading-none my-2">
               {connSummary ? connSummary.proposals_pending : '—'}
             </div>
-            <span className="text-[13px] text-[#52645C]">Theo Dashboard</span>
-          </div>
+            <span className="text-[13px] text-[#52645C]">Đang chờ nhà vườn phản hồi</span>
+          </button>
 
-          <div className="flex flex-col justify-between rounded-[12px] bg-white border border-[#E1E7E3] p-5 min-h-[136px]">
+          <button
+            type="button"
+            onClick={() => {
+              setProposalStatus('ACCEPTED')
+              setProposalPage(1)
+            }}
+            className={`text-left flex flex-col justify-between rounded-[12px] bg-white border p-5 min-h-[136px] transition-colors cursor-pointer ${
+              proposalStatus === 'ACCEPTED'
+                ? 'border-[#087F5B] ring-1 ring-[#087F5B]/15'
+                : 'border-[#E1E7E3] hover:border-[#087F5B]/60'
+            }`}
+          >
             <span className="text-[15px] font-medium text-[#52645C]">Đã chấp nhận</span>
             <div className="font-heading text-[38px] font-bold text-[#063D2C] tabular-nums leading-none my-2">
               {connSummary ? connSummary.proposals_accepted : '—'}
             </div>
-            <span className="text-[13px] text-[#52645C]">Theo Dashboard</span>
-          </div>
+            <span className="text-[13px] text-[#52645C]">Đã thống nhất nguyên tắc</span>
+          </button>
 
-          <div className="flex flex-col justify-between rounded-[12px] bg-white border border-[#E1E7E3] p-5 min-h-[136px]">
+          <button
+            type="button"
+            onClick={() => {
+              setProposalStatus('ALL')
+              setProposalPage(1)
+            }}
+            className={`text-left flex flex-col justify-between rounded-[12px] bg-white border p-5 min-h-[136px] transition-colors cursor-pointer ${
+              proposalStatus === 'ALL'
+                ? 'border-[#087F5B] ring-1 ring-[#087F5B]/15'
+                : 'border-[#E1E7E3] hover:border-[#087F5B]/60'
+            }`}
+          >
             <span className="text-[15px] font-medium text-[#52645C]">Tổng đề nghị</span>
             <div className="font-heading text-[38px] font-bold text-[#063D2C] tabular-nums leading-none my-2">
               {connSummary ? connSummary.proposals_total : '—'}
             </div>
-            <span className="text-[13px] text-[#52645C]">Theo Dashboard</span>
-          </div>
+            <span className="text-[13px] text-[#52645C]">Toàn bộ đề nghị trên hệ thống</span>
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div className="flex flex-col justify-between rounded-[12px] bg-white border border-[#E1E7E3] p-5 min-h-[136px]">
+          <button
+            type="button"
+            onClick={() => {
+              setAgreementStatus('CONFIRMED')
+              setAgreementPage(1)
+            }}
+            className={`text-left flex flex-col justify-between rounded-[12px] bg-white border p-5 min-h-[136px] transition-colors cursor-pointer ${
+              agreementStatus === 'CONFIRMED'
+                ? 'border-[#087F5B] ring-1 ring-[#087F5B]/15'
+                : 'border-[#E1E7E3] hover:border-[#087F5B]/60'
+            }`}
+          >
             <span className="text-[15px] font-medium text-[#52645C]">Đang hoạt động</span>
             <div className="font-heading text-[38px] font-bold text-[#063D2C] tabular-nums leading-none my-2">
               {connSummary ? connSummary.agreements_active : '—'}
             </div>
-            <span className="text-[13px] text-[#52645C]">Theo Dashboard</span>
-          </div>
+            <span className="text-[13px] text-[#52645C]">Chờ xác nhận hoặc đã cam kết</span>
+          </button>
 
           <div className="flex flex-col justify-between rounded-[12px] bg-white border border-[#E1E7E3] p-5 min-h-[136px]">
             <span className="text-[15px] font-medium text-[#52645C]">Khối lượng cam kết</span>
             <div className="font-heading text-[30px] sm:text-[34px] font-bold text-[#063D2C] tabular-nums leading-none my-2">
               {connSummary ? formatKgValue(connSummary.total_committed_quantity_kg) : '—'}
             </div>
-            <span className="text-[13px] text-[#52645C]">Theo Dashboard</span>
+            <span className="text-[13px] text-[#52645C]">Tổng sản lượng đã xác nhận 2 phía</span>
           </div>
 
-          <div className="flex flex-col justify-between rounded-[12px] bg-white border border-[#E1E7E3] p-5 min-h-[136px]">
+          <button
+            type="button"
+            onClick={() => {
+              setAgreementStatus('COMPLETED')
+              setAgreementPage(1)
+            }}
+            className={`text-left flex flex-col justify-between rounded-[12px] bg-white border p-5 min-h-[136px] transition-colors cursor-pointer ${
+              agreementStatus === 'COMPLETED'
+                ? 'border-[#087F5B] ring-1 ring-[#087F5B]/15'
+                : 'border-[#E1E7E3] hover:border-[#087F5B]/60'
+            }`}
+          >
             <span className="text-[15px] font-medium text-[#52645C]">Hoàn tất</span>
             <div className="font-heading text-[38px] font-bold text-[#063D2C] tabular-nums leading-none my-2">
               {connSummary ? connSummary.agreements_completed : '—'}
             </div>
-            <span className="text-[13px] text-[#52645C]">Theo Dashboard</span>
-          </div>
+            <span className="text-[13px] text-[#52645C]">Đã giao nhận hoàn tất 2 phía</span>
+          </button>
 
-          <div className="flex flex-col justify-between rounded-[12px] bg-white border border-[#E1E7E3] p-5 min-h-[136px]">
+          <button
+            type="button"
+            onClick={() => {
+              setAgreementStatus('CANCELLED')
+              setAgreementPage(1)
+            }}
+            className={`text-left flex flex-col justify-between rounded-[12px] bg-white border p-5 min-h-[136px] transition-colors cursor-pointer ${
+              agreementStatus === 'CANCELLED'
+                ? 'border-[#087F5B] ring-1 ring-[#087F5B]/15'
+                : 'border-[#E1E7E3] hover:border-[#087F5B]/60'
+            }`}
+          >
             <span className="text-[15px] font-medium text-[#52645C]">Đã hủy</span>
             <div className="font-heading text-[38px] font-bold text-[#063D2C] tabular-nums leading-none my-2">
               {connSummary ? connSummary.agreements_cancelled : '—'}
             </div>
-            <span className="text-[13px] text-[#52645C]">Theo Dashboard</span>
-          </div>
+            <span className="text-[13px] text-[#52645C]">Đã hủy trước khi hoàn tất</span>
+          </button>
         </div>
       )}
 
@@ -709,7 +827,7 @@ export function AdminConnectionsPage() {
           )}
 
           <p className="text-[14px] font-medium text-[#52645C]">
-            Chế độ chỉ xem · Admin không can thiệp thỏa thuận và không mở liên hệ riêng tư.
+            Chế độ chỉ xem · Quản trị viên không can thiệp thỏa thuận và không mở liên hệ riêng tư.
           </p>
         </div>
       )}
@@ -797,7 +915,7 @@ export function AdminConnectionsPage() {
             </p>
 
             <div className="flex justify-end pt-2 border-t border-[#DFE7E2]">
-              <Button variant="primary" size="sm" onClick={() => setDetailProposal(null)}>
+              <Button variant="secondary" size="sm" onClick={() => setDetailProposal(null)}>
                 Đóng
               </Button>
             </div>
@@ -891,11 +1009,11 @@ export function AdminConnectionsPage() {
             )}
 
             <p className="text-[13px] font-medium text-[#52645C]">
-              Admin chỉ xem, không chỉnh sửa thỏa thuận
+              Quản trị viên chỉ xem, không chỉnh sửa thỏa thuận
             </p>
 
             <div className="flex justify-end pt-2 border-t border-[#DFE7E2]">
-              <Button variant="primary" size="sm" onClick={() => setDetailAgreement(null)}>
+              <Button variant="secondary" size="sm" onClick={() => setDetailAgreement(null)}>
                 Đóng
               </Button>
             </div>

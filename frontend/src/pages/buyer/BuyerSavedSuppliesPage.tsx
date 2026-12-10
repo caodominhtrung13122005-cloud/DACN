@@ -118,13 +118,26 @@ export function BuyerSavedSuppliesPage() {
           </p>
         </div>
 
-        <Link
-          to="/buyer/supply"
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-[#087F5B] hover:bg-[#063D2C] text-white text-sm font-semibold transition-colors self-start sm:self-auto"
-        >
-          <Search className="w-4 h-4" aria-hidden="true" />
-          <span>Khám phá thêm nguồn cung</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void loadSaved()}
+            disabled={loading}
+            icon={<RefreshCw className={`w-4 h-4 text-[#087F5B] ${loading ? 'animate-spin' : ''}`} />}
+            className="rounded-xl h-10 whitespace-nowrap"
+          >
+            Làm mới
+          </Button>
+          <Link
+            to="/buyer/supply"
+            className="inline-flex items-center justify-center gap-2 px-4 h-10 rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white text-sm font-semibold transition-colors whitespace-nowrap"
+          >
+            <Search className="w-4 h-4" aria-hidden="true" />
+            <span>Khám phá thêm nguồn cung</span>
+          </Link>
+        </div>
       </div>
 
       {/* 3 Summary KPI Cards */}
@@ -133,10 +146,10 @@ export function BuyerSavedSuppliesPage() {
           <div>
             <div className="text-xs font-medium text-[#52645C]">Tổng nguồn cung đã lưu</div>
             <div className="font-heading text-2xl font-extrabold text-[#063D2C] mt-1 tabular-nums">
-              {summary.total}
+              {loading && items.length === 0 ? <Skeleton className="h-7 w-12 rounded" /> : summary.total}
             </div>
           </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center">
+          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
             <Bookmark className="w-5 h-5" aria-hidden="true" />
           </span>
         </div>
@@ -144,10 +157,10 @@ export function BuyerSavedSuppliesPage() {
           <div>
             <div className="text-xs font-medium text-[#52645C]">Đang mở kết nối</div>
             <div className="font-heading text-2xl font-extrabold text-[#087F5B] mt-1 tabular-nums">
-              {summary.available}
+              {loading && items.length === 0 ? <Skeleton className="h-7 w-12 rounded" /> : summary.available}
             </div>
           </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center">
+          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
             <Sprout className="w-5 h-5" aria-hidden="true" />
           </span>
         </div>
@@ -155,10 +168,10 @@ export function BuyerSavedSuppliesPage() {
           <div>
             <div className="text-xs font-medium text-[#52645C]">Tạm hết / đã đóng</div>
             <div className="font-heading text-2xl font-extrabold text-[#52645C] mt-1 tabular-nums">
-              {summary.unavailable}
+              {loading && items.length === 0 ? <Skeleton className="h-7 w-12 rounded" /> : summary.unavailable}
             </div>
           </div>
-          <span className="w-10 h-10 rounded-xl bg-[#F5F7F6] text-[#52645C] flex items-center justify-center">
+          <span className="w-10 h-10 rounded-xl bg-[#F5F7F6] text-[#52645C] flex items-center justify-center shrink-0">
             <BookmarkX className="w-5 h-5" aria-hidden="true" />
           </span>
         </div>
@@ -166,7 +179,7 @@ export function BuyerSavedSuppliesPage() {
 
       {/* Filter Toolbar */}
       <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#F5F7F6] self-start">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#F5F7F6] self-start">
           {(
             [
               { key: 'all', label: `Tất cả (${summary.total})` },
@@ -240,18 +253,37 @@ export function BuyerSavedSuppliesPage() {
         <div className="rounded-2xl bg-white border border-[#DFE7E2] p-10 text-center space-y-3">
           <Bookmark className="w-10 h-10 text-[#087F5B]/40 mx-auto" aria-hidden="true" />
           <h2 className="font-heading text-lg font-bold text-[#063D2C]">
-            Chưa có tin nguồn cung nào trong mục này
+            {statusFilter !== 'all' || keyword.trim() !== ''
+              ? 'Không tìm thấy nguồn cung phù hợp bộ lọc'
+              : 'Chưa có tin nguồn cung nào trong mục này'}
           </h2>
           <p className="text-sm text-[#52645C] max-w-md mx-auto">
-            Khi khám phá nguồn cung, bạn có thể nhấn biểu tượng Lưu để gom các nhà vườn phù hợp vào đây theo dõi và so sánh.
+            {statusFilter !== 'all' || keyword.trim() !== ''
+              ? 'Hãy xóa bộ lọc hoặc đổi từ khóa để xem lại toàn bộ các nguồn cung bạn đã lưu.'
+              : 'Khi khám phá nguồn cung, bạn có thể nhấn biểu tượng Lưu để gom các nhà vườn phù hợp vào đây theo dõi và so sánh.'}
           </p>
-          <Link
-            to="/buyer/supply"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#087F5B] hover:bg-[#063D2C] text-white text-sm font-semibold transition-colors"
-          >
-            <Search className="w-4 h-4" aria-hidden="true" />
-            <span>Đi tới Khám phá nguồn cung</span>
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            {(statusFilter !== 'all' || keyword.trim() !== '') && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setStatusFilter('all')
+                  setKeyword('')
+                }}
+              >
+                Xóa bộ lọc
+              </Button>
+            )}
+            <Link
+              to="/buyer/supply"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white text-sm font-semibold transition-colors"
+            >
+              <Search className="w-4 h-4" aria-hidden="true" />
+              <span>Đi tới Khám phá nguồn cung</span>
+            </Link>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -334,7 +366,18 @@ export function BuyerSavedSuppliesPage() {
                   <button
                     type="button"
                     disabled={removingId === item.harvest_listing_id}
-                    onClick={() => void handleUnsave(item.harvest_listing_id)}
+                    onClick={() => {
+                      if (
+                        item.note &&
+                        item.note.trim().length > 0 &&
+                        !window.confirm(
+                          'Tin này đang có ghi chú riêng của bạn. Bỏ lưu sẽ xóa cả ghi chú — bạn có chắc muốn bỏ lưu?',
+                        )
+                      ) {
+                        return
+                      }
+                      void handleUnsave(item.harvest_listing_id)
+                    }}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-700 hover:text-red-800 cursor-pointer disabled:opacity-50"
                   >
                     <BookmarkX className="w-3.5 h-3.5" aria-hidden="true" />

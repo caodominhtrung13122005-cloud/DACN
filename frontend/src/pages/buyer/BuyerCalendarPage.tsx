@@ -197,8 +197,20 @@ export function BuyerCalendarPage() {
               setSelectedDate(null)
               setMonth(formatYearMonth(new Date()))
             }}
+            className="whitespace-nowrap"
           >
             Tháng này
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void loadCalendar()}
+            disabled={loading}
+            icon={<RefreshCw className={`w-4 h-4 text-[#087F5B] ${loading ? 'animate-spin' : ''}`} />}
+            className="whitespace-nowrap"
+          >
+            Làm mới
           </Button>
         </div>
       </div>
@@ -209,13 +221,17 @@ export function BuyerCalendarPage() {
           <div>
             <div className="text-xs font-medium text-[#52645C]">Lịch đã xác nhận 2 phía</div>
             <div className="font-heading text-2xl font-extrabold text-[#087F5B] mt-1 tabular-nums">
-              {calendar?.summary.confirmed_count ?? 0} mốc
+              {loading && !calendar ? (
+                <Skeleton className="h-7 w-16 rounded" />
+              ) : (
+                `${calendar?.summary.confirmed_count ?? 0} mốc`
+              )}
             </div>
             <div className="text-xs text-[#52645C] mt-0.5 tabular-nums">
               {formatKgValue(calendar?.summary.scheduled_confirmed_or_completed_kg ?? '0')} (gồm hoàn tất)
             </div>
           </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center">
+          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
             <FileCheck2 className="w-5 h-5" aria-hidden="true" />
           </span>
         </div>
@@ -224,13 +240,17 @@ export function BuyerCalendarPage() {
           <div>
             <div className="text-xs font-medium text-[#52645C]">Dự kiến (chờ xác nhận 2 phía)</div>
             <div className="font-heading text-2xl font-extrabold text-amber-700 mt-1 tabular-nums">
-              {calendar?.summary.tentative_count ?? 0} mốc
+              {loading && !calendar ? (
+                <Skeleton className="h-7 w-16 rounded" />
+              ) : (
+                `${calendar?.summary.tentative_count ?? 0} mốc`
+              )}
             </div>
             <div className="text-xs text-[#52645C] mt-0.5 tabular-nums">
               Đang giữ chỗ: {formatKgValue(calendar?.summary.scheduled_tentative_kg ?? '0')}
             </div>
           </div>
-          <span className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+          <span className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
             <Clock className="w-5 h-5" aria-hidden="true" />
           </span>
         </div>
@@ -239,13 +259,20 @@ export function BuyerCalendarPage() {
           <div>
             <div className="text-xs font-medium text-[#52645C]">Đã xác nhận hoàn tất trong tháng</div>
             <div className="font-heading text-2xl font-extrabold text-[#063D2C] mt-1 tabular-nums">
-              {calendar?.summary.completed_count ?? 0} mốc
+              {loading && !calendar ? (
+                <Skeleton className="h-7 w-16 rounded" />
+              ) : (
+                `${calendar?.summary.completed_count ?? 0} mốc`
+              )}
             </div>
             <div className="text-xs text-[#52645C] mt-0.5 tabular-nums">
-              Đã hủy trong tháng: {calendar?.summary.cancelled_count ?? 0}
+              Đã hủy: {calendar?.summary.cancelled_count ?? 0}
+              {(calendar?.summary.unscheduled_active_count ?? 0) > 0
+                ? ` · Chưa xếp ngày: ${calendar?.summary.unscheduled_active_count}`
+                : ''}
             </div>
           </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#063D2C] flex items-center justify-center">
+          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#063D2C] flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
           </span>
         </div>
@@ -319,9 +346,14 @@ export function BuyerCalendarPage() {
                   <button
                     key={cell.dateStr}
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      if (!cell.inMonth) {
+                        setMonth(cell.dateStr.slice(0, 7))
+                        setSelectedDate(cell.dateStr)
+                        return
+                      }
                       setSelectedDate((prev) => (prev === cell.dateStr ? null : cell.dateStr))
-                    }
+                    }}
                     className={`min-h-[68px] sm:min-h-[78px] p-1.5 rounded-xl border text-left flex flex-col justify-between transition-colors cursor-pointer ${
                       !cell.inMonth
                         ? 'bg-[#F5F7F6]/40 border-transparent text-[#52645C]/40'
@@ -452,7 +484,7 @@ export function BuyerCalendarPage() {
                           : 'Liên hệ chỉ mở sau xác nhận 2 phía'}
                       </span>
                       <Link
-                        to="/buyer/agreements"
+                        to={`/buyer/agreements?agreement_id=${ev.agreement_id}`}
                         className="text-xs font-semibold text-[#087F5B] hover:text-[#063D2C]"
                       >
                         Mở thỏa thuận →

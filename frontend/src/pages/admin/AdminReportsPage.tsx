@@ -120,8 +120,8 @@ export function AdminReportsPage() {
                 onClick={() => setPeriodMonths(m)}
                 className={`h-[34px] px-3 rounded-[8px] text-[13px] font-semibold transition-colors cursor-pointer ${
                   periodMonths === m
-                    ? 'bg-[#E6F3EB] text-[#063D2C]'
-                    : 'text-[#52645C] hover:text-[#063D2C]'
+                    ? 'bg-[#087F5B] text-white'
+                    : 'text-[#52645C] hover:text-[#063D2C] hover:bg-[#F5F7F6]'
                 }`}
               >
                 {m} tháng
@@ -651,45 +651,59 @@ export function AdminReportsPage() {
               </div>
             </div>
 
-            {/* Responsive Grouped Bar Chart (Pure CSS) */}
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 pt-2 items-end min-h-[156px]">
-              {data.monthly_trends.slice(-6).map((m) => {
-                const accountsNew = m.new_farmers + m.new_buyers
-                const hAcc = accountsNew > 0 ? Math.max(10, Math.round((accountsNew / maxTrendActivity) * 112)) : 4
-                const hSea = m.new_seasons > 0 ? Math.max(10, Math.round((m.new_seasons / maxTrendActivity) * 112)) : 4
-                const hList = m.new_listings > 0 ? Math.max(10, Math.round((m.new_listings / maxTrendActivity) * 112)) : 4
-                const hAgr = m.new_agreements > 0 ? Math.max(10, Math.round((m.new_agreements / maxTrendActivity) * 112)) : 4
+            {/* Responsive Grouped Bar Chart (Pure CSS — renders full 3/6/12 month selection without truncation) */}
+            <div className="overflow-x-auto">
+              <div
+                className={`grid gap-3 pt-2 items-end min-h-[156px] ${
+                  data.monthly_trends.length <= 3
+                    ? 'grid-cols-3'
+                    : data.monthly_trends.length <= 6
+                      ? 'grid-cols-3 sm:grid-cols-6'
+                      : 'grid-cols-12 min-w-[780px]'
+                }`}
+              >
+                {data.monthly_trends.map((m) => {
+                  const accountsNew = m.new_farmers + m.new_buyers
+                  const hAcc =
+                    accountsNew > 0 ? Math.max(10, Math.round((accountsNew / maxTrendActivity) * 112)) : 4
+                  const hSea =
+                    m.new_seasons > 0 ? Math.max(10, Math.round((m.new_seasons / maxTrendActivity) * 112)) : 4
+                  const hList =
+                    m.new_listings > 0 ? Math.max(10, Math.round((m.new_listings / maxTrendActivity) * 112)) : 4
+                  const hAgr =
+                    m.new_agreements > 0 ? Math.max(10, Math.round((m.new_agreements / maxTrendActivity) * 112)) : 4
 
-                return (
-                  <div key={m.month} className="flex flex-col items-center gap-2">
-                    <div className="h-[116px] w-full flex items-end justify-center gap-1.5 px-1 border-b border-[#DFE7E2]">
-                      <div
-                        title={`Tài khoản mới: ${accountsNew}`}
-                        className="w-3 rounded-t-[4px] bg-[#063D2C] transition-all"
-                        style={{ height: `${hAcc}px` }}
-                      />
-                      <div
-                        title={`Mùa vụ mới: ${m.new_seasons}`}
-                        className="w-3 rounded-t-[4px] bg-[#087F5B] transition-all"
-                        style={{ height: `${hSea}px` }}
-                      />
-                      <div
-                        title={`Tin nguồn cung: ${m.new_listings}`}
-                        className="w-3 rounded-t-[4px] bg-[#A7D5B9] transition-all"
-                        style={{ height: `${hList}px` }}
-                      />
-                      <div
-                        title={`Thỏa thuận: ${m.new_agreements}`}
-                        className="w-3 rounded-t-[4px] bg-[#D7A33D] transition-all"
-                        style={{ height: `${hAgr}px` }}
-                      />
+                  return (
+                    <div key={m.month} className="flex flex-col items-center gap-2">
+                      <div className="h-[116px] w-full flex items-end justify-center gap-1 px-1 border-b border-[#DFE7E2]">
+                        <div
+                          title={`Tài khoản mới: ${accountsNew}`}
+                          className="w-2.5 sm:w-3 rounded-t-[4px] bg-[#063D2C] transition-all"
+                          style={{ height: `${hAcc}px` }}
+                        />
+                        <div
+                          title={`Mùa vụ mới: ${m.new_seasons}`}
+                          className="w-2.5 sm:w-3 rounded-t-[4px] bg-[#087F5B] transition-all"
+                          style={{ height: `${hSea}px` }}
+                        />
+                        <div
+                          title={`Tin nguồn cung: ${m.new_listings}`}
+                          className="w-2.5 sm:w-3 rounded-t-[4px] bg-[#A7D5B9] transition-all"
+                          style={{ height: `${hList}px` }}
+                        />
+                        <div
+                          title={`Thỏa thuận: ${m.new_agreements}`}
+                          className="w-2.5 sm:w-3 rounded-t-[4px] bg-[#D7A33D] transition-all"
+                          style={{ height: `${hAgr}px` }}
+                        />
+                      </div>
+                      <span className="text-[12px] font-medium text-[#52645C] tabular-nums whitespace-nowrap">
+                        {m.label}
+                      </span>
                     </div>
-                    <span className="text-[12.5px] font-medium text-[#52645C] tabular-nums">
-                      {m.label}
-                    </span>
-                  </div>
-                )
-              })}
+                  )
+                })}
+              </div>
             </div>
 
             {/* Monthly Breakdown Table */}

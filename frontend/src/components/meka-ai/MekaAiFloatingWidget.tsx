@@ -46,7 +46,14 @@ const BUYER_SUGGESTIONS = [
   'Mùa vụ thu hoạch cây ăn trái chủ lực Nam Bộ thường tập trung vào thời điểm nào?',
 ]
 
-export function MekaAiFloatingWidget() {
+export interface MekaAiFloatingWidgetProps {
+  /** In Farmer/Buyer Portals, Desktop uses the dedicated Sidebar Meka AI card instead of a floating pill. */
+  hideClosedTriggerOnDesktop?: boolean
+}
+
+export function MekaAiFloatingWidget({
+  hideClosedTriggerOnDesktop = false,
+}: MekaAiFloatingWidgetProps = {}) {
   const location = useLocation()
   const navigate = useNavigate()
   const { user, isAuthenticated } = useAuth()
@@ -232,8 +239,8 @@ export function MekaAiFloatingWidget() {
               : 'sm:w-[395px] sm:h-[min(590px,calc(100vh-110px))]'
           }`}
         >
-          {/* Header (#1B5E20 Dark Green, crisp white text) */}
-          <header className="h-14 px-3.5 bg-[#1B5E20] text-white flex items-center justify-between gap-2 shrink-0">
+          {/* Header (uses scoped --color-brand-dark: #1B5E20 on Public, #063D2C in Portals) */}
+          <header className="h-14 px-3.5 bg-[var(--color-brand-dark,#1B5E20)] text-white flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
                 <Sprout className="w-4 h-4 text-white" aria-hidden="true" />
@@ -638,14 +645,14 @@ export function MekaAiFloatingWidget() {
                 }}
                 placeholder="Nhập câu hỏi canh tác hoặc thu mua..."
                 aria-label="Nội dung câu hỏi cho Meka AI"
-                className="flex-1 min-h-[40px] max-h-[96px] px-3 py-2 text-sm bg-white border border-[#94A3B8] rounded-lg text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:border-[#2E7D32] resize-none"
+                className="flex-1 min-h-[40px] max-h-[96px] px-3 py-2 text-sm bg-white border border-[var(--color-border-control,#94A3B8)] rounded-lg text-[var(--color-text-primary,#0F172A)] placeholder:text-[#64748B] focus:outline-none focus:border-[var(--color-brand-primary,#2E7D32)] resize-none"
               />
 
               <button
                 type="submit"
                 disabled={isSending || (!draft.trim() && !pendingImageDataUrl)}
                 aria-label="Gửi câu hỏi tới Meka AI"
-                className="w-10 h-10 rounded-lg bg-[#2E7D32] hover:bg-[#1B5E20] disabled:bg-[#94A3B8] text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                className="w-10 h-10 rounded-lg bg-[var(--color-brand-primary,#2E7D32)] hover:bg-[var(--color-brand-primary-hover,#1B5E20)] disabled:bg-[#94A3B8] text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:cursor-not-allowed"
               >
                 <Send className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -654,15 +661,19 @@ export function MekaAiFloatingWidget() {
         </section>
       )}
 
-      {/* Compact Floating Toggle Button (hidden on mobile while chat sheet is open) */}
+      {/* Compact Floating Toggle Button (hidden on mobile while chat sheet is open; optionally hidden on md+ when closed inside portals) */}
       <button
         type="button"
         onClick={toggleChat}
         aria-expanded={isOpen}
         aria-label={isOpen ? 'Thu gọn trợ lý Meka AI' : 'Mở trợ lý Meka AI'}
         className={`${
-          isOpen ? 'hidden sm:inline-flex' : 'inline-flex'
-        } items-center justify-center gap-2 h-[52px] w-[52px] sm:w-auto sm:px-4 rounded-full bg-[#2E7D32] hover:bg-[#1B5E20] text-white font-heading font-semibold text-sm shadow-[0_6px_16px_rgba(27,94,32,0.28)] border border-white/20 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#2E7D32] focus-visible:outline-offset-2`}
+          isOpen
+            ? 'hidden sm:inline-flex'
+            : hideClosedTriggerOnDesktop
+              ? 'inline-flex md:hidden'
+              : 'inline-flex'
+        } items-center justify-center gap-2 h-[52px] w-[52px] sm:w-auto sm:px-4 rounded-full bg-[var(--color-brand-primary,#2E7D32)] hover:bg-[var(--color-brand-primary-hover,#1B5E20)] text-white font-heading font-semibold text-sm shadow-[0_6px_16px_rgba(6,61,44,0.28)] border border-white/20 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--color-brand-primary,#2E7D32)] focus-visible:outline-offset-2`}
       >
         {isOpen ? (
           <>

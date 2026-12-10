@@ -428,7 +428,7 @@ export function ProductionAreaListPage() {
       {loading && (
         <div
           aria-label="Đang tải danh sách vùng trồng"
-          className="grid grid-cols-1 md:grid-cols-2 gap-4"
+          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
         >
           {Array.from({ length: 4 }).map((_, index) => (
             <Card key={index} className="p-5 space-y-4">
@@ -559,6 +559,20 @@ export function ProductionAreaListPage() {
                             <MapPin className="w-4 h-4 shrink-0 text-[#087F5B]" aria-hidden="true" />
                             <span>{formatAreaLocationLabel(area)}</span>
                           </p>
+                          {(hasGpsMismatch || hasOversizedLegacyArea) && (
+                            <div className="flex flex-wrap gap-2 pt-1">
+                              {hasGpsMismatch && (
+                                <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-lg">
+                                  Tọa độ GPS lệch xã/phường đã chọn
+                                </span>
+                              )}
+                              {hasOversizedLegacyArea && (
+                                <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-lg">
+                                  Diện tích bất thường — cần kiểm tra đơn vị ha/m²
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
 

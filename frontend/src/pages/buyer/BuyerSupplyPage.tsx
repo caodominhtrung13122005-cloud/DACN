@@ -22,7 +22,6 @@ import {
   Card,
   CardContent,
   Input,
-  Modal,
   Select,
   Skeleton,
 } from '../../components/ui'
@@ -161,10 +160,9 @@ export function BuyerSupplyPage() {
   // Submit Proposal Modal
   const [proposalTarget, setProposalTarget] = useState<ApiApprovedHarvestSupply | null>(null)
 
-  // Save Supply Modal (Figma 36:1036) & Advanced Filter Modal (Figma 36:971)
+  // Save Supply Modal
   const [savedListingIds, setSavedListingIds] = useState<Set<number>>(new Set())
   const [saveTarget, setSaveTarget] = useState<ApiApprovedHarvestSupply | null>(null)
-  const [advancedModalOpen, setAdvancedModalOpen] = useState<boolean>(false)
 
   const reqSeqRef = useRef(0)
   const lastWrittenSearchRef = useRef<string>(searchParams.toString())
@@ -512,14 +510,14 @@ export function BuyerSupplyPage() {
   const activeAdvancedCount = activeAdvancedChips.length
 
   return (
-    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#DFE7E2] pb-5">
         <div>
-          <h1 className="font-heading text-2xl sm:text-[30px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
+          <h1 className="font-heading text-[28px] sm:text-[30px] font-bold text-[#063D2C] tracking-tight leading-tight">
             Khám phá nguồn cung đã duyệt
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
+          <p className="text-sm text-[#52645C] mt-1">
             Tra cứu các tin nguồn cung nông sản do nhà vườn công bố và đã qua kiểm duyệt, sau đó
             gửi đề nghị thu mua trực tiếp.
           </p>
@@ -528,14 +526,14 @@ export function BuyerSupplyPage() {
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
           <Link
             to="/map"
-            className="inline-flex items-center gap-1.5 px-3.5 min-h-[40px] rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-xs sm:text-sm font-semibold text-[#063D2C] transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[13.5px] font-semibold text-[#063D2C] transition-colors whitespace-nowrap"
           >
             <MapPin className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
             <span>Xem bản đồ nông nghiệp</span>
           </Link>
           <Link
             to="/buyer/saved"
-            className="inline-flex items-center gap-1.5 px-3.5 min-h-[40px] rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#E6F3EB] text-xs sm:text-sm font-semibold text-[#063D2C] transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#E6F3EB] text-[13.5px] font-semibold text-[#063D2C] transition-colors whitespace-nowrap"
           >
             <Bookmark className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
             <span>Đã lưu ({savedListingIds.size})</span>
@@ -544,20 +542,10 @@ export function BuyerSupplyPage() {
             type="button"
             variant="secondary"
             size="sm"
-            onClick={() => setAdvancedModalOpen(true)}
-            icon={<SlidersHorizontal className="w-4 h-4" />}
-            className="rounded-xl min-h-[40px]"
-          >
-            Bộ lọc nâng cao
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
             onClick={() => void loadSupplies()}
             disabled={loading}
-            icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}
-            className="rounded-xl min-h-[40px]"
+            icon={<RefreshCw className={`w-4 h-4 text-[#087F5B] ${loading ? 'animate-spin' : ''}`} />}
+            className="rounded-xl h-10 whitespace-nowrap"
           >
             Làm mới
           </Button>
@@ -1138,129 +1126,6 @@ export function BuyerSupplyPage() {
           setBanner({ variant: 'success', text: message })
         }}
       />
-
-      <Modal
-        isOpen={advancedModalOpen}
-        onClose={() => setAdvancedModalOpen(false)}
-        title="Bộ lọc nguồn cung nâng cao"
-        size="lg"
-      >
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <Select
-              label="Loại cây cụ thể"
-              value={cropId}
-              onChange={(e) => setCropId(e.target.value)}
-            >
-              <option value="ALL">Tất cả cây trồng</option>
-              {filteredCropOptions.map((c) => (
-                <option key={c.id} value={String(c.id)}>
-                  {c.common_name}
-                </option>
-              ))}
-            </Select>
-
-            <Select
-              label="Xã / Phường"
-              value={communeCode}
-              onChange={(e) => setCommuneCode(e.target.value)}
-              disabled={provinceCode === 'ALL'}
-            >
-              <option value="ALL">
-                {provinceCode === 'ALL' ? 'Chọn Tỉnh/Thành trước' : 'Tất cả xã/phường'}
-              </option>
-              {availableCommunes.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-
-            <Select
-              label="Tiêu chuẩn canh tác"
-              value={farmingStandard}
-              onChange={(e) => setFarmingStandard(e.target.value)}
-            >
-              {STANDARD_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </Select>
-
-            <Input
-              label="Tháng thu hoạch"
-              type="month"
-              value={harvestMonth}
-              onChange={(e) => setHarvestMonth(e.target.value)}
-            />
-
-            <Input
-              label="Khối lượng tối thiểu (kg)"
-              type="number"
-              min="0"
-              placeholder="VD: 1000"
-              value={minQuantityKg}
-              onChange={(e) => setMinQuantityKg(e.target.value)}
-            />
-
-            <Input
-              label="Khối lượng tối đa (kg)"
-              type="number"
-              min="0"
-              placeholder="VD: 20000"
-              value={maxQuantityKg}
-              onChange={(e) => setMaxQuantityKg(e.target.value)}
-            />
-
-            <Input
-              label="Thu hoạch từ ngày"
-              type="date"
-              value={harvestFrom}
-              onChange={(e) => setHarvestFrom(e.target.value)}
-            />
-
-            <Input
-              label="Thu hoạch đến ngày"
-              type="date"
-              value={harvestTo}
-              onChange={(e) => setHarvestTo(e.target.value)}
-            />
-          </div>
-
-          <label className="flex items-center gap-2 text-sm text-[#172B24] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={onlyAvailable}
-              onChange={(e) => setOnlyAvailable(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-[#087F5B]"
-            />
-            <span>Chỉ hiển thị nguồn cung còn khối lượng khả dụng (&gt; 0 kg)</span>
-          </label>
-
-          <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#DFE7E2]">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                handleResetFilters()
-                setAdvancedModalOpen(false)
-              }}
-            >
-              Xóa toàn bộ bộ lọc
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              onClick={() => setAdvancedModalOpen(false)}
-            >
-              Áp dụng bộ lọc
-            </Button>
-          </div>
-        </div>
-      </Modal>
 
       <BuyerProposalSubmitModal
         supply={proposalTarget}

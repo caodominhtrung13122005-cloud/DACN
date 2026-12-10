@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowRight,
+  BookOpen,
   Calendar,
   ClipboardList,
   Edit3,
@@ -712,7 +713,7 @@ export function FarmerSeasonsPage() {
               <option value="">Tất cả vùng trồng</option>
               {areas.map((area) => (
                 <option key={area.id} value={String(area.id)}>
-                  {area.name} ({area.area_value} {area.area_unit})
+                  {area.name} ({area.area_value} {area.area_unit === 'm2' ? 'm²' : area.area_unit})
                 </option>
               ))}
             </Select>
@@ -869,7 +870,9 @@ export function FarmerSeasonsPage() {
                               <Trees className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                               <span className="truncate">
                                 {season.production_area.name} ({season.production_area.area_value}{' '}
-                                {season.production_area.area_unit})
+                                {season.production_area.area_unit === 'm2'
+                                  ? 'm²'
+                                  : season.production_area.area_unit})
                               </span>
                             </Link>
                           )}
@@ -924,10 +927,17 @@ export function FarmerSeasonsPage() {
                               setOpenMenuSeasonId(null)
                               setDeleteTarget(season)
                             }}
-                            className="w-full min-h-[38px] flex items-center gap-2 px-3.5 py-2 text-sm text-red-600 hover:bg-red-50 disabled:text-slate-400 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer text-left"
+                            className="w-full min-h-[38px] flex flex-col items-start justify-center px-3.5 py-2 text-sm text-red-600 hover:bg-red-50 disabled:text-slate-400 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer text-left"
                           >
-                            <Trash2 className="w-4 h-4" aria-hidden="true" />
-                            <span>Xóa mùa vụ</span>
+                            <span className="inline-flex items-center gap-2">
+                              <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                              <span>Xóa mùa vụ</span>
+                            </span>
+                            {totalListingsCount > 0 && (
+                              <span className="text-[11px] text-slate-400 pl-6 leading-tight mt-0.5">
+                                Đã có tin nguồn cung
+                              </span>
+                            )}
                           </button>
                         </div>
                       )}
@@ -1155,6 +1165,17 @@ export function FarmerSeasonsPage() {
             </div>
 
             <div className="pt-2 border-t border-[var(--color-border-subtle)] flex flex-wrap justify-end gap-2">
+              {resolveSeasonCropSlug(viewingSeason) && (
+                <Link to={`/farming-solutions/crops/${resolveSeasonCropSlug(viewingSeason)}`}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<BookOpen className="w-3.5 h-3.5 text-[#087F5B]" />}
+                  >
+                    Xem kỹ thuật trồng
+                  </Button>
+                </Link>
+              )}
               <Link
                 to={`/farming-solutions/ai?${new URLSearchParams({
                   ...(resolveSeasonCropSlug(viewingSeason)
@@ -1239,7 +1260,8 @@ export function FarmerSeasonsPage() {
                 <option value="">Chọn vùng trồng đang hoạt động</option>
                 {selectableModalAreas.map((area) => (
                   <option key={area.id} value={String(area.id)}>
-                    {area.name} ({area.area_value} {area.area_unit})
+                    {area.name} ({area.area_value}{' '}
+                    {area.area_unit === 'm2' ? 'm²' : area.area_unit})
                     {area.status === 'INACTIVE' ? ' — Tạm ngưng' : ''}
                   </option>
                 ))}
@@ -1513,7 +1535,7 @@ export function FarmerSeasonsPage() {
               variant="primary"
               size="md"
               loading={submittingForm}
-              disabled={submittingForm}
+              disabled={submittingForm || (!editingSeason && activeAreas.length === 0)}
               className="min-h-[44px] rounded-xl px-6"
             >
               {editingSeason ? 'Lưu thay đổi' : 'Lưu mùa vụ'}

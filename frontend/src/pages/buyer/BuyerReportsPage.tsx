@@ -216,84 +216,102 @@ export function BuyerReportsPage() {
           {loading ? (
             <Skeleton className="h-56 w-full rounded-xl" />
           ) : (
-            <div className="overflow-x-auto">
-              <div className="min-w-[460px]">
-                <svg
-                  viewBox={`0 0 ${Math.max(480, trend.length * 76)} 220`}
-                  className="w-full h-56"
-                  role="img"
-                  aria-label="Biểu đồ xu hướng thu mua theo tháng"
-                >
-                  {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-                    const y = 24 + (1 - ratio) * 144
-                    return (
-                      <line
-                        key={ratio}
-                        x1="12"
-                        y1={y}
-                        x2={Math.max(468, trend.length * 76 - 12)}
-                        y2={y}
-                        stroke="#E7EFEA"
-                        strokeWidth="1"
-                      />
-                    )
-                  })}
-                  {trend.map((row, idx) => {
-                    const slotWidth = Math.max(480, trend.length * 76) / Math.max(1, trend.length)
-                    const centerX = idx * slotWidth + slotWidth / 2
-                    const kgVal = Number(row.committed_quantity_kg) || 0
-                    const kgHeight = Math.max(kgVal > 0 ? 6 : 2, (kgVal / maxTrendKg) * 140)
-                    const propHeight = Math.max(
-                      row.proposals_sent > 0 ? 6 : 2,
-                      (row.proposals_sent / maxTrendProposals) * 110,
-                    )
+            <div className="space-y-2">
+              <div className="overflow-x-auto">
+                <div style={{ minWidth: `${Math.max(480, trend.length * 80)}px` }}>
+                  <svg
+                    viewBox={`0 0 ${Math.max(480, trend.length * 80)} 234`}
+                    className="w-full h-60"
+                    role="img"
+                    aria-label="Biểu đồ xu hướng thu mua theo tháng"
+                  >
+                    {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
+                      const y = 30 + (1 - ratio) * 144
+                      return (
+                        <line
+                          key={ratio}
+                          x1="12"
+                          y1={y}
+                          x2={Math.max(468, trend.length * 80 - 12)}
+                          y2={y}
+                          stroke="#E7EFEA"
+                          strokeWidth="1"
+                        />
+                      )
+                    })}
+                    {trend.map((row, idx) => {
+                      const totalW = Math.max(480, trend.length * 80)
+                      const slotWidth = totalW / Math.max(1, trend.length)
+                      const centerX = idx * slotWidth + slotWidth / 2
+                      const kgVal = Number(row.committed_quantity_kg) || 0
+                      const kgHeight = Math.max(kgVal > 0 ? 6 : 2, (kgVal / maxTrendKg) * 136)
+                      const propHeight = Math.max(
+                        row.proposals_sent > 0 ? 6 : 2,
+                        (row.proposals_sent / maxTrendProposals) * 108,
+                      )
 
-                    return (
-                      <g key={row.month}>
-                        <rect
-                          x={centerX - 18}
-                          y={168 - kgHeight}
-                          width={16}
-                          height={kgHeight}
-                          rx={4}
-                          fill="#087F5B"
-                        >
-                          <title>{`${row.label}: ${formatKgValue(row.committed_quantity_kg)} cam kết`}</title>
-                        </rect>
-                        <rect
-                          x={centerX + 2}
-                          y={168 - propHeight}
-                          width={16}
-                          height={propHeight}
-                          rx={4}
-                          fill="#94D3B2"
-                        >
-                          <title>{`${row.label}: ${row.proposals_sent} đề nghị đã gửi`}</title>
-                        </rect>
-                        <text
-                          x={centerX}
-                          y={192}
-                          textAnchor="middle"
-                          fontSize="11"
-                          fill="#52645C"
-                        >
-                          {row.label}
-                        </text>
-                        <text
-                          x={centerX}
-                          y={208}
-                          textAnchor="middle"
-                          fontSize="10"
-                          fill="#063D2C"
-                          fontWeight="600"
-                        >
-                          {kgVal > 0 ? `${Math.round(kgVal).toLocaleString('vi-VN')}kg` : '0'}
-                        </text>
-                      </g>
-                    )
-                  })}
-                </svg>
+                      return (
+                        <g key={row.month}>
+                          <rect
+                            x={centerX - 20}
+                            y={174 - kgHeight}
+                            width={16}
+                            height={kgHeight}
+                            rx={4}
+                            fill="#087F5B"
+                          >
+                            <title>{`${row.label}: ${formatKgValue(row.committed_quantity_kg)} cam kết`}</title>
+                          </rect>
+                          <rect
+                            x={centerX + 4}
+                            y={174 - propHeight}
+                            width={16}
+                            height={propHeight}
+                            rx={4}
+                            fill="#94D3B2"
+                          >
+                            <title>{`${row.label}: ${row.proposals_sent} đề nghị đã gửi`}</title>
+                          </rect>
+                          {row.proposals_sent > 0 && (
+                            <text
+                              x={centerX + 12}
+                              y={Math.max(14, 174 - propHeight - 5)}
+                              textAnchor="middle"
+                              fontSize="9.5"
+                              fill="#063D2C"
+                              fontWeight="600"
+                            >
+                              {row.proposals_sent} ĐN
+                            </text>
+                          )}
+                          <text
+                            x={centerX}
+                            y={198}
+                            textAnchor="middle"
+                            fontSize="11"
+                            fill="#52645C"
+                          >
+                            {row.label}
+                          </text>
+                          <text
+                            x={centerX}
+                            y={214}
+                            textAnchor="middle"
+                            fontSize="10"
+                            fill="#063D2C"
+                            fontWeight="600"
+                          >
+                            {kgVal > 0 ? `${Math.round(kgVal).toLocaleString('vi-VN')}kg` : '0'}
+                          </text>
+                        </g>
+                      )
+                    })}
+                  </svg>
+                </div>
               </div>
+              <p className="text-[11.5px] text-[#52645C]">
+                Hai cột dùng thang tỷ lệ độc lập (trái: kg cam kết; phải: số đề nghị đã gửi — ký hiệu ĐN).
+              </p>
             </div>
           )}
         </section>

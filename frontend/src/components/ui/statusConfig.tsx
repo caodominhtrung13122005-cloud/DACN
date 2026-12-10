@@ -90,6 +90,11 @@ export const AGREEMENT_STATUS_CONFIG: Record<AgreementStatus, StatusConfig> = {
     variant: 'success',
     icon: <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />,
   },
+  COMPLETED: {
+    label: 'Thỏa thuận đã hoàn tất hai phía',
+    variant: 'success',
+    icon: <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />,
+  },
   CANCELLED: {
     label: 'Thỏa thuận đã bị hủy',
     variant: 'error',

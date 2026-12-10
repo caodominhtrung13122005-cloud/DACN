@@ -1429,22 +1429,23 @@ export function FarmingAiPage() {
                     <span className="text-[11px] font-bold uppercase tracking-wide text-[#063D2C]">
                       Ngữ cảnh thu mua của bạn
                     </span>
-                    {selectedBuyerDemandId ? (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedBuyerDemandId('')}
-                        className="text-[11px] font-semibold text-[#087F5B] hover:underline cursor-pointer"
-                      >
-                        Xóa chọn
-                      </button>
-                    ) : (
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      {selectedBuyerDemandId && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedBuyerDemandId('')}
+                          className="text-[11px] font-semibold text-[#52645C] hover:text-[#063D2C] hover:underline cursor-pointer"
+                        >
+                          Xóa chọn
+                        </button>
+                      )}
                       <Link
                         to="/buyer"
                         className="text-[11px] font-semibold text-[#087F5B] hover:underline"
                       >
                         Về Cổng Thương nhân
                       </Link>
-                    )}
+                    </div>
                   </div>
                   <select
                     aria-label="Chọn nhu cầu thu mua làm ngữ cảnh cho Meka AI"

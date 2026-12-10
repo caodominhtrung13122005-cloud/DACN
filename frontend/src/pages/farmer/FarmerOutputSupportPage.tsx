@@ -551,8 +551,9 @@ export function FarmerOutputSupportPage() {
         )}
       </div>
 
-      {/* 3 Live Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {/* 3 Live Summary KPI Cards (only for Listings tab) */}
+      {activeTab === 'listings' && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 flex items-center justify-between gap-3 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
           <div>
             <div className="text-xs sm:text-[13px] font-medium text-slate-500">
@@ -610,7 +611,8 @@ export function FarmerOutputSupportPage() {
             <Clock className="w-5 h-5" aria-hidden="true" />
           </span>
         </div>
-      </div>
+        </div>
+      )}
 
       {/* Feedback Banner */}
       {pageBanner && (
@@ -652,7 +654,7 @@ export function FarmerOutputSupportPage() {
       <div
         role="tablist"
         aria-label="Phân mục hỗ trợ đầu ra"
-        className="flex items-center gap-1 border-b border-slate-200"
+        className="flex items-center gap-1 border-b border-slate-200 overflow-x-auto whitespace-nowrap"
       >
         <button
           type="button"
@@ -688,7 +690,8 @@ export function FarmerOutputSupportPage() {
       {/* TAB 1: FARMER HARVEST LISTINGS */}
       {activeTab === 'listings' && (
         <div className="space-y-4">
-          {/* Quick status pills (Figma 21:1401: Tất cả / Chờ duyệt / Đã duyệt / Đã hủy) */}
+          {/* Quick status pills (hidden when farmer has 0 listings to avoid clutter) */}
+          {(listingCounts.total ?? 0) > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             {[
               {
@@ -746,6 +749,7 @@ export function FarmerOutputSupportPage() {
               </button>
             ))}
           </div>
+          )}
 
           {/* Compact Filter Row (shown only when farmer has listings or active filters) */}
           {(listings.length > 0 || moderationFilter !== 'ALL' || statusFilter !== 'ALL') && (
@@ -1097,9 +1101,17 @@ export function FarmerOutputSupportPage() {
                           </span>
 
                           {hasCommitments && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200/80 text-amber-900 font-medium tabular-nums">
-                              Cam kết {formatKgValue(committed)} · Giữ chỗ {formatKgValue(reserved)} · Còn{' '}
-                              {formatKgValue(item.available_quantity_kg)}
+                            <span className="inline-flex flex-wrap items-center gap-2">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200/80 text-amber-900 font-medium tabular-nums">
+                                Cam kết {formatKgValue(committed)} · Giữ chỗ {formatKgValue(reserved)} · Còn{' '}
+                                {formatKgValue(item.available_quantity_kg)}
+                              </span>
+                              <Link
+                                to="/farmer/proposals"
+                                className="font-semibold text-[#087F5B] hover:underline whitespace-nowrap"
+                              >
+                                Xem đề nghị &amp; thỏa thuận →
+                              </Link>
                             </span>
                           )}
                         </div>
@@ -1192,8 +1204,8 @@ export function FarmerOutputSupportPage() {
                   value={selectedMatchSeasonId}
                   onChange={(e) => setSelectedMatchSeasonId(e.target.value)}
                 >
-                  <option value="">Tất cả mùa vụ đang hoạt động ({seasons.length})</option>
-                  {seasons.map((s) => (
+                  <option value="">Tất cả mùa vụ đang hoạt động ({eligibleSeasons.length})</option>
+                  {eligibleSeasons.map((s) => (
                     <option key={s.id} value={String(s.id)}>
                       {s.season_name} ({s.crop_name} • {formatViDate(s.expected_harvest_start)} –{' '}
                       {formatViDate(s.expected_harvest_end)})
@@ -1611,7 +1623,15 @@ export function FarmerOutputSupportPage() {
                     className="mt-0.5 w-4 h-4 rounded border-emerald-400 text-[#087F5B] focus:ring-[#087F5B]"
                   />
                   <span className="text-slate-800 leading-relaxed">
-                    Đồng ý gộp sản lượng tin này vào <strong>Bản đồ nông nghiệp công khai cấp tỉnh</strong> sau khi duyệt (không lộ SĐT hay GPS).
+                    Đồng ý gộp sản lượng tin này vào{' '}
+                    <strong>Bản đồ nông nghiệp công khai cấp tỉnh</strong> sau khi duyệt (không lộ SĐT hay GPS).{' '}
+                    <Link
+                      to="/map"
+                      className="font-semibold text-[#087F5B] hover:underline"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      Xem bản đồ →
+                    </Link>
                   </span>
                 </label>
               </div>

@@ -184,7 +184,9 @@ export function FarmerCalendarPage() {
     note: '',
   })
   const [formErrors, setFormErrors] = useState<Record<string, string>>({})
+  const [formSubmitError, setFormSubmitError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [togglingId, setTogglingId] = useState<number | null>(null)
 
   // Delete modal
   const [deleteTarget, setDeleteTarget] = useState<FarmerReminder | null>(null)
@@ -274,6 +276,7 @@ export function FarmerCalendarPage() {
       note: '',
     })
     setFormErrors({})
+    setFormSubmitError(null)
     setModalOpen(true)
   }
 
@@ -289,11 +292,13 @@ export function FarmerCalendarPage() {
       note: rem.note || '',
     })
     setFormErrors({})
+    setFormSubmitError(null)
     setModalOpen(true)
   }
 
   const handleSaveReminder = async (e: FormEvent) => {
     e.preventDefault()
+    setFormSubmitError(null)
     const errs: Record<string, string> = {}
     if (form.title.trim().length < 2) {
       errs.title = 'Vui lòng nhập tiêu đề nhắc việc (tối thiểu 2 ký tự).'
@@ -334,14 +339,16 @@ export function FarmerCalendarPage() {
     } catch (err) {
       const parsed = parseApiValidationError(err, 'Không thể lưu nhắc việc. Vui lòng thử lại.')
       setFormErrors(parsed.fieldErrors)
-      setBanner({ variant: 'error', text: parsed.message })
+      setFormSubmitError(parsed.message)
     } finally {
       setSubmitting(false)
     }
   }
 
   const handleToggleComplete = async (rem: FarmerReminder) => {
+    if (togglingId === rem.id) return
     try {
+      setTogglingId(rem.id)
       const nextStatus = rem.status === 'DONE' ? 'PENDING' : 'DONE'
       const res = await farmerPortalService.completeReminder(rem.id, nextStatus)
       setBanner({ variant: 'success', text: res.message })
@@ -351,6 +358,8 @@ export function FarmerCalendarPage() {
         variant: 'error',
         text: parseApiValidationError(err, 'Không thể cập nhật trạng thái nhắc việc.').message,
       })
+    } finally {
+      setTogglingId(null)
     }
   }
 
@@ -386,7 +395,7 @@ export function FarmerCalendarPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="w-48">
+          <div className="w-full sm:w-48">
             <Select
               aria-label="Lọc theo vùng trồng"
               value={areaFilter}
@@ -400,11 +409,17 @@ export function FarmerCalendarPage() {
               ))}
             </Select>
           </div>
+          <Link
+            to="/farming-tools?tool=season"
+            className="h-10 px-3.5 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[13px] font-semibold text-[#063D2C] inline-flex items-center whitespace-nowrap transition-colors"
+          >
+            Lập lịch theo cây →
+          </Link>
           <Button
             onClick={() => openCreateModal()}
-            className="h-11 rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white"
+            icon={<Plus className="w-4 h-4" aria-hidden="true" />}
+            className="h-10 rounded-xl whitespace-nowrap"
           >
-            <Plus className="w-4 h-4 mr-1.5" />
             Tạo nhắc việc
           </Button>
         </div>
@@ -474,11 +489,17 @@ export function FarmerCalendarPage() {
                   {formatMonthTitle(month)}
                 </h2>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   aria-label="Tháng trước"
-                  onClick={() => setMonth((prev) => shiftYearMonth(prev, -1))}
+                  onClick={() => {
+                    const nextMonth = shiftYearMonth(month, -1)
+                    setMonth(nextMonth)
+                    setSelectedDate(
+                      nextMonth === getCurrentYearMonth() ? todayIso : `${nextMonth}-01`,
+                    )
+                  }}
                   className="w-9 h-9 rounded-lg border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] inline-flex items-center justify-center text-[#063D2C] cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -489,14 +510,20 @@ export function FarmerCalendarPage() {
                     setMonth(getCurrentYearMonth())
                     setSelectedDate(todayIso)
                   }}
-                  className="px-3 h-9 rounded-lg border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[13px] font-semibold text-[#063D2C] cursor-pointer"
+                  className="px-3 h-9 rounded-lg border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[13px] font-semibold text-[#063D2C] whitespace-nowrap cursor-pointer"
                 >
                   Hôm nay
                 </button>
                 <button
                   type="button"
                   aria-label="Tháng sau"
-                  onClick={() => setMonth((prev) => shiftYearMonth(prev, 1))}
+                  onClick={() => {
+                    const nextMonth = shiftYearMonth(month, 1)
+                    setMonth(nextMonth)
+                    setSelectedDate(
+                      nextMonth === getCurrentYearMonth() ? todayIso : `${nextMonth}-01`,
+                    )
+                  }}
                   className="w-9 h-9 rounded-lg border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] inline-flex items-center justify-center text-[#063D2C] cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -508,7 +535,7 @@ export function FarmerCalendarPage() {
               <Skeleton className="h-[340px] rounded-xl" />
             ) : (
               <div>
-                <div className="grid grid-cols-7 gap-1.5 mb-2">
+                <div className="grid grid-cols-7 gap-1 sm:gap-1.5 mb-2">
                   {WEEKDAY_HEADERS.map((wd) => (
                     <div
                       key={wd}
@@ -519,7 +546,7 @@ export function FarmerCalendarPage() {
                   ))}
                 </div>
 
-                <div className="grid grid-cols-7 gap-1.5">
+                <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
                   {cells.map((cell) => {
                     const dayEvents = eventsByDate[cell.iso] || []
                     const isSelected = cell.iso === selectedDate
@@ -528,8 +555,13 @@ export function FarmerCalendarPage() {
                       <button
                         key={cell.iso}
                         type="button"
-                        onClick={() => setSelectedDate(cell.iso)}
-                        className={`min-h-[68px] p-2 rounded-xl border text-left transition-colors flex flex-col justify-between cursor-pointer ${
+                        onClick={() => {
+                          if (!cell.inMonth) {
+                            setMonth(cell.iso.slice(0, 7))
+                          }
+                          setSelectedDate(cell.iso)
+                        }}
+                        className={`min-h-[54px] sm:min-h-[68px] p-1 sm:p-2 rounded-xl border text-left transition-colors flex flex-col justify-between cursor-pointer ${
                           isSelected
                             ? 'bg-[#E6F3EB] border-[#087F5B]'
                             : cell.inMonth
@@ -537,11 +569,11 @@ export function FarmerCalendarPage() {
                               : 'bg-[#F5F7F6]/60 border-transparent text-[#52645C]/60'
                         }`}
                       >
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-0.5">
                           <span
-                            className={`text-[13px] font-semibold ${
+                            className={`text-[12px] sm:text-[13px] font-semibold leading-none ${
                               isToday
-                                ? 'w-6 h-6 rounded-full bg-[#087F5B] text-white inline-flex items-center justify-center'
+                                ? 'w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[#087F5B] text-white inline-flex items-center justify-center'
                                 : cell.inMonth
                                   ? 'text-[#172B24]'
                                   : 'text-[#52645C]/60'
@@ -550,7 +582,7 @@ export function FarmerCalendarPage() {
                             {cell.day}
                           </span>
                           {dayEvents.length > 0 && (
-                            <span className="text-[11px] font-semibold text-[#087F5B]">
+                            <span className="text-[10px] sm:text-[11px] font-semibold text-[#087F5B]">
                               {dayEvents.length}
                             </span>
                           )}
@@ -560,7 +592,7 @@ export function FarmerCalendarPage() {
                             {dayEvents.slice(0, 4).map((ev) => (
                               <span
                                 key={ev.id}
-                                className={`w-2 h-2 rounded-full ${
+                                className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${
                                   EVENT_TYPE_META[ev.type]?.dotClass || 'bg-[#087F5B]'
                                 }`}
                                 title={ev.title}
@@ -575,7 +607,16 @@ export function FarmerCalendarPage() {
 
                 {/* Legend */}
                 <div className="flex flex-wrap items-center gap-3 pt-4 mt-3 border-t border-[#DFE7E2] text-[12px] text-[#52645C]">
-                  {(['FARMING_LOG', 'HARVEST_START', 'AGREEMENT_PICKUP', 'REMINDER'] as const).map(
+                  {(
+                    [
+                      'FARMING_LOG',
+                      'SEASON_START',
+                      'HARVEST_START',
+                      'SUPPLY_HARVEST',
+                      'AGREEMENT_PICKUP',
+                      'REMINDER',
+                    ] as const
+                  ).map(
                     (type) => (
                       <span key={type} className="inline-flex items-center gap-1.5">
                         <span className={`w-2.5 h-2.5 rounded-full ${EVENT_TYPE_META[type].dotClass}`} />
@@ -741,9 +782,9 @@ export function FarmerCalendarPage() {
                 <Button
                   size="sm"
                   onClick={() => openCreateModal()}
-                  className="bg-[#087F5B] hover:bg-[#06694B] text-white rounded-xl"
+                  icon={<Plus className="w-4 h-4" aria-hidden="true" />}
+                  className="rounded-xl whitespace-nowrap"
                 >
-                  <Plus className="w-4 h-4 mr-1" />
                   Tạo nhắc việc đầu tiên
                 </Button>
               </div>
@@ -766,8 +807,9 @@ export function FarmerCalendarPage() {
                         <button
                           type="button"
                           onClick={() => void handleToggleComplete(rem)}
+                          disabled={togglingId === rem.id}
                           aria-label={isDone ? 'Bỏ đánh dấu hoàn thành' : 'Đánh dấu hoàn thành'}
-                          className="mt-0.5 text-[#087F5B] hover:text-[#063D2C] cursor-pointer shrink-0"
+                          className="mt-0.5 text-[#087F5B] hover:text-[#063D2C] cursor-pointer shrink-0 disabled:opacity-50"
                         >
                           {isDone ? (
                             <CheckCircle2 className="w-5 h-5 text-[#087F5B]" />
@@ -785,9 +827,11 @@ export function FarmerCalendarPage() {
                             >
                               {rem.title}
                             </div>
-                            <span className="text-[12px] font-semibold text-[#063D2C] shrink-0">
-                              {rem.due_time || formatViDate(rem.due_date)}
-                            </span>
+                            {rem.due_time && (
+                              <span className="text-[12px] font-semibold text-[#063D2C] shrink-0">
+                                {rem.due_time}
+                              </span>
+                            )}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-[#52645C] mt-1">
@@ -853,9 +897,11 @@ export function FarmerCalendarPage() {
         title={editingReminder ? 'Chỉnh sửa nhắc việc' : 'Tạo nhắc việc mới'}
         size="md"
       >
-        <form onSubmit={(e) => void handleSaveReminder(e)} className="space-y-4">
+        <form onSubmit={(e) => void handleSaveReminder(e)} noValidate className="space-y-4">
+          {formSubmitError && <Alert variant="error">{formSubmitError}</Alert>}
+
           <Input
-            label="Tiêu đề công việc *"
+            label="Tiêu đề công việc"
             placeholder="Ví dụ: Tưới nước sáng sớm, Bón phân hữu cơ đợt 2"
             value={form.title}
             onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
@@ -879,7 +925,7 @@ export function FarmerCalendarPage() {
             </Select>
 
             <Input
-              label="Ngày thực hiện *"
+              label="Ngày thực hiện"
               type="date"
               value={form.due_date}
               onChange={(e) => setForm((p) => ({ ...p, due_date: e.target.value }))}
@@ -960,13 +1006,10 @@ export function FarmerCalendarPage() {
             <Button
               type="submit"
               disabled={submitting}
-              className="bg-[#087F5B] hover:bg-[#06694B] text-white"
+              loading={submitting}
+              loadingText="Đang lưu..."
             >
-              {submitting
-                ? 'Đang lưu...'
-                : editingReminder
-                  ? 'Lưu thay đổi'
-                  : 'Tạo nhắc việc'}
+              {editingReminder ? 'Lưu thay đổi' : 'Tạo nhắc việc'}
             </Button>
           </div>
         </form>
@@ -996,11 +1039,13 @@ export function FarmerCalendarPage() {
             </Button>
             <Button
               type="button"
+              variant="destructive"
               onClick={() => void handleConfirmDelete()}
               disabled={deleting}
-              className="bg-red-600 hover:bg-red-700 text-white"
+              loading={deleting}
+              loadingText="Đang xóa..."
             >
-              {deleting ? 'Đang xóa...' : 'Xóa nhắc việc'}
+              Xóa nhắc việc
             </Button>
           </div>
         </div>

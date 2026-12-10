@@ -22,6 +22,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { ChangePasswordModal } from '../components/auth/ChangePasswordModal'
+import { getPortalUserInitials } from '../components/portal/portalUtils'
 import { Drawer } from '../components/ui'
 import { useAuth } from '../features/auth'
 
@@ -48,7 +49,7 @@ const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     items: [
       {
         id: 'dashboard',
-        label: 'Dashboard',
+        label: 'Tổng quan',
         to: '/admin',
         icon: LayoutDashboard,
         isActive: (pathname) => pathname === '/admin' || pathname === '/admin/',
@@ -152,7 +153,7 @@ const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
 
 function getAdminPageTitle(pathname: string, search: string): string {
   const params = new URLSearchParams(search)
-  if (pathname === '/admin' || pathname === '/admin/') return 'Dashboard'
+  if (pathname === '/admin' || pathname === '/admin/') return 'Tổng quan'
   if (pathname.startsWith('/admin/reports')) return 'Thống kê & báo cáo'
   if (pathname.startsWith('/admin/users')) return 'Quản lý tài khoản'
   if (pathname.startsWith('/admin/moderation')) {
@@ -169,10 +170,7 @@ function getAdminPageTitle(pathname: string, search: string): string {
 }
 
 function getUserInitials(name?: string | null): string {
-  if (!name?.trim()) return 'QM'
-  const parts = name.trim().split(/\s+/)
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase()
+  return getPortalUserInitials(name, 'QT')
 }
 
 export function AdminLayout() {
@@ -251,9 +249,9 @@ export function AdminLayout() {
         title={collapsed ? item.label : undefined}
         aria-current={active ? 'page' : undefined}
         onClick={options?.onNavigate}
-        className={`relative min-h-[38px] flex items-center ${
-          collapsed ? 'justify-center px-2' : 'gap-2.5 pl-3.5 pr-3'
-        } py-2 rounded-[8px] text-[14.5px] leading-snug transition-colors duration-150 ${
+        className={`relative min-h-[42px] flex items-center ${
+          collapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
+        } py-2 rounded-lg text-[14px] leading-snug transition-colors duration-150 ${
           active
             ? 'bg-[#E6F3EB] text-[#063D2C] font-semibold'
             : 'font-medium text-[#52645C] hover:bg-[#F5F7F6] hover:text-[#063D2C]'
@@ -293,7 +291,7 @@ export function AdminLayout() {
               }
             >
               {!collapsed && (
-                <div className="px-3 pt-1 pb-1 text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#52645C]">
+                <div className="px-3 pt-1 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#52645C]">
                   {group.label}
                 </div>
               )}
@@ -309,11 +307,11 @@ export function AdminLayout() {
             title={collapsed ? 'Về trang chủ' : undefined}
             onClick={options?.onNavigate}
             className={`min-h-[40px] flex items-center ${
-              collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-            } py-2 rounded-[8px] text-[14.5px] font-medium text-[#52645C] hover:bg-[#F5F7F6] hover:text-[#063D2C] transition-colors duration-150`}
+              collapsed ? 'justify-center px-2' : 'justify-between px-3.5'
+            } py-2 rounded-lg text-[14px] font-medium text-[#52645C] hover:bg-[#F5F7F6] hover:text-[#063D2C] transition-colors duration-150`}
           >
             {collapsed ? (
-              <ArrowUpRight className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+              <Globe className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
             ) : (
               <>
                 <span>Về trang chủ</span>
@@ -327,7 +325,7 @@ export function AdminLayout() {
   }
 
   return (
-    <div className="min-h-screen flex bg-[#F5F7F6] text-[#172B24]">
+    <div className="portal-shell min-h-screen flex bg-[#F5F7F6] text-[#172B24]">
       {/* Desktop Sidebar (248px expanded / 76px collapsed) */}
       <aside
         data-testid="admin-desktop-sidebar"
@@ -392,7 +390,7 @@ export function AdminLayout() {
           </span>
         }
       >
-        <div className="flex flex-col min-h-[calc(100vh-110px)]">
+        <div className="flex flex-col min-h-[calc(100dvh-110px)]">
           {renderSidebarNavigation({ onNavigate: () => setMobileDrawerOpen(false) })}
         </div>
       </Drawer>
@@ -400,58 +398,34 @@ export function AdminLayout() {
       {/* Main Column: Topbar (72px) + Page Outlet */}
       <div className="flex-1 flex flex-col min-w-0">
         <header className="sticky top-0 z-30 h-[72px] bg-white border-b border-[#DFE7E2] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 shrink-0">
-          {/* Mobile menu trigger */}
-          <div className="flex items-center gap-2.5 md:hidden">
+          {/* Left: Mobile menu button + Unified Breadcrumb (visible on mobile & desktop) */}
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               id="admin-mobile-menu-btn"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label="Mở menu điều hướng"
-              className="inline-flex items-center justify-center w-10 h-10 rounded-[10px] border border-[#DFE7E2] bg-white text-[#172B24] hover:bg-[#F5F7F6] hover:text-[#063D2C] transition-colors cursor-pointer"
+              className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-xl border border-[#DFE7E2] bg-white text-[#063D2C] hover:bg-[#F5F7F6] transition-colors cursor-pointer shrink-0"
             >
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
-            <Link to="/admin" className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-[10px] bg-[#063D2C] text-white flex items-center justify-center shrink-0 font-heading font-bold text-[17px]">
-                M
-              </div>
-              <span className="font-heading font-bold text-[15px] text-[#063D2C]">MEKAGREEN</span>
-            </Link>
+
+            <nav aria-label="Đường dẫn trang" className="min-w-0 flex items-center gap-1.5 text-[14px] font-medium text-[#52645C] truncate">
+              <Link
+                to="/admin"
+                className="hidden sm:inline hover:text-[#087F5B] transition-colors shrink-0"
+              >
+                Cổng quản trị
+              </Link>
+              <span className="hidden sm:inline text-[#52645C]/60 select-none" aria-hidden="true">
+                /
+              </span>
+              <span className="font-semibold text-[#172B24] truncate">{currentPageTitle}</span>
+            </nav>
           </div>
 
-          {/* Desktop Page Context Breadcrumb */}
-          <div className="hidden md:flex items-center gap-1.5 text-[14px] min-w-0">
-            <Link
-              to="/admin"
-              className="font-medium text-[#52645C] hover:text-[#087F5B] transition-colors shrink-0"
-            >
-              Cổng quản trị
-            </Link>
-            <span className="text-[#52645C]/60 select-none" aria-hidden="true">
-              /
-            </span>
-            <span className="font-medium text-[#172B24] truncate">{currentPageTitle}</span>
-          </div>
-
-          {/* Topbar Right: Home Link (kept until GĐ4.5) | Admin User Profile */}
-          <div className="flex items-center gap-3 ml-auto">
-            <Link
-              to="/"
-              id="admin-topbar-globe-btn"
-              title="Về trang chủ MEKAGREEN"
-              aria-label="Về trang chủ"
-              className="min-h-[40px] inline-flex items-center justify-center gap-2 px-3 sm:px-3.5 rounded-[12px] border border-[#DFE7E2] bg-white text-[#52645C] hover:bg-[#F5F7F6] hover:text-[#063D2C] text-[13.5px] font-medium transition-colors duration-150"
-            >
-              <Globe className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">Về trang chủ</span>
-            </Link>
-
-            <div
-              data-testid="admin-topbar-divider"
-              className="h-5 w-px bg-[#DFE7E2]"
-              aria-hidden="true"
-            />
-
+          {/* Topbar Right: Admin User Profile */}
+          <div className="flex items-center gap-3 shrink-0">
             <div ref={userMenuRef} className="relative">
               <button
                 type="button"
@@ -510,9 +484,11 @@ export function AdminLayout() {
                     }}
                     className="w-full min-h-[42px] flex items-center gap-2.5 px-4 py-2 text-[14px] text-[#172B24] hover:bg-[#F5F7F6] hover:text-[#063D2C] transition-colors cursor-pointer text-left"
                   >
-                    <KeyRound className="w-4 h-4 text-[#52645C] shrink-0" aria-hidden="true" />
+                    <KeyRound className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
                     <span>Đổi mật khẩu</span>
                   </button>
+
+                  <div className="my-1 border-t border-[#DFE7E2]" />
 
                   <button
                     type="button"

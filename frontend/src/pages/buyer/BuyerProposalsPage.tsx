@@ -13,6 +13,8 @@ import {
   Sprout,
   Undo2,
 } from 'lucide-react'
+import { PortalKpiCard } from '../../components/portal/PortalKpiCard'
+import { PortalRefreshButton } from '../../components/portal/PortalRefreshButton'
 import {
   Alert,
   Badge,
@@ -132,24 +134,11 @@ export function BuyerProposalsPage() {
 
   const reqSeqRef = useRef(0)
 
-  const fetchProposals = useCallback(async (filter: ProposalStatus | 'ALL', pageNum: number = 1) => {
-    const reqId = reqSeqRef.current + 1
-    reqSeqRef.current = reqId
-    setLoading(true)
-    setLoadError(null)
+  const [kpiLoaded, setKpiLoaded] = useState(false)
 
+  const loadProposalKpi = useCallback(async () => {
     try {
-      const [res, dash] = await Promise.all([
-        connectionCoreService.getBuyerProposals({
-          status: filter,
-          page: pageNum,
-          per_page: 20,
-        }),
-        buyerDemandService.getBuyerDashboard().catch(() => null),
-      ])
-      if (reqSeqRef.current !== reqId) return
-      setProposals(res.data ?? [])
-      setProposalsMeta(res.meta ?? null)
+      const dash = await buyerDemandService.getBuyerDashboard()
       if (dash?.proposals) {
         setProposalKpi({
           total: dash.proposals.total,
@@ -157,6 +146,28 @@ export function BuyerProposalsPage() {
           accepted: dash.proposals.accepted,
         })
       }
+    } catch {
+      // Keep last known KPI summary
+    } finally {
+      setKpiLoaded(true)
+    }
+  }, [])
+
+  const fetchProposals = useCallback(async (filter: ProposalStatus | 'ALL', pageNum: number = 1) => {
+    const reqId = reqSeqRef.current + 1
+    reqSeqRef.current = reqId
+    setLoading(true)
+    setLoadError(null)
+
+    try {
+      const res = await connectionCoreService.getBuyerProposals({
+        status: filter,
+        page: pageNum,
+        per_page: 20,
+      })
+      if (reqSeqRef.current !== reqId) return
+      setProposals(res.data ?? [])
+      setProposalsMeta(res.meta ?? null)
     } catch (err) {
       if (reqSeqRef.current !== reqId) return
       const parsed = parseApiValidationError(
@@ -170,6 +181,10 @@ export function BuyerProposalsPage() {
       }
     }
   }, [])
+
+  useEffect(() => {
+    void Promise.resolve().then(() => loadProposalKpi())
+  }, [loadProposalKpi])
 
   useEffect(() => {
     void Promise.resolve().then(() => fetchProposals(statusFilter, proposalsPage))
@@ -212,7 +227,7 @@ export function BuyerProposalsPage() {
         variant: 'success',
         text: res.message || 'Đã rút đề nghị thu mua thành công.',
       })
-      await fetchProposals(statusFilter)
+      await Promise.all([fetchProposals(statusFilter, proposalsPage), loadProposalKpi()])
     } catch (err) {
       const status = getHttpStatus(err)
       const parsed = parseApiValidationError(
@@ -225,43 +240,36 @@ export function BuyerProposalsPage() {
         title: status === 409 ? 'Trạng thái đề nghị đã thay đổi' : 'Không thể rút đề nghị',
         text: parsed.message,
       })
-      await fetchProposals(statusFilter)
+      await Promise.all([fetchProposals(statusFilter, proposalsPage), loadProposalKpi()])
     } finally {
       setWithdrawing(false)
     }
   }
 
   return (
-    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#DFE7E2] pb-5">
         <div>
-          <h1 className="font-heading text-2xl sm:text-[30px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
+          <h1 className="font-heading text-[28px] sm:text-[30px] font-bold text-[#063D2C] tracking-tight leading-tight">
             Đề nghị thu mua đã gửi
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
+          <p className="text-sm text-[#52645C] mt-1">
             Theo dõi phản hồi từ nhà vườn và chuyển sang xác nhận thỏa thuận khi được chấp nhận.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => void fetchProposals(statusFilter)}
-            disabled={loading}
-            icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}
-            className="rounded-xl min-h-[40px]"
-          >
-            Làm mới
-          </Button>
+          <PortalRefreshButton
+            onClick={() => void Promise.all([fetchProposals(statusFilter, proposalsPage), loadProposalKpi()])}
+            loading={loading}
+          />
           <Link to="/buyer/supply">
             <Button
               variant="primary"
               size="sm"
               icon={<Search className="w-4 h-4" />}
-              className="rounded-xl min-h-[40px] px-4"
+              className="rounded-xl h-10 px-4 whitespace-nowrap"
             >
               Tìm nguồn cung để gửi đề nghị
             </Button>
@@ -269,26 +277,27 @@ export function BuyerProposalsPage() {
         </div>
       </div>
 
-      {/* 3 KPI Summary Cards (Figma 35:1196) */}
+      {/* 3 KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5">
-          <div className="text-xs font-medium text-[#52645C]">Tổng đề nghị đã gửi</div>
-          <div className="font-heading text-2xl font-extrabold text-[#063D2C] mt-1 tabular-nums">
-            {proposalKpi.total}
-          </div>
-        </div>
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5">
-          <div className="text-xs font-medium text-[#52645C]">Đang chờ nhà vườn phản hồi</div>
-          <div className="font-heading text-2xl font-extrabold text-amber-700 mt-1 tabular-nums">
-            {proposalKpi.pending}
-          </div>
-        </div>
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5">
-          <div className="text-xs font-medium text-[#52645C]">Đã được chấp nhận</div>
-          <div className="font-heading text-2xl font-extrabold text-[#087F5B] mt-1 tabular-nums">
-            {proposalKpi.accepted}
-          </div>
-        </div>
+        <PortalKpiCard
+          label="Tổng đề nghị đã gửi"
+          value={proposalKpi.total}
+          icon={<Handshake className="w-5 h-5" />}
+          loading={!kpiLoaded}
+        />
+        <PortalKpiCard
+          label="Đang chờ nhà vườn phản hồi"
+          value={proposalKpi.pending}
+          icon={<Clock className="w-5 h-5" />}
+          tone={proposalKpi.pending > 0 ? 'warning' : 'default'}
+          loading={!kpiLoaded}
+        />
+        <PortalKpiCard
+          label="Đã được chấp nhận"
+          value={proposalKpi.accepted}
+          icon={<FileCheck2 className="w-5 h-5" />}
+          loading={!kpiLoaded}
+        />
       </div>
 
       {/* Feedback Banner */}
@@ -469,10 +478,13 @@ export function BuyerProposalsPage() {
                             {proposal.farmer_summary.farm_name}
                           </span>
                           {listing?.code && (
-                            <span className="inline-flex items-center gap-1 text-slate-500 font-mono">
-                              <Package className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
+                            <Link
+                              to={`/buyer/supply/${listing.id}`}
+                              className="inline-flex items-center gap-1 text-[#087F5B] hover:underline font-mono font-medium"
+                            >
+                              <Package className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                               <span>Tin {listing.code}</span>
-                            </span>
+                            </Link>
                           )}
                         </div>
                       </div>
@@ -485,7 +497,9 @@ export function BuyerProposalsPage() {
                           type="button"
                           variant="primary"
                           size="sm"
-                          onClick={() => navigate('/buyer/agreements')}
+                          onClick={() =>
+                            navigate(`/buyer/agreements?agreement_id=${proposal.agreement_summary!.id}`)
+                          }
                           icon={<FileCheck2 className="w-3.5 h-3.5" />}
                           className="min-h-[38px] px-3.5 rounded-xl"
                         >

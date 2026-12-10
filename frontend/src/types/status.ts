@@ -19,6 +19,7 @@ export type ProposalStatus =
 export type AgreementStatus =
   | 'PENDING_CONFIRMATION'
   | 'CONFIRMED'
+  | 'COMPLETED'
   | 'CANCELLED'
 
 export type QuantityDisplayState =

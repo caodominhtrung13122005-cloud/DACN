@@ -162,6 +162,18 @@ export function AdminModerationLogsPage() {
           <p className="text-[14px] text-[#52645C]">
             Mọi thao tác kiểm duyệt và khóa/mở khóa tài khoản sẽ tự động được ghi nhận tại đây.
           </p>
+          {targetType !== 'ALL' && (
+            <div className="pt-1">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => handleTargetTypeChange('ALL')}
+              >
+                Xóa bộ lọc
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="rounded-[12px] border border-[#DFE7E2] bg-white overflow-hidden">
@@ -174,16 +186,13 @@ export function AdminModerationLogsPage() {
                   <th className="py-3.5 px-4">Hành động</th>
                   <th className="py-3.5 px-4">Người thực hiện</th>
                   <th className="py-3.5 px-4">Thời gian</th>
-                  <th className="py-3.5 px-5">Lý do</th>
+                  <th className="py-3.5 px-4">Lý do</th>
+                  <th className="py-3.5 px-5 text-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#DFE7E2]">
                 {logs.map((log) => (
-                  <tr
-                    key={log.id}
-                    onClick={() => setSelectedLog(log)}
-                    className="hover:bg-[#F5F7F6]/80 transition-colors cursor-pointer"
-                  >
+                  <tr key={log.id} className="hover:bg-[#F5F7F6]/80 transition-colors">
                     <td className="py-4 px-5 font-semibold text-[#172B24] whitespace-nowrap">
                       {formatTargetLabel(log)}
                     </td>
@@ -198,8 +207,17 @@ export function AdminModerationLogsPage() {
                     <td className="py-4 px-4 text-[13px] text-[#52645C] tabular-nums whitespace-nowrap">
                       {formatAdminDateTime(log.created_at)}
                     </td>
-                    <td className="py-4 px-5 text-[#52645C] max-w-[320px]">
+                    <td className="py-4 px-4 text-[#52645C] max-w-[300px]">
                       <span className="line-clamp-1">{log.reason || '—'}</span>
+                    </td>
+                    <td className="py-4 px-5 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLog(log)}
+                        className="text-[13.5px] font-semibold text-[#087F5B] hover:text-[#063D2C] hover:underline cursor-pointer"
+                      >
+                        Chi tiết
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -263,9 +281,7 @@ export function AdminModerationLogsPage() {
         </div>
       )}
 
-      <p className="text-[14px] text-[#52645C]">Chỉ lọc theo loại đối tượng và phân trang.</p>
-
-      {/* Modal 12: Chi tiết nhật ký quản trị (Figma 11:638) */}
+      {/* Modal 12: Chi tiết nhật ký quản trị */}
       <Modal
         isOpen={selectedLog !== null}
         onClose={() => setSelectedLog(null)}
@@ -308,7 +324,7 @@ export function AdminModerationLogsPage() {
             </div>
 
             <div className="flex justify-end pt-2 border-t border-[#DFE7E2]">
-              <Button variant="primary" size="sm" onClick={() => setSelectedLog(null)}>
+              <Button variant="secondary" size="sm" onClick={() => setSelectedLog(null)}>
                 Đóng
               </Button>
             </div>

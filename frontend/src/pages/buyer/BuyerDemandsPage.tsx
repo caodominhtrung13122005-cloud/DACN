@@ -123,7 +123,7 @@ function resolveDemandCropSlug(cropName?: string | null): string | null {
 
 function emptyDraft(): DemandFormDraft {
   return {
-    cropSourceMode: 'CUSTOM',
+    cropSourceMode: 'LIBRARY',
     cropId: '',
     title: '',
     category: INITIAL_CATEGORIES[0]?.key || 'fruit',
@@ -448,14 +448,14 @@ export function BuyerDemandsPage() {
   const formCommunes = selectedProvince?.communes || []
 
   return (
-    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#DFE7E2] pb-5">
         <div>
-          <h1 className="font-heading text-2xl sm:text-[30px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
+          <h1 className="font-heading text-[28px] sm:text-[30px] font-bold text-[#063D2C] tracking-tight leading-tight">
             Nhu cầu thu mua của tôi
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
+          <p className="text-sm text-[#52645C] mt-1">
             Đăng nhu cầu thu mua để hệ thống gợi ý đối chiếu với mùa vụ phù hợp sau khi duyệt.
           </p>
         </div>
@@ -486,16 +486,20 @@ export function BuyerDemandsPage() {
         </div>
       </div>
 
-      {/* 3 KPI Summary Cards (Figma 35:982) */}
+      {/* 3 KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5 flex items-center justify-between gap-3">
           <div>
             <div className="text-xs font-medium text-[#52645C]">Tổng nhu cầu thu mua</div>
             <div className="font-heading text-2xl font-extrabold text-[#063D2C] mt-1 tabular-nums">
-              {summaryCounts.total}
+              {loading && demands.length === 0 ? (
+                <Skeleton className="h-7 w-12 rounded" />
+              ) : (
+                summaryCounts.total
+              )}
             </div>
           </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center">
+          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
             <ClipboardList className="w-5 h-5" aria-hidden="true" />
           </span>
         </div>
@@ -503,10 +507,14 @@ export function BuyerDemandsPage() {
           <div>
             <div className="text-xs font-medium text-[#52645C]">Đang mở công bố</div>
             <div className="font-heading text-2xl font-extrabold text-[#087F5B] mt-1 tabular-nums">
-              {summaryCounts.approved_open}
+              {loading && demands.length === 0 ? (
+                <Skeleton className="h-7 w-12 rounded" />
+              ) : (
+                summaryCounts.approved_open
+              )}
             </div>
           </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center">
+          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
             <SearchCheck className="w-5 h-5" aria-hidden="true" />
           </span>
         </div>
@@ -514,10 +522,14 @@ export function BuyerDemandsPage() {
           <div>
             <div className="text-xs font-medium text-[#52645C]">Đang chờ kiểm duyệt</div>
             <div className="font-heading text-2xl font-extrabold text-amber-700 mt-1 tabular-nums">
-              {summaryCounts.pending_moderation}
+              {loading && demands.length === 0 ? (
+                <Skeleton className="h-7 w-12 rounded" />
+              ) : (
+                summaryCounts.pending_moderation
+              )}
             </div>
           </div>
-          <span className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+          <span className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
             <Calendar className="w-5 h-5" aria-hidden="true" />
           </span>
         </div>
@@ -574,8 +586,9 @@ export function BuyerDemandsPage() {
             <option value="HIDDEN">Tạm ẩn</option>
           </Select>
         </div>
-        <div className="text-xs text-slate-500 tabular-nums shrink-0">
-          Hiển thị <strong className="text-[#063D2C]">{demands.length}</strong> nhu cầu
+        <div className="text-xs text-[#52645C] tabular-nums shrink-0">
+          Hiển thị <strong className="text-[#063D2C]">{demands.length}</strong>
+          {demandsMeta && demandsMeta.total > demands.length ? ` / ${demandsMeta.total}` : ''} nhu cầu
         </div>
       </div>
 
@@ -1312,11 +1325,19 @@ export function BuyerDemandsPage() {
                     <SearchCheck className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
                     <span>Gợi ý đối chiếu nguồn cung đã kiểm duyệt (Thang điểm 100)</span>
                   </h3>
-                  <span className="text-xs text-[#52645C]">
-                    {loadingMatches
-                      ? 'Đang đối chiếu...'
-                      : `${matchResult?.matches.length ?? 0} tin phù hợp`}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs text-[#52645C]">
+                      {loadingMatches
+                        ? 'Đang đối chiếu...'
+                        : `${matchResult?.matches.length ?? 0} tin phù hợp`}
+                    </span>
+                    <Link
+                      to={`/buyer/matches?demand_id=${detailDemand.id}`}
+                      className="text-xs font-semibold text-[#087F5B] hover:underline whitespace-nowrap"
+                    >
+                      Mở trang đối chiếu đầy đủ →
+                    </Link>
+                  </div>
                 </div>
 
                 {loadingMatches ? (

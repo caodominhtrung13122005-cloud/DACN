@@ -899,6 +899,19 @@ function buildOutputSupportUrl(
   return qs ? `/output-support?${qs}` : '/output-support'
 }
 
+function buildBuyerSupplyUrl(
+  provinceCode: string,
+  filterQuery?: { category?: string; cropId?: string; harvestMonth?: string },
+): string {
+  const params = new URLSearchParams()
+  if (provinceCode) params.set('province_code', provinceCode)
+  if (filterQuery?.category) params.set('category', filterQuery.category)
+  if (filterQuery?.cropId) params.set('crop_id', filterQuery.cropId)
+  if (filterQuery?.harvestMonth) params.set('harvest_month', filterQuery.harvestMonth)
+  const qs = params.toString()
+  return qs ? `/buyer/supply?${qs}` : '/buyer/supply'
+}
+
 function resolveRoleCta(
   role: UserRole | undefined,
   viewMode: PublicMapViewMode,
@@ -909,7 +922,7 @@ function resolveRoleCta(
   if (role === 'BUYER') {
     return viewMode === 'supply'
       ? {
-          to: buildOutputSupportUrl(provinceCode, filterQuery),
+          to: buildBuyerSupplyUrl(provinceCode, filterQuery),
           label: 'Xem nguồn cung tỉnh này',
         }
       : { to: '/buyer/demands', label: 'Đăng nhu cầu thu mua' }

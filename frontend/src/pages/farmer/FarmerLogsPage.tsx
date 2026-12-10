@@ -26,6 +26,7 @@ import {
   Pagination,
   Select,
   Skeleton,
+  Textarea,
 } from '../../components/ui'
 import {
   FARMING_ACTIVITY_DISPLAY,
@@ -243,6 +244,9 @@ export function FarmerLogsPage() {
   const handleAreaFilterChange = (nextAreaId: string) => {
     setSelectedAreaId(nextAreaId)
     setPage(1)
+    const next = new URLSearchParams(searchParams)
+    if (nextAreaId) next.set('areaId', nextAreaId)
+    else next.delete('areaId')
     if (
       nextAreaId &&
       selectedSeasonId &&
@@ -250,15 +254,21 @@ export function FarmerLogsPage() {
         (s) => String(s.id) === selectedSeasonId && String(s.production_area_id) === nextAreaId,
       )
     ) {
-      handleSeasonFilterChange('')
+      setSelectedSeasonId('')
+      next.delete('season_id')
     }
+    setSearchParams(next, { replace: true })
   }
 
   const handleResetFilters = () => {
     setSelectedAreaId('')
     setSelectedActivity('ALL')
-    handleSeasonFilterChange('')
+    setSelectedSeasonId('')
     setPage(1)
+    const next = new URLSearchParams(searchParams)
+    next.delete('season_id')
+    next.delete('areaId')
+    setSearchParams(next, { replace: true })
   }
 
   const openCreateModal = () => {
@@ -775,6 +785,7 @@ export function FarmerLogsPage() {
                                 size="sm"
                                 icon={<Edit3 className="w-3.5 h-3.5" />}
                                 onClick={() => openEditModal(log)}
+                                aria-label={`Sửa nhật ký ${log.title}`}
                                 className="min-h-[34px] px-2.5 rounded-lg text-xs"
                               >
                                 <span className="hidden sm:inline">Sửa</span>
@@ -931,32 +942,21 @@ export function FarmerLogsPage() {
             disabled={submitting}
           />
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="farming-log-description"
-              className="block text-sm font-medium text-[var(--color-text-primary)]"
-            >
-              Nội dung ghi chú <span className="text-red-600">*</span>
-            </label>
-            <textarea
-              id="farming-log-description"
-              rows={4}
-              maxLength={5000}
-              value={formState.description}
-              onChange={(e) => {
-                setFormState((prev) => ({ ...prev, description: e.target.value }))
-                setFormErrors((prev) => ({ ...prev, description: '' }))
-              }}
-              placeholder="Ghi rõ loại phân bón hoặc thuốc đã dùng, liều lượng, tình trạng cây trồng và lưu ý cho lần chăm sóc sau..."
-              disabled={submitting}
-              className={`w-full rounded-[var(--radius-md,8px)] border px-3 py-2 text-sm text-[var(--color-text-primary)] bg-white focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-primary)]/20 focus:border-[var(--color-brand-primary)] ${
-                formErrors.description ? 'border-red-400' : 'border-[var(--color-border-default)]'
-              }`}
-            />
-            {formErrors.description && (
-              <p className="text-xs text-red-600">{formErrors.description}</p>
-            )}
-          </div>
+          <Textarea
+            id="farming-log-description"
+            label="Nội dung ghi chú"
+            required
+            rows={4}
+            maxLength={5000}
+            value={formState.description}
+            onChange={(e) => {
+              setFormState((prev) => ({ ...prev, description: e.target.value }))
+              setFormErrors((prev) => ({ ...prev, description: '' }))
+            }}
+            placeholder="Ghi rõ loại phân bón hoặc thuốc đã dùng, liều lượng, tình trạng cây trồng và lưu ý cho lần chăm sóc sau..."
+            disabled={submitting}
+            error={formErrors.description}
+          />
 
           <div className="pt-3 border-t border-[var(--color-border-subtle)] flex items-center justify-end gap-2">
             <Button

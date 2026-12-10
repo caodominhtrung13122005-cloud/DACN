@@ -9,10 +9,11 @@ import {
   Handshake,
   Package,
   Plus,
-  RefreshCw,
   Sparkles,
   Trees,
 } from 'lucide-react'
+import { PortalKpiCard } from '../../components/portal/PortalKpiCard'
+import { PortalRefreshButton } from '../../components/portal/PortalRefreshButton'
 import { Alert, Button, Input, Modal, Select, Skeleton, Textarea } from '../../components/ui'
 import { useAuth } from '../../features/auth'
 import {
@@ -41,9 +42,10 @@ export function FarmerPlaceholderPage() {
   const [error, setError] = useState<string | null>(null)
   const [banner, setBanner] = useState<{ variant: 'success' | 'error'; text: string } | null>(null)
 
-  // Quick Farming Log Modal directly from Dashboard (Figma 21:453 "+ Ghi nhật ký")
+  // Quick Farming Log Modal directly from Dashboard
   const [logModalOpen, setLogModalOpen] = useState(false)
   const [logSeasons, setLogSeasons] = useState<ApiCropSeason[]>([])
+  const [loadingSeasons, setLoadingSeasons] = useState(false)
   const [logForm, setLogForm] = useState<{
     crop_season_id: string
     log_date: string
@@ -58,6 +60,7 @@ export function FarmerPlaceholderPage() {
     description: '',
   })
   const [logErrors, setLogErrors] = useState<Record<string, string>>({})
+  const [logSubmitError, setLogSubmitError] = useState<string | null>(null)
   const [savingLog, setSavingLog] = useState(false)
 
   const loadDashboard = useCallback(async () => {
@@ -79,7 +82,9 @@ export function FarmerPlaceholderPage() {
 
   const openQuickLogModal = async () => {
     setLogErrors({})
+    setLogSubmitError(null)
     setLogModalOpen(true)
+    setLoadingSeasons(true)
     try {
       const res = await cropSeasonService.getSeasons({ per_page: 100 })
       const eligible = (res.data || []).filter((s) => s.status !== 'CANCELLED')
@@ -93,11 +98,15 @@ export function FarmerPlaceholderPage() {
       })
     } catch {
       setLogSeasons([])
+      setLogSubmitError('Không tải được danh sách mùa vụ. Vui lòng thử lại.')
+    } finally {
+      setLoadingSeasons(false)
     }
   }
 
   const handleSubmitQuickLog = async (e: FormEvent) => {
     e.preventDefault()
+    setLogSubmitError(null)
     const errs: Record<string, string> = {}
     if (!logForm.crop_season_id) errs.crop_season_id = 'Vui lòng chọn mùa vụ.'
     if (!logForm.log_date) errs.log_date = 'Vui lòng chọn ngày thực hiện.'
@@ -123,7 +132,7 @@ export function FarmerPlaceholderPage() {
     } catch (err) {
       const parsed = parseApiValidationError(err, 'Không thể lưu nhật ký canh tác.')
       setLogErrors(parsed.fieldErrors)
-      setBanner({ variant: 'error', text: parsed.message })
+      setLogSubmitError(parsed.message)
     } finally {
       setSavingLog(false)
     }
@@ -153,22 +162,18 @@ export function FarmerPlaceholderPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void loadDashboard()}
-            disabled={loading}
-            className="h-11 rounded-xl border-[#DFE7E2] text-[#063D2C]"
-          >
-            <RefreshCw className={`w-4 h-4 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
-            Tải lại
-          </Button>
+          <PortalRefreshButton onClick={() => void loadDashboard()} loading={loading} />
           <Button
             onClick={() => void openQuickLogModal()}
             disabled={dashboard ? !dashboard.has_loggable_season : false}
-            className="h-11 rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white"
+            title={
+              dashboard && !dashboard.has_loggable_season
+                ? 'Cần tạo ít nhất 1 mùa vụ trước khi ghi nhật ký canh tác'
+                : undefined
+            }
+            icon={<Plus className="w-4 h-4" aria-hidden="true" />}
+            className="h-10 rounded-xl whitespace-nowrap"
           >
-            <Plus className="w-4 h-4 mr-1.5" />
             Ghi nhật ký
           </Button>
         </div>
@@ -209,83 +214,41 @@ export function FarmerPlaceholderPage() {
         </div>
       )}
 
-      {/* 4 Clickable KPI Cards (Figma 21:453) */}
+      {/* 4 Clickable KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {loading && !dashboard ? (
-          Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-[132px] rounded-xl" />
-          ))
-        ) : (
-          <>
-            <Link
-              to="/farmer/production-areas"
-              className="group bg-white border border-[#DFE7E2] hover:border-[#087F5B] rounded-xl p-5 flex flex-col justify-between min-h-[132px] transition-colors"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[13px] font-medium text-[#52645C]">Vùng trồng</span>
-                <Trees className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
-              </div>
-              <div className="text-[30px] font-bold text-[#063D2C] leading-tight">
-                {dashboard?.kpis.production_areas.total ?? 0}
-              </div>
-              <div className="text-[12px] text-[#52645C]">
-                Tổng diện tích: {formatHa(dashboard?.kpis.production_areas.total_area_ha ?? 0)}
-              </div>
-            </Link>
-
-            <Link
-              to="/farmer/seasons"
-              className="group bg-white border border-[#DFE7E2] hover:border-[#087F5B] rounded-xl p-5 flex flex-col justify-between min-h-[132px] transition-colors"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[13px] font-medium text-[#52645C]">Mùa vụ</span>
-                <Calendar className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
-              </div>
-              <div className="text-[30px] font-bold text-[#063D2C] leading-tight">
-                {dashboard?.kpis.seasons.total ?? 0}
-              </div>
-              <div className="text-[12px] text-[#52645C]">
-                {dashboard?.kpis.seasons.active_tracked ?? 0} đang theo dõi ·{' '}
-                {dashboard?.kpis.seasons.upcoming_harvest_30d ?? 0} sắp thu hoạch
-              </div>
-            </Link>
-
-            <Link
-              to="/farmer/output-support?tab=listings"
-              className="group bg-white border border-[#DFE7E2] hover:border-[#087F5B] rounded-xl p-5 flex flex-col justify-between min-h-[132px] transition-colors"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[13px] font-medium text-[#52645C]">Tin nguồn cung</span>
-                <Package className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
-              </div>
-              <div className="text-[30px] font-bold text-[#063D2C] leading-tight">
-                {dashboard?.kpis.harvest_listings.total ?? 0}
-              </div>
-              <div className="text-[12px] text-[#52645C]">
-                {dashboard?.kpis.harvest_listings.approved ?? 0} đã duyệt ·{' '}
-                {dashboard?.kpis.harvest_listings.pending ?? 0} chờ duyệt
-              </div>
-            </Link>
-
-            <Link
-              to="/farmer/proposals"
-              className="group bg-white border border-[#DFE7E2] hover:border-[#087F5B] rounded-xl p-5 flex flex-col justify-between min-h-[132px] transition-colors"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[13px] font-medium text-[#52645C]">Đề nghị chờ phản hồi</span>
-                <Handshake className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
-              </div>
-              <div className="text-[30px] font-bold text-[#063D2C] leading-tight">
-                {dashboard?.kpis.proposals.pending ?? 0}
-              </div>
-              <div className="text-[12px] text-[#52645C]">
-                Thỏa thuận hoạt động:{' '}
-                {(dashboard?.kpis.agreements.pending_confirmation ?? 0) +
-                  (dashboard?.kpis.agreements.confirmed ?? 0)}
-              </div>
-            </Link>
-          </>
-        )}
+        <PortalKpiCard
+          to="/farmer/production-areas"
+          label="Vùng trồng"
+          value={dashboard?.kpis.production_areas.total ?? 0}
+          sublabel={`Tổng diện tích: ${formatHa(dashboard?.kpis.production_areas.total_area_ha ?? 0)}`}
+          icon={<Trees className="w-5 h-5" />}
+          loading={loading && !dashboard}
+        />
+        <PortalKpiCard
+          to="/farmer/seasons"
+          label="Mùa vụ"
+          value={dashboard?.kpis.seasons.total ?? 0}
+          sublabel={`${dashboard?.kpis.seasons.active_tracked ?? 0} đang theo dõi · ${dashboard?.kpis.seasons.upcoming_harvest_30d ?? 0} sắp thu hoạch`}
+          icon={<Calendar className="w-5 h-5" />}
+          loading={loading && !dashboard}
+        />
+        <PortalKpiCard
+          to="/farmer/output-support?tab=listings"
+          label="Tin nguồn cung"
+          value={dashboard?.kpis.harvest_listings.total ?? 0}
+          sublabel={`${dashboard?.kpis.harvest_listings.approved ?? 0} đã duyệt · ${dashboard?.kpis.harvest_listings.pending ?? 0} chờ duyệt`}
+          icon={<Package className="w-5 h-5" />}
+          loading={loading && !dashboard}
+        />
+        <PortalKpiCard
+          to="/farmer/proposals"
+          label="Đề nghị chờ phản hồi"
+          value={dashboard?.kpis.proposals.pending ?? 0}
+          sublabel={`Thỏa thuận hoạt động: ${(dashboard?.kpis.agreements.pending_confirmation ?? 0) + (dashboard?.kpis.agreements.confirmed ?? 0)}`}
+          icon={<Handshake className="w-5 h-5" />}
+          tone={(dashboard?.kpis.proposals.pending ?? 0) > 0 ? 'warning' : 'default'}
+          loading={loading && !dashboard}
+        />
       </div>
 
       {/* Quick Actions Bar (Figma 21:453) */}
@@ -327,8 +290,8 @@ export function FarmerPlaceholderPage() {
         </Link>
       </div>
 
-      {/* Middle 2-col: Tracked Seasons + Attention Items (Figma 21:453) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      {/* Middle 2-col: Tracked Seasons + Attention Items */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:items-start">
         <section className="lg:col-span-7 bg-white border border-[#DFE7E2] rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[18px] font-semibold text-[#063D2C]">Mùa vụ đang theo dõi</h2>
@@ -346,11 +309,32 @@ export function FarmerPlaceholderPage() {
               <Skeleton className="h-20 rounded-xl" />
             </div>
           ) : !dashboard || dashboard.tracked_seasons.length === 0 ? (
-            <div className="rounded-xl bg-[#F5F7F6] border border-[#DFE7E2] p-6 text-center space-y-2">
-              <p className="text-[14px] font-medium text-[#063D2C]">Chưa có mùa vụ nào</p>
-              <p className="text-[13px] text-[#52645C]">
-                Tạo mùa vụ trên vùng trồng của bạn để theo dõi lịch thu hoạch và ghi nhật ký.
+            <div className="rounded-xl bg-[#F5F7F6] border border-[#DFE7E2] p-6 text-center space-y-3">
+              <p className="text-[15px] font-semibold text-[#063D2C]">Chưa có mùa vụ nào</p>
+              <p className="text-[13.5px] text-[#52645C] max-w-md mx-auto">
+                {(dashboard?.kpis.production_areas.total ?? 0) === 0
+                  ? 'Hãy thêm khu vườn hoặc vùng trồng trước để bắt đầu lập lịch mùa vụ và ghi nhật ký chăm sóc.'
+                  : 'Tạo mùa vụ trên vùng trồng của bạn để theo dõi lịch thu hoạch, ghi nhật ký và đăng nguồn cung.'}
               </p>
+              <div className="pt-1 flex flex-wrap items-center justify-center gap-2.5">
+                {(dashboard?.kpis.production_areas.total ?? 0) === 0 ? (
+                  <Link
+                    to="/farmer/production-areas/new"
+                    className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white text-[13.5px] font-semibold transition-colors"
+                  >
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                    <span>Thêm vùng trồng đầu tiên</span>
+                  </Link>
+                ) : (
+                  <Link
+                    to="/farmer/seasons?tab=create"
+                    className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white text-[13.5px] font-semibold transition-colors"
+                  >
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                    <span>Tạo mùa vụ đầu tiên</span>
+                  </Link>
+                )}
+              </div>
             </div>
           ) : (
             <div className="space-y-3">
@@ -416,8 +400,15 @@ export function FarmerPlaceholderPage() {
           )}
         </section>
 
-        {/* Attention Items */}
-        <section className="lg:col-span-5 bg-white border border-[#DFE7E2] rounded-xl p-5 space-y-3.5">
+        {/* Attention Items — prioritized first on mobile when there are overdue or due-today tasks */}
+        <section
+          className={`lg:col-span-5 bg-white border border-[#DFE7E2] rounded-xl p-5 space-y-3.5 ${
+            (dashboard?.kpis.reminders.overdue ?? 0) > 0 ||
+            (dashboard?.kpis.reminders.due_today ?? 0) > 0
+              ? 'order-first lg:order-none'
+              : ''
+          }`}
+        >
           <h2 className="text-[18px] font-semibold text-[#063D2C]">Việc cần quan tâm</h2>
 
           <div className="space-y-3">
@@ -527,7 +518,7 @@ export function FarmerPlaceholderPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 pt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
             <div className="rounded-xl bg-[#F5F7F6] border border-[#DFE7E2] p-3">
               <div className="text-[12px] text-[#52645C]">Dự kiến cả vụ</div>
               <div className="text-[15px] font-bold text-[#063D2C] mt-0.5">
@@ -564,9 +555,26 @@ export function FarmerPlaceholderPage() {
           </div>
 
           {!dashboard || dashboard.recent_logs.length === 0 ? (
-            <p className="text-[14px] text-[#52645C]">
-              Chưa có nhật ký nào. Bấm <strong>+ Ghi nhật ký</strong> ở góc trên để bắt đầu ghi chép.
-            </p>
+            <div className="rounded-xl bg-[#F5F7F6] border border-[#DFE7E2] p-4 space-y-2.5">
+              {dashboard && !dashboard.has_loggable_season ? (
+                <>
+                  <p className="text-[13.5px] text-[#52645C]">
+                    Chưa có nhật ký nào vì bạn chưa tạo mùa vụ canh tác.
+                  </p>
+                  <Link
+                    to="/farmer/seasons?tab=create"
+                    className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#087F5B] hover:underline"
+                  >
+                    <span>Tạo mùa vụ để bắt đầu ghi nhật ký</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Link>
+                </>
+              ) : (
+                <p className="text-[13.5px] text-[#52645C]">
+                  Chưa có nhật ký nào. Bấm <strong>+ Ghi nhật ký</strong> ở góc trên để bắt đầu ghi chép công việc vườn.
+                </p>
+              )}
+            </div>
           ) : (
             <div className="divide-y divide-[#DFE7E2]">
               {dashboard.recent_logs.map((log) => (
@@ -597,15 +605,20 @@ export function FarmerPlaceholderPage() {
         title="Ghi nhật ký canh tác"
         size="md"
       >
-        <form onSubmit={(e) => void handleSubmitQuickLog(e)} className="space-y-4">
+        <form onSubmit={(e) => void handleSubmitQuickLog(e)} noValidate className="space-y-4">
+          {logSubmitError && <Alert variant="error">{logSubmitError}</Alert>}
+
           <Select
-            label="Mùa vụ canh tác *"
+            label="Mùa vụ canh tác"
             value={logForm.crop_season_id}
             onChange={(e) => setLogForm((p) => ({ ...p, crop_season_id: e.target.value }))}
             error={logErrors.crop_season_id}
+            disabled={loadingSeasons}
             required
           >
-            <option value="">Chọn mùa vụ</option>
+            <option value="">
+              {loadingSeasons ? 'Đang tải danh sách mùa vụ...' : 'Chọn mùa vụ'}
+            </option>
             {logSeasons.map((s) => (
               <option key={s.id} value={String(s.id)}>
                 {s.season_name}
@@ -615,7 +628,7 @@ export function FarmerPlaceholderPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <Input
-              label="Ngày thực hiện *"
+              label="Ngày thực hiện"
               type="date"
               value={logForm.log_date}
               onChange={(e) => setLogForm((p) => ({ ...p, log_date: e.target.value }))}
@@ -623,11 +636,12 @@ export function FarmerPlaceholderPage() {
               required
             />
             <Select
-              label="Loại công việc *"
+              label="Loại công việc"
               value={logForm.activity_type}
               onChange={(e) =>
                 setLogForm((p) => ({ ...p, activity_type: e.target.value as FarmingActivityType }))
               }
+              required
             >
               {FARMING_ACTIVITY_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -638,7 +652,7 @@ export function FarmerPlaceholderPage() {
           </div>
 
           <Input
-            label="Tiêu đề công việc *"
+            label="Tiêu đề công việc"
             placeholder="Ví dụ: Tưới nước buổi sáng, Bón phân hữu cơ đợt 1"
             value={logForm.title}
             onChange={(e) => setLogForm((p) => ({ ...p, title: e.target.value }))}
@@ -647,7 +661,7 @@ export function FarmerPlaceholderPage() {
           />
 
           <Textarea
-            label="Nội dung chi tiết *"
+            label="Nội dung chi tiết"
             placeholder="Ghi chú tình trạng vườn, lượng nước hoặc vật tư đã dùng..."
             rows={3}
             value={logForm.description}
@@ -665,12 +679,8 @@ export function FarmerPlaceholderPage() {
             >
               Hủy
             </Button>
-            <Button
-              type="submit"
-              disabled={savingLog}
-              className="bg-[#087F5B] hover:bg-[#06694B] text-white"
-            >
-              {savingLog ? 'Đang lưu...' : 'Lưu nhật ký'}
+            <Button type="submit" disabled={savingLog || loadingSeasons} loading={savingLog} loadingText="Đang lưu...">
+              Lưu nhật ký
             </Button>
           </div>
         </form>

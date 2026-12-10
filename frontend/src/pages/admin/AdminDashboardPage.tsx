@@ -232,7 +232,7 @@ export function AdminDashboardPage() {
             </Link>
 
             <Link
-              to="/admin/connections"
+              to="/admin/connections?status=PENDING"
               data-testid="admin-summary-proposals"
               className="group flex flex-col justify-between rounded-[12px] bg-white border border-[#E1E7E3] hover:border-[#087F5B]/60 p-5 min-h-[142px] transition-colors duration-150"
             >
@@ -422,7 +422,7 @@ export function AdminDashboardPage() {
               </div>
 
               <p className="text-[13px] text-[#52645C] mt-5">
-                Số chờ duyệt theo Dashboard hiện tại
+                Số lượng hiện đang chờ kiểm duyệt
               </p>
             </section>
           </div>
@@ -509,7 +509,7 @@ export function AdminDashboardPage() {
                 </Link>
 
                 <Link
-                  to="/admin/connections?tab=agreements"
+                  to="/admin/connections?tab=agreements&status=PENDING_CONFIRMATION"
                   className="group flex items-center justify-between gap-4 py-4 hover:text-[#063D2C] transition-colors"
                 >
                   <span className="text-[15px] font-medium text-[#172B24] group-hover:text-[#063D2C]">

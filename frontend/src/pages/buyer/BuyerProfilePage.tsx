@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { Building2, Edit3, MapPin, RefreshCw, Save, Warehouse } from 'lucide-react'
 import {
   Alert,
@@ -50,6 +51,31 @@ export function BuyerProfilePage() {
   const initializedRef = useRef(false)
   const initialUserRef = useRef(user)
   const loadSeqRef = useRef(0)
+  const savedSnapshotRef = useRef<{
+    companyName: string
+    buyerType: BuyerType
+    taxCode: string
+    addressDetail: string
+    warehouseInfo: string
+    targetCrops: string
+    selectedProvinceCode: string
+    selectedCommuneCode: string
+  } | null>(null)
+
+  const restoreSavedSnapshot = () => {
+    const snap = savedSnapshotRef.current
+    if (!snap) return
+    setCompanyName(snap.companyName)
+    setBuyerType(snap.buyerType)
+    setTaxCode(snap.taxCode)
+    setAddressDetail(snap.addressDetail)
+    setWarehouseInfo(snap.warehouseInfo)
+    setTargetCrops(snap.targetCrops)
+    setSelectedProvinceCode(snap.selectedProvinceCode)
+    setSelectedCommuneCode(snap.selectedCommuneCode)
+    setFieldErrors({})
+    setErrorMessage('')
+  }
 
   useEffect(() => {
     initialUserRef.current = user
@@ -84,21 +110,29 @@ export function BuyerProfilePage() {
 
       if (profileRes && profileRes.profile) {
         const p = profileRes.profile
+        const parentCode = p.commune_code
+          ? p.commune?.parent_code ||
+            units.find((u) => u.communes?.some((c) => c.code === p.commune_code))?.code ||
+            ''
+          : ''
         setCompanyName(p.company_name || '')
         setBuyerType(p.buyer_type || 'TRADER')
         setTaxCode(p.tax_code || '')
         setAddressDetail(p.address_detail || '')
         setWarehouseInfo(p.warehouse_info || '')
         setTargetCrops(p.target_crops || '')
+        setSelectedCommuneCode(p.commune_code || '')
+        setSelectedProvinceCode(parentCode)
         setIsCompleted(Boolean(profileRes.is_profile_completed))
-
-        if (p.commune_code) {
-          setSelectedCommuneCode(p.commune_code)
-          const parentCode =
-            p.commune?.parent_code ||
-            units.find((u) => u.communes?.some((c) => c.code === p.commune_code))?.code ||
-            ''
-          setSelectedProvinceCode(parentCode)
+        savedSnapshotRef.current = {
+          companyName: p.company_name || '',
+          buyerType: p.buyer_type || 'TRADER',
+          taxCode: p.tax_code || '',
+          addressDetail: p.address_detail || '',
+          warehouseInfo: p.warehouse_info || '',
+          targetCrops: p.target_crops || '',
+          selectedProvinceCode: parentCode,
+          selectedCommuneCode: p.commune_code || '',
         }
       } else {
         // Pre-fill once on first visit when buyer has not saved a profile yet;
@@ -196,6 +230,16 @@ export function BuyerProfilePage() {
       }
 
       const res = await profileService.updateBuyerProfile(payload)
+      savedSnapshotRef.current = {
+        companyName: cleanCompanyName,
+        buyerType,
+        taxCode: cleanTaxCode,
+        addressDetail: cleanAddress,
+        warehouseInfo: cleanWarehouse,
+        targetCrops: cleanTargetCrops,
+        selectedProvinceCode,
+        selectedCommuneCode,
+      }
       setSuccessMessage(res.message || 'Đã lưu hồ sơ thương nhân thành công.')
       setIsCompleted(Boolean(res.is_profile_completed))
       setEditModalOpen(false)
@@ -270,7 +314,19 @@ export function BuyerProfilePage() {
 
       {!loading && !loadError && (
         <>
-          {successMessage && <Alert variant="success">{successMessage}</Alert>}
+          {successMessage && (
+            <Alert variant="success">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span>{successMessage}</span>
+                <Link
+                  to="/buyer/supply"
+                  className="font-semibold text-[#063D2C] underline hover:text-[#087F5B] shrink-0"
+                >
+                  Khám phá nguồn cung ngay →
+                </Link>
+              </div>
+            </Alert>
+          )}
           {errorMessage && !editModalOpen && <Alert variant="error">{errorMessage}</Alert>}
 
           {/* Read-only Summary Card (Figma 35:1585) with Edit Modal (36:1140) when profile exists */}
@@ -532,7 +588,11 @@ export function BuyerProfilePage() {
           ) : (
             <Modal
               isOpen={editModalOpen}
-              onClose={() => !saving && setEditModalOpen(false)}
+              onClose={() => {
+                if (saving) return
+                restoreSavedSnapshot()
+                setEditModalOpen(false)
+              }}
               title="Chỉnh sửa hồ sơ thương nhân"
               size="xl"
             >
@@ -668,7 +728,10 @@ export function BuyerProfilePage() {
                     variant="secondary"
                     size="sm"
                     disabled={saving}
-                    onClick={() => setEditModalOpen(false)}
+                    onClick={() => {
+                      restoreSavedSnapshot()
+                      setEditModalOpen(false)
+                    }}
                   >
                     Hủy
                   </Button>

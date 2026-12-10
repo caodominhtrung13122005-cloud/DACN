@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { ChangePasswordModal } from '../components/auth/ChangePasswordModal'
 import { MekaAiFloatingWidget } from '../components/meka-ai/MekaAiFloatingWidget'
+import { getPortalUserInitials } from '../components/portal/portalUtils'
 import { Drawer } from '../components/ui'
 import { useAuth } from '../features/auth'
 import { useMekaAiChat } from '../features/meka-ai/MekaAiChatContext'
@@ -144,10 +145,7 @@ function getBuyerPageTitle(pathname: string): string {
 }
 
 function getUserInitials(name?: string | null): string {
-  if (!name?.trim()) return 'TN'
-  const parts = name.trim().split(/\s+/)
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase()
+  return getPortalUserInitials(name, 'TN')
 }
 
 export function BuyerLayout() {
@@ -319,7 +317,7 @@ export function BuyerLayout() {
   )
 
   return (
-    <div className="min-h-screen flex bg-[#F5F7F6] text-[#172B24]">
+    <div className="portal-shell min-h-screen flex bg-[#F5F7F6] text-[#172B24]">
       {/* Desktop Sidebar (248px expanded / 76px collapsed — synced with Admin GĐ4C & Farmer GĐ5) */}
       <aside
         data-testid="buyer-desktop-sidebar"
@@ -380,7 +378,7 @@ export function BuyerLayout() {
           </span>
         }
       >
-        <div className="flex flex-col min-h-[calc(100vh-110px)]">
+        <div className="flex flex-col min-h-[calc(100dvh-110px)]">
           {renderSidebarNavigation(false, () => setMobileDrawerOpen(false))}
         </div>
       </Drawer>
@@ -399,33 +397,21 @@ export function BuyerLayout() {
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
 
-            <div className="min-w-0 text-[14px] font-medium text-[#52645C] truncate">
-              <span className="hidden sm:inline">Cổng Thương nhân / </span>
-              <span className="text-[#172B24] font-semibold">{currentPageTitle}</span>
-            </div>
+            <nav aria-label="Đường dẫn trang" className="min-w-0 flex items-center gap-1.5 text-[14px] font-medium text-[#52645C] truncate">
+              <Link
+                to="/buyer"
+                className="hidden sm:inline hover:text-[#087F5B] transition-colors shrink-0"
+              >
+                Cổng Thương nhân
+              </Link>
+              <span className="hidden sm:inline text-[#52645C]/60 select-none" aria-hidden="true">
+                /
+              </span>
+              <span className="text-[#172B24] font-semibold truncate">{currentPageTitle}</span>
+            </nav>
           </div>
 
           <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-            <Link
-              to="/farming-solutions/ai"
-              className="hidden lg:inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-[#CBEAD5] bg-[#E6F3EB]/70 hover:bg-[#E6F3EB] text-[13px] font-semibold text-[#063D2C] transition-colors"
-            >
-              <Sparkles className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
-              <span>Hỏi Meka AI</span>
-            </Link>
-
-            <Link
-              to="/buyer/profile"
-              className={`hidden sm:inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border text-[13px] font-semibold transition-colors ${
-                pathname.startsWith('/buyer/profile')
-                  ? 'border-[#087F5B] bg-[#E6F3EB] text-[#063D2C]'
-                  : 'border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[#063D2C]'
-              }`}
-            >
-              <User className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
-              <span>Hồ sơ thương nhân</span>
-            </Link>
-
             <div className="relative" ref={userMenuRef}>
               <button
                 type="button"
@@ -481,16 +467,6 @@ export function BuyerLayout() {
                       <KeyRound className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
                       <span>Đổi mật khẩu</span>
                     </button>
-
-                    <Link
-                      to="/"
-                      role="menuitem"
-                      onClick={() => setUserMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[#172B24] hover:bg-[#F5F7F6] hover:text-[#063D2C]"
-                    >
-                      <Globe className="w-4 h-4 text-[#52645C]" aria-hidden="true" />
-                      <span>Về trang chủ MEKAGREEN</span>
-                    </Link>
                   </div>
 
                   <div className="pt-1 border-t border-[#DFE7E2]">
@@ -510,11 +486,15 @@ export function BuyerLayout() {
           </div>
         </header>
 
-        <main className="flex-1 min-w-0">
+        <main className="flex-1 min-w-0 pb-24 md:pb-8">
           <Suspense
             fallback={
-              <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 text-sm text-[#52645C]">
-                Đang tải dữ liệu Cổng Thương nhân...
+              <div className="min-h-[50vh] flex flex-col items-center justify-center gap-3 p-8">
+                <div
+                  className="w-8 h-8 rounded-full border-2 border-[#087F5B] border-t-transparent animate-spin"
+                  aria-hidden="true"
+                />
+                <span className="text-[13px] font-medium text-[#52645C]">Đang tải dữ liệu...</span>
               </div>
             }
           >
@@ -528,7 +508,7 @@ export function BuyerLayout() {
         onClose={() => setChangePasswordOpen(false)}
       />
 
-      <MekaAiFloatingWidget />
+      <MekaAiFloatingWidget hideClosedTriggerOnDesktop />
     </div>
   )
 }

@@ -5,11 +5,12 @@ import {
   Calendar,
   ClipboardList,
   Package,
-  RefreshCw,
   Sprout,
   Trees,
 } from 'lucide-react'
-import { Alert, Button, Select, Skeleton } from '../../components/ui'
+import { PortalRefreshButton } from '../../components/portal/PortalRefreshButton'
+import { Alert, Select, Skeleton } from '../../components/ui'
+import { FARMING_ACTIVITY_DISPLAY } from '../../features/farming/constants/farmerLabels'
 import { farmerPortalService } from '../../services/api/farmerPortalService'
 import { productionAreaService } from '../../services/api/productionAreaService'
 import type { FarmerReportsData } from '../../types/farmerPortal'
@@ -17,15 +18,6 @@ import type { ProductionArea } from '../../types/productionArea'
 import { formatKgValue, parseApiValidationError } from '../../utils/apiError'
 
 type MonthRange = 3 | 6 | 12
-
-const ACTIVITY_LABELS: Record<string, string> = {
-  WATERING: 'Tưới nước',
-  FERTILIZING: 'Bón phân',
-  PEST_CONTROL: 'Phòng trừ sâu bệnh',
-  WEEDING: 'Làm cỏ / tỉa cành',
-  HARVESTING: 'Thu hoạch',
-  OTHER: 'Công việc khác',
-}
 
 function formatHa(value: number): string {
   return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(value)} ha`
@@ -110,7 +102,7 @@ export function FarmerReportsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="w-48">
+          <div className="w-full sm:w-48">
             <Select
               aria-label="Lọc theo vùng trồng"
               value={selectedAreaId}
@@ -135,7 +127,7 @@ export function FarmerReportsPage() {
                 key={m}
                 type="button"
                 onClick={() => setMonths(m)}
-                className={`px-3 h-9 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer ${
+                className={`px-3 h-9 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                   months === m
                     ? 'bg-[#087F5B] text-white'
                     : 'text-[#52645C] hover:text-[#063D2C] hover:bg-[#F5F7F6]'
@@ -146,16 +138,7 @@ export function FarmerReportsPage() {
             ))}
           </div>
 
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void loadReport()}
-            disabled={loading}
-            className="h-11 rounded-xl border-[#DFE7E2] text-[#063D2C]"
-          >
-            <RefreshCw className={`w-4 h-4 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
-            Tải lại
-          </Button>
+          <PortalRefreshButton onClick={() => void loadReport()} loading={loading} />
         </div>
       </div>
 
@@ -364,7 +347,7 @@ export function FarmerReportsPage() {
               Số ghi chép nhật ký, mùa vụ bắt đầu và tin nguồn cung được tạo theo từng tháng.
             </p>
           </div>
-          <div className="flex items-center gap-4 text-[12px] text-[#52645C]">
+          <div className="flex flex-wrap items-center gap-4 text-[12px] text-[#52645C]">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-3 h-3 rounded bg-[#087F5B]" /> Nhật ký
             </span>
@@ -396,7 +379,7 @@ export function FarmerReportsPage() {
               viewBox={`0 0 ${Math.max(540, report.monthly_series.length * 88)} 220`}
               className="w-full min-w-[520px] h-[220px]"
             >
-              {[0, 0.5, 1].map((ratio, idx) => {
+              {(chartMaxLogs <= 1 ? [0, 1] : [0, 0.5, 1]).map((ratio, idx) => {
                 const y = 175 - ratio * 140
                 const labelVal = Math.round(chartMaxLogs * ratio)
                 return (
@@ -482,7 +465,12 @@ export function FarmerReportsPage() {
             <h2 className="text-[17px] font-semibold text-[#063D2C]">Cơ cấu theo cây trồng</h2>
           </div>
           {!report || report.crops_breakdown.length === 0 ? (
-            <div className="p-6 text-sm text-[#52645C]">Chưa có dữ liệu mùa vụ theo cây trồng.</div>
+            <div className="p-6 text-sm text-[#52645C] space-y-2">
+              <p>Chưa có dữ liệu mùa vụ theo cây trồng.</p>
+              <Link to="/farmer/seasons?tab=create" className="inline-flex font-semibold text-[#087F5B] hover:underline">
+                + Tạo mùa vụ mới →
+              </Link>
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
@@ -520,7 +508,12 @@ export function FarmerReportsPage() {
         <section className="lg:col-span-5 bg-white border border-[#DFE7E2] rounded-xl p-5 space-y-3.5">
           <h2 className="text-[17px] font-semibold text-[#063D2C]">Phân bổ công việc nhật ký</h2>
           {!report || Object.keys(report.activity_breakdown).length === 0 ? (
-            <p className="text-sm text-[#52645C]">Chưa có ghi chép nhật ký nào.</p>
+            <div className="text-sm text-[#52645C] space-y-2">
+              <p>Chưa có ghi chép nhật ký nào.</p>
+              <Link to="/farmer/logs" className="inline-flex font-semibold text-[#087F5B] hover:underline">
+                Mở sổ nhật ký canh tác →
+              </Link>
+            </div>
           ) : (
             <div className="space-y-2.5">
               {Object.entries(report.activity_breakdown)
@@ -530,7 +523,9 @@ export function FarmerReportsPage() {
                     key={key}
                     className="flex items-center justify-between gap-2 py-2 border-b border-[#DFE7E2] last:border-b-0 text-[14px]"
                   >
-                    <span className="text-[#172B24]">{ACTIVITY_LABELS[key] || key}</span>
+                    <span className="text-[#172B24]">
+                      {FARMING_ACTIVITY_DISPLAY[key as keyof typeof FARMING_ACTIVITY_DISPLAY]?.label || key}
+                    </span>
                     <span className="font-semibold text-[#063D2C]">{count} lượt</span>
                   </div>
                 ))}

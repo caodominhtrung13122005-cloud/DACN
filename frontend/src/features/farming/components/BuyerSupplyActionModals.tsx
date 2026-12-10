@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { AlertTriangle, Bookmark, BookmarkCheck, Lock, Send, ShieldCheck } from 'lucide-react'
 import {
   Alert,
@@ -481,8 +481,35 @@ export function BuyerSaveSupplyModal({
   onSaved,
 }: BuyerSaveSupplyModalProps) {
   const [note, setNote] = useState(initialNote || '')
+  const [loadingNote, setLoadingNote] = useState(
+    Boolean(supply && isSaved && initialNote === undefined),
+  )
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // Prevent silently wiping an existing saved note when callers omit initialNote
+  useEffect(() => {
+    if (!supply || !isSaved || initialNote !== undefined) return
+    let active = true
+    void buyerPortalService
+      .getSavedListings()
+      .then((res) => {
+        if (!active) return
+        const matched = (res.data ?? []).find((item) => item.harvest_listing_id === supply.id)
+        if (matched?.note) {
+          setNote(matched.note)
+        }
+      })
+      .catch(() => {
+        // Keep current draft on transient lookup failure
+      })
+      .finally(() => {
+        if (active) setLoadingNote(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [supply, isSaved, initialNote])
 
   const handleSave = async () => {
     if (!supply || submitting) return
@@ -540,8 +567,12 @@ export function BuyerSaveSupplyModal({
             value={note}
             onChange={(e) => setNote(e.target.value.slice(0, 255))}
             rows={3}
-            placeholder="VD: Nguồn đạt VietGAP, ưu tiên kiểm tra độ chín trước thu hoạch..."
-            disabled={submitting}
+            placeholder={
+              loadingNote
+                ? 'Đang tải ghi chú đã lưu...'
+                : 'VD: Nguồn đạt VietGAP, ưu tiên kiểm tra độ chín trước thu hoạch...'
+            }
+            disabled={submitting || loadingNote}
           />
 
           <p className="text-[11px] text-[#52645C] leading-relaxed">
@@ -570,6 +601,7 @@ export function BuyerSaveSupplyModal({
                 variant="primary"
                 size="sm"
                 loading={submitting}
+                disabled={submitting || loadingNote}
                 onClick={() => void handleSave()}
               >
                 {isSaved ? 'Cập nhật ghi chú' : 'Lưu nguồn cung'}

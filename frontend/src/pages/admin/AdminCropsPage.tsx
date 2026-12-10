@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   CheckCircle2,
   Edit3,
@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import {
   Alert,
+  Badge,
   Button,
   Input,
   Modal,
@@ -680,11 +681,28 @@ export function AdminCropsPage() {
         </h1>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {activeSectionTab === 'sources' && (
+          <Link
+            to="/farming-solutions"
+            className="h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 rounded-[12px] bg-white border border-[#DFE7E2] text-[13.5px] font-semibold text-[#063D2C] hover:bg-[#F5F7F6] transition-colors"
+          >
+            <span>Thư viện công khai</span>
+            <ExternalLink className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
+          </Link>
+          {activeSectionTab === 'crops' ? (
+            <button
+              type="button"
+              id="admin-create-crop-btn"
+              onClick={openCreateModal}
+              className="h-[42px] inline-flex items-center justify-center gap-2 px-4 rounded-[12px] bg-[#087F5B] hover:bg-[#063D2C] text-white text-[14px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Thêm cây</span>
+            </button>
+          ) : (
             <button
               type="button"
               onClick={openCreateSourceModal}
-              className="h-[42px] inline-flex items-center justify-center gap-2 px-4 rounded-[12px] bg-[#087F5B] hover:bg-[#063D2C] text-white text-[14px] font-semibold transition-colors cursor-pointer"
+              className="h-[42px] inline-flex items-center justify-center gap-2 px-4 rounded-[12px] bg-[#087F5B] hover:bg-[#063D2C] text-white text-[14px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
               <span>Thêm nguồn tài liệu</span>
@@ -819,9 +837,9 @@ export function AdminCropsPage() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="submit"
-                className="h-[44px] px-4 rounded-[12px] bg-white border border-[#DFE7E2] text-[14px] font-semibold text-[#063D2C] hover:bg-[#F5F7F6] transition-colors cursor-pointer"
+                className="h-[44px] px-5 rounded-[12px] bg-[#087F5B] hover:bg-[#063D2C] text-white text-[14px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
-                Lọc
+                Tìm kiếm
               </button>
               {hasActiveCropFilters && (
                 <button
@@ -834,15 +852,6 @@ export function AdminCropsPage() {
                   <RotateCcw className="w-4 h-4" aria-hidden="true" />
                 </button>
               )}
-              <button
-                type="button"
-                id="admin-create-crop-btn"
-                onClick={openCreateModal}
-                className="h-[44px] inline-flex items-center justify-center gap-2 px-5 rounded-[12px] bg-[#087F5B] hover:bg-[#063D2C] text-white text-[14px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>Thêm cây</span>
-              </button>
             </div>
           </form>
 
@@ -923,13 +932,9 @@ export function AdminCropsPage() {
                             </td>
 
                             <td className="py-4 px-4 whitespace-nowrap">
-                              <span
-                                className={`font-medium ${
-                                  isPublished ? 'text-[#087F5B]' : 'text-[#52645C]'
-                                }`}
-                              >
+                              <Badge variant={isPublished ? 'success' : 'neutral'} size="sm">
                                 {isPublished ? 'Đang công khai' : 'Bản nháp / Ẩn'}
-                              </span>
+                              </Badge>
                             </td>
 
                             <td className="py-4 px-4 text-center font-medium text-[#172B24] tabular-nums">
@@ -1296,7 +1301,7 @@ export function AdminCropsPage() {
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                     editorTab === tab.id
                       ? 'bg-[#087F5B] text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-[#E8F5EC] hover:text-[#063D2C]'
+                      : 'bg-[#F5F7F6] text-[#52645C] hover:bg-[#E6F3EB] hover:text-[#063D2C]'
                   }`}
                 >
                   {tab.label}
@@ -1675,38 +1680,38 @@ export function AdminCropsPage() {
                   Sau khi bật hiển thị công khai, người dùng có thể bấm &ldquo;Xem kiến thức&rdquo; ngay và Nông dân/Thương nhân có thể chọn cây này trong danh mục.
                 </p>
 
-                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2 text-xs">
-                  <div className="font-semibold text-slate-800">Điều kiện hiển thị công khai:</div>
+                <div className="p-3.5 rounded-xl border border-[#DFE7E2] bg-[#F5F7F6] space-y-2 text-xs">
+                  <div className="font-semibold text-[#172B24]">Điều kiện hiển thị công khai:</div>
                   <div className="flex items-center gap-2">
                     {modalCropChecks.hasContent ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-[#087F5B] shrink-0" />
                     ) : (
                       <XCircle className="w-4 h-4 text-red-500 shrink-0" />
                     )}
-                    <span className={modalCropChecks.hasContent ? 'text-slate-800' : 'text-red-700'}>
+                    <span className={modalCropChecks.hasContent ? 'text-[#172B24]' : 'text-red-700'}>
                       Có nội dung hướng dẫn kỹ thuật (điều kiện sinh trưởng hoặc giai đoạn)
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     {modalCropChecks.hasSources ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-[#087F5B] shrink-0" />
                     ) : (
                       <XCircle className="w-4 h-4 text-red-500 shrink-0" />
                     )}
-                    <span className={modalCropChecks.hasSources ? 'text-slate-800' : 'text-red-700'}>
+                    <span className={modalCropChecks.hasSources ? 'text-[#172B24]' : 'text-red-700'}>
                       Có ít nhất 1 nguồn tài liệu khuyến nông tham khảo đính kèm
                     </span>
                   </div>
                 </div>
 
                 {modalCropChecks.hasContent && modalCropChecks.hasSources ? (
-                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-emerald-200 bg-emerald-50/60 cursor-pointer">
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-[#CBEAD5] bg-[#E6F3EB]/70 cursor-pointer">
                     <input
                       id="quick-publish-source-confirmed"
                       type="checkbox"
                       checked={visibilitySourceConfirmed}
                       onChange={(e) => setVisibilitySourceConfirmed(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+                      className="mt-0.5 h-4 w-4 rounded border-[#C5D4CC] text-[#087F5B] focus:ring-[#087F5B]"
                     />
                     <span className="text-xs font-medium text-emerald-950">
                       Tôi xác nhận đã trực tiếp kiểm tra và đối chiếu nội dung này với tài liệu nguồn đính kèm (hệ thống tự lưu tên người xác nhận và thời điểm).
@@ -1985,7 +1990,7 @@ export function AdminCropsPage() {
               >
                 Chỉnh sửa
               </Button>
-              <Button variant="primary" size="sm" onClick={() => setDetailCrop(null)}>
+              <Button variant="secondary" size="sm" onClick={() => setDetailCrop(null)}>
                 Đóng
               </Button>
             </div>
@@ -2076,7 +2081,7 @@ export function AdminCropsPage() {
               >
                 Chỉnh sửa
               </Button>
-              <Button variant="primary" size="sm" onClick={() => setDetailSource(null)}>
+              <Button variant="secondary" size="sm" onClick={() => setDetailSource(null)}>
                 Đóng
               </Button>
             </div>

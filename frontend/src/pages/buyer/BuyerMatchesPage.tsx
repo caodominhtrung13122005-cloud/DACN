@@ -202,13 +202,17 @@ export function BuyerMatchesPage() {
           <div>
             <div className="text-xs font-medium text-[#52645C]">Nhu cầu đang đối chiếu</div>
             <div className="font-heading text-2xl font-extrabold text-[#063D2C] mt-1 tabular-nums">
-              {matchData?.evaluated_demands_count ?? 0}
+              {isLoading && !matchData ? (
+                <Skeleton className="h-7 w-14 rounded" />
+              ) : (
+                (matchData?.evaluated_demands_count ?? 0)
+              )}
             </div>
             <div className="text-xs text-[#52645C] mt-0.5 tabular-nums">
               Trên tổng {openDemands.length} nhu cầu đang mở
             </div>
           </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center">
+          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
             <ClipboardList className="w-5 h-5" aria-hidden="true" />
           </span>
         </div>
@@ -217,13 +221,13 @@ export function BuyerMatchesPage() {
           <div>
             <div className="text-xs font-medium text-[#52645C]">Nguồn cung phù hợp</div>
             <div className="font-heading text-2xl font-extrabold text-[#087F5B] mt-1 tabular-nums">
-              {allMatches.length}
+              {isLoading && !matchData ? <Skeleton className="h-7 w-14 rounded" /> : allMatches.length}
             </div>
             <div className="text-xs text-[#52645C] mt-0.5 tabular-nums">
               Quét từ {matchData?.evaluated_supplies_count ?? 0} tin đã duyệt còn khả dụng
             </div>
           </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center">
+          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
             <Target className="w-5 h-5" aria-hidden="true" />
           </span>
         </div>
@@ -232,13 +236,13 @@ export function BuyerMatchesPage() {
           <div>
             <div className="text-xs font-medium text-[#52645C]">Đáp ứng đầy đủ khối lượng</div>
             <div className="font-heading text-2xl font-extrabold text-[#063D2C] mt-1 tabular-nums">
-              {fullMatchesCount}
+              {isLoading && !matchData ? <Skeleton className="h-7 w-14 rounded" /> : fullMatchesCount}
             </div>
             <div className="text-xs text-[#52645C] mt-0.5 tabular-nums">
               Đáp ứng một phần: {Math.max(0, allMatches.length - fullMatchesCount)}
             </div>
           </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#063D2C] flex items-center justify-center">
+          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#063D2C] flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
           </span>
         </div>

@@ -1449,7 +1449,7 @@ function RoleSummaryStrip({
               data-testid="output-support-role-cta"
               className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-white hover:bg-[#E9F7EE] text-[#063D2C] font-semibold text-sm border border-[#CBEAD5] transition-colors"
             >
-              <span>Vào cổng Thu mua</span>
+              <span>Vào Cổng Thương nhân</span>
             </Link>
           </div>
         </div>

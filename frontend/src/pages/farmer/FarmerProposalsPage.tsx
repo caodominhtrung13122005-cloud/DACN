@@ -668,10 +668,16 @@ export function FarmerProposalsPage() {
           size="sm"
           onClick={() => void refreshAll()}
           disabled={loadingProposals && loadingAgreements}
-          icon={<RefreshCw className="w-4 h-4" />}
-          className="min-h-[42px] rounded-xl self-start sm:self-center shrink-0"
+          icon={
+            <RefreshCw
+              className={`w-4 h-4 text-[#087F5B] ${
+                loadingProposals || loadingAgreements ? 'animate-spin' : ''
+              }`}
+            />
+          }
+          className="h-10 rounded-xl self-start sm:self-center shrink-0 whitespace-nowrap"
         >
-          Làm mới dữ liệu
+          Làm mới
         </Button>
       </div>
 
@@ -917,7 +923,10 @@ export function FarmerProposalsPage() {
                       type="button"
                       variant="secondary"
                       size="sm"
-                      onClick={() => setProposalStatusFilter('ALL')}
+                      onClick={() => {
+                        setProposalStatusFilter('ALL')
+                        setProposalsPage(1)
+                      }}
                     >
                       Xem tất cả đề nghị
                     </Button>
@@ -1089,6 +1098,14 @@ export function FarmerProposalsPage() {
                         </Alert>
                       )}
 
+                      {proposal.status === 'PENDING' &&
+                        !proposal.can_accept_now &&
+                        !proposal.temporarily_blocked_by_reserve && (
+                          <Alert variant="info">
+                            Hiện chưa thể chấp nhận đề nghị này do tin nguồn cung không còn đủ sản lượng khả dụng hoặc đã đóng.
+                          </Alert>
+                        )}
+
                       {proposal.decision_reason && (
                         <div className="text-xs text-[var(--color-text-secondary)] bg-slate-50 border border-[var(--color-border-subtle)] rounded-[var(--radius-md,8px)] px-3.5 py-2.5">
                           <span className="font-semibold text-[var(--color-text-primary)]">
@@ -1225,7 +1242,10 @@ export function FarmerProposalsPage() {
                       type="button"
                       variant="secondary"
                       size="sm"
-                      onClick={() => setAgreementStatusFilter('ALL')}
+                      onClick={() => {
+                        setAgreementStatusFilter('ALL')
+                        setAgreementsPage(1)
+                      }}
                     >
                       Xem tất cả thỏa thuận
                     </Button>
@@ -1403,7 +1423,7 @@ export function FarmerProposalsPage() {
                               <span className="text-slate-700">
                                 Hoàn tất:{' '}
                                 <strong className="text-slate-900">
-                                  NV {agreement.farmer_completed_at ? '✓' : '—'} · TN{' '}
+                                  Nhà vườn {agreement.farmer_completed_at ? '✓' : '—'} · Thương nhân{' '}
                                   {agreement.buyer_completed_at ? '✓' : '—'}
                                 </strong>
                               </span>
@@ -1821,13 +1841,14 @@ export function FarmerProposalsPage() {
               </Button>
               <Button
                 type="submit"
-                variant="primary"
+                variant="destructive"
                 size="sm"
                 disabled={rejecting}
-                className="bg-red-600 hover:bg-red-700 border-red-600"
+                loading={rejecting}
+                loadingText="Đang gửi..."
                 data-testid="confirm-reject-proposal-modal-btn"
               >
-                {rejecting ? 'Đang gửi...' : 'Xác nhận từ chối'}
+                Xác nhận từ chối
               </Button>
             </div>
           </form>
@@ -2197,13 +2218,14 @@ export function FarmerProposalsPage() {
               </Button>
               <Button
                 type="submit"
-                variant="primary"
+                variant="destructive"
                 size="sm"
                 disabled={cancelling}
-                className="bg-red-600 hover:bg-red-700 border-red-600"
+                loading={cancelling}
+                loadingText="Đang hủy..."
                 data-testid="confirm-cancel-agreement-modal-btn"
               >
-                {cancelling ? 'Đang hủy...' : 'Xác nhận hủy thỏa thuận'}
+                Xác nhận hủy thỏa thuận
               </Button>
             </div>
           </form>

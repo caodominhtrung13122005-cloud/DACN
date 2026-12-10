@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import {
   MapPin,
   RefreshCw,
@@ -223,7 +224,7 @@ export function FarmerProfilePage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#DFE7E2] pb-5">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--color-text-primary)] tracking-tight">
+            <h1 className="font-heading text-[28px] sm:text-[30px] font-bold text-[#063D2C] tracking-tight">
               Hồ sơ nông hộ
             </h1>
             {!loading && !loadError && (
@@ -277,7 +278,15 @@ export function FarmerProfilePage() {
         <>
           {successMessage && (
             <Alert variant="success">
-              <span className="text-sm">{successMessage}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span>{successMessage}</span>
+                <Link
+                  to="/farmer/production-areas/new"
+                  className="font-semibold text-[#063D2C] underline hover:text-[#087F5B] shrink-0"
+                >
+                  Thêm vùng trồng ngay →
+                </Link>
+              </div>
             </Alert>
           )}
 

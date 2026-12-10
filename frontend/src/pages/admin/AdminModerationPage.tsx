@@ -1,18 +1,21 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ExternalLink,
   Eye,
   EyeOff,
   History,
   MapPin,
   RotateCcw,
   RotateCw,
+  Search,
   XCircle,
 } from 'lucide-react'
 import { Alert, Button, Modal, Skeleton, Textarea } from '../../components/ui'
+import { normalizeVietnameseSearch } from '../../features/farming/utils/searchUtils'
 import { adminPortalService } from '../../services/api/adminPortalService'
 import { buyerDemandService } from '../../services/api/buyerDemandService'
 import { farmerHarvestListingService } from '../../services/api/farmerHarvestListingService'
@@ -157,8 +160,19 @@ export function AdminModerationPage() {
   const [expandedDemandHistory, setExpandedDemandHistory] = useState<Record<number, boolean>>({})
   const demandSeqRef = useRef(0)
 
-  // ---- Modal 5: Demand Detail Modal (Figma 11:505) ----
+  // ---- Client-side quick filter (strictly scoped to currently loaded page; no backend search param) ----
+  const [pageQuickFilter, setPageQuickFilter] = useState('')
+
+  // ---- Modal 5: Listing & Demand Detail Modals ----
+  const [detailListing, setDetailListing] = useState<AdminHarvestListing | null>(null)
   const [detailDemand, setDetailDemand] = useState<ApiBuyerDemand | null>(null)
+
+  // ---- Lightweight confirmation modal before publishing/restoring publicly ----
+  const [publishConfirm, setPublishConfirm] = useState<
+    | { targetType: 'listing'; action: 'approve' | 'restore'; item: AdminHarvestListing; title: string }
+    | { targetType: 'demand'; action: 'approve' | 'restore'; item: ApiBuyerDemand; title: string }
+    | null
+  >(null)
 
   // ---- Modal 4: Shared Reject / Hide Modal (Figma 11:490) ----
   const [reasonModal, setReasonModal] = useState<{
@@ -380,6 +394,55 @@ export function AdminModerationPage() {
   const isBusy = actingKey !== null
   const activeLoading = activeTab === 'listings' ? loadingListings : loadingDemands
 
+  const normalizedQuickFilter = useMemo(
+    () => normalizeVietnameseSearch(pageQuickFilter),
+    [pageQuickFilter],
+  )
+
+  const filteredListings = useMemo(() => {
+    if (!normalizedQuickFilter) return listings
+    return listings.filter((item) => {
+      const hay = normalizeVietnameseSearch(
+        [
+          item.code,
+          item.crop_season?.crop_name,
+          item.crop_season?.variety,
+          item.crop_season?.season_name,
+          item.farmer_summary?.farm_name,
+          item.farmer_summary?.full_name,
+          item.location.production_area_name,
+          item.location.commune_name,
+          item.location.province_name,
+        ]
+          .filter(Boolean)
+          .join(' '),
+      )
+      return hay.includes(normalizedQuickFilter)
+    })
+  }, [listings, normalizedQuickFilter])
+
+  const filteredDemands = useMemo(() => {
+    if (!normalizedQuickFilter) return demands
+    return demands.filter((d) => {
+      const hay = normalizeVietnameseSearch(
+        [
+          d.code,
+          d.title,
+          d.crop_name,
+          d.variety,
+          d.buyer_organization.display_name,
+          d.commune?.name,
+          d.province?.name,
+        ]
+          .filter(Boolean)
+          .join(' '),
+      )
+      return hay.includes(normalizedQuickFilter)
+    })
+  }, [demands, normalizedQuickFilter])
+
+  const currentTabFilter = activeTab === 'listings' ? listingFilter : demandFilter
+
   return (
     <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Page Header */}
@@ -430,7 +493,11 @@ export function AdminModerationPage() {
               setDemandPage(1)
             }
           }}
-          className="text-left flex flex-col justify-between rounded-[12px] bg-white border border-[#E1E7E3] hover:border-[#087F5B]/50 p-5 min-h-[136px] transition-colors cursor-pointer"
+          className={`text-left flex flex-col justify-between rounded-[12px] bg-white border p-5 min-h-[136px] transition-colors cursor-pointer ${
+            currentTabFilter === 'PENDING'
+              ? 'border-[#087F5B] ring-1 ring-[#087F5B]/15'
+              : 'border-[#E1E7E3] hover:border-[#087F5B]/50'
+          }`}
         >
           <span className="text-[15px] font-medium text-[#52645C]">Chờ duyệt</span>
           <div className="font-heading text-[38px] font-bold text-[#063D2C] tabular-nums leading-none my-2">
@@ -454,7 +521,11 @@ export function AdminModerationPage() {
               setDemandPage(1)
             }
           }}
-          className="text-left flex flex-col justify-between rounded-[12px] bg-white border border-[#E1E7E3] hover:border-[#087F5B]/50 p-5 min-h-[136px] transition-colors cursor-pointer"
+          className={`text-left flex flex-col justify-between rounded-[12px] bg-white border p-5 min-h-[136px] transition-colors cursor-pointer ${
+            currentTabFilter === 'APPROVED'
+              ? 'border-[#087F5B] ring-1 ring-[#087F5B]/15'
+              : 'border-[#E1E7E3] hover:border-[#087F5B]/50'
+          }`}
         >
           <span className="text-[15px] font-medium text-[#52645C]">Đã công bố</span>
           <div className="font-heading text-[38px] font-bold text-[#063D2C] tabular-nums leading-none my-2">
@@ -464,7 +535,7 @@ export function AdminModerationPage() {
                 : modSummary.approved_demands
               : '—'}
           </div>
-          <span className="text-[13px] text-[#52645C]">Theo Dashboard</span>
+          <span className="text-[13px] text-[#52645C]">Đang hiển thị công khai</span>
         </button>
 
         <button
@@ -478,7 +549,11 @@ export function AdminModerationPage() {
               setDemandPage(1)
             }
           }}
-          className="text-left flex flex-col justify-between rounded-[12px] bg-white border border-[#E1E7E3] hover:border-[#087F5B]/50 p-5 min-h-[136px] transition-colors cursor-pointer"
+          className={`text-left flex flex-col justify-between rounded-[12px] bg-white border p-5 min-h-[136px] transition-colors cursor-pointer ${
+            currentTabFilter === 'HIDDEN'
+              ? 'border-[#087F5B] ring-1 ring-[#087F5B]/15'
+              : 'border-[#E1E7E3] hover:border-[#087F5B]/50'
+          }`}
         >
           <span className="text-[15px] font-medium text-[#52645C]">Tạm ẩn</span>
           <div className="font-heading text-[38px] font-bold text-[#063D2C] tabular-nums leading-none my-2">
@@ -488,8 +563,38 @@ export function AdminModerationPage() {
                 : modSummary.hidden_demands
               : '—'}
           </div>
-          <span className="text-[13px] text-[#52645C]">Theo Dashboard</span>
+          <span className="text-[13px] text-[#52645C]">Đang tạm ẩn khỏi danh sách</span>
         </button>
+      </div>
+
+      {/* Transparent Client-Side Quick Filter (current page only) */}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <div className="relative flex-1 max-w-[460px]">
+          <Search
+            className="w-4 h-4 text-[#52645C] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            type="text"
+            value={pageQuickFilter}
+            onChange={(e) => setPageQuickFilter(e.target.value)}
+            placeholder="Lọc nhanh trong trang hiện tại (mã tin, cây, địa bàn)..."
+            aria-label="Lọc nhanh trong trang hiện tại"
+            className="w-full h-10 pl-10 pr-3.5 rounded-xl bg-white border border-[#DFE7E2] text-[13.5px] text-[#172B24] placeholder:text-[#52645C] focus:outline-none focus:border-[#087F5B]"
+          />
+        </div>
+        {pageQuickFilter.trim() && (
+          <button
+            type="button"
+            onClick={() => setPageQuickFilter('')}
+            className="text-xs font-semibold text-[#087F5B] hover:underline self-start sm:self-center cursor-pointer"
+          >
+            Xóa lọc nhanh
+          </button>
+        )}
+        <span className="text-xs text-[#52645C]">
+          Lọc nhanh trong trang hiện tại (tối đa 20 bản ghi/trang).
+        </span>
       </div>
 
       {/* ================================================================== */}
@@ -554,30 +659,40 @@ export function AdminModerationPage() {
               <Skeleton variant="rectangular" height={150} />
               <Skeleton variant="rectangular" height={150} />
             </div>
-          ) : listings.length === 0 && !listingsError ? (
+          ) : filteredListings.length === 0 && !listingsError ? (
             <div className="rounded-[12px] border border-[#DFE7E2] bg-white py-12 px-6 text-center space-y-3">
               <div className="w-11 h-11 rounded-[12px] bg-[#E6F3EB] text-[#087F5B] font-bold text-[22px] inline-flex items-center justify-center">
                 0
               </div>
               <h2 className="text-[20px] font-semibold text-[#172B24]">
-                Không có tin nguồn cung {FILTER_DISPLAY_LABEL[listingFilter] ?? ''}
+                {normalizedQuickFilter
+                  ? 'Không khớp bản ghi nào trong trang hiện tại'
+                  : `Không có tin nguồn cung ${FILTER_DISPLAY_LABEL[listingFilter] ?? ''}`}
               </h2>
               <p className="text-[14px] text-[#52645C]">
-                Các tin nguồn cung mới sẽ xuất hiện tại đây khi nông dân gửi duyệt.
+                {normalizedQuickFilter
+                  ? 'Thử xóa từ khóa lọc nhanh hoặc chuyển sang trang khác.'
+                  : 'Các tin nguồn cung mới sẽ xuất hiện tại đây khi nông dân gửi duyệt.'}
               </p>
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={handleRefresh}
-                  className="h-[42px] px-5 rounded-[12px] bg-white border border-[#DFE7E2] text-[14px] font-semibold text-[#063D2C] hover:bg-[#F5F7F6] cursor-pointer"
-                >
-                  Làm mới
-                </button>
+              <div className="pt-1 flex justify-center gap-2">
+                {normalizedQuickFilter ? (
+                  <Button size="sm" variant="secondary" onClick={() => setPageQuickFilter('')}>
+                    Xóa lọc nhanh
+                  </Button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleRefresh}
+                    className="h-[42px] px-5 rounded-[12px] bg-white border border-[#DFE7E2] text-[14px] font-semibold text-[#063D2C] hover:bg-[#F5F7F6] cursor-pointer"
+                  >
+                    Làm mới
+                  </button>
+                )}
               </div>
             </div>
           ) : (
             <div className="space-y-4">
-              {listings.map((item) => {
+              {filteredListings.map((item) => {
                 const modMeta = LISTING_MOD_LABEL[item.moderation_status]
                 const historyOpen = Boolean(expandedListingHistory[item.id])
                 const specOpen = Boolean(expandedListingSpec[item.id])
@@ -678,6 +793,27 @@ export function AdminModerationPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={<Eye className="w-4 h-4" />}
+                          onClick={() => setDetailListing(item)}
+                        >
+                          Chi tiết
+                        </Button>
+                        {item.moderation_status === 'APPROVED' && (
+                          <Link
+                            to={
+                              item.is_public_map_consented ?? item.public_stats_consent
+                                ? '/map'
+                                : '/output-support'
+                            }
+                            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-xs font-semibold text-[#087F5B]"
+                          >
+                            <span>Xem công khai</span>
+                            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                          </Link>
+                        )}
                         {canApprove && (
                           <Button
                             variant="primary"
@@ -685,7 +821,14 @@ export function AdminModerationPage() {
                             icon={<CheckCircle2 className="w-4 h-4" />}
                             loading={actingKey === `listing-approve-${item.id}`}
                             disabled={isBusy}
-                            onClick={() => handleApproveListing(item)}
+                            onClick={() =>
+                              setPublishConfirm({
+                                targetType: 'listing',
+                                action: 'approve',
+                                item,
+                                title: listingTitle,
+                              })
+                            }
                           >
                             Duyệt công bố
                           </Button>
@@ -717,7 +860,14 @@ export function AdminModerationPage() {
                             icon={<RotateCcw className="w-4 h-4" />}
                             loading={actingKey === `listing-restore-${item.id}`}
                             disabled={isBusy}
-                            onClick={() => handleRestoreListing(item)}
+                            onClick={() =>
+                              setPublishConfirm({
+                                targetType: 'listing',
+                                action: 'restore',
+                                item,
+                                title: listingTitle,
+                              })
+                            }
                           >
                             Khôi phục
                           </Button>
@@ -948,30 +1098,40 @@ export function AdminModerationPage() {
               <Skeleton variant="rectangular" height={150} />
               <Skeleton variant="rectangular" height={150} />
             </div>
-          ) : demands.length === 0 && !demandsError ? (
+          ) : filteredDemands.length === 0 && !demandsError ? (
             <div className="rounded-[12px] border border-[#DFE7E2] bg-white py-12 px-6 text-center space-y-3">
               <div className="w-11 h-11 rounded-[12px] bg-[#E6F3EB] text-[#087F5B] font-bold text-[22px] inline-flex items-center justify-center">
                 0
               </div>
               <h2 className="text-[20px] font-semibold text-[#172B24]">
-                Không có nhu cầu {FILTER_DISPLAY_LABEL[demandFilter] ?? ''}
+                {normalizedQuickFilter
+                  ? 'Không khớp bản ghi nào trong trang hiện tại'
+                  : `Không có nhu cầu ${FILTER_DISPLAY_LABEL[demandFilter] ?? ''}`}
               </h2>
               <p className="text-[14px] text-[#52645C]">
-                Các nhu cầu thu mua mới sẽ xuất hiện tại đây.
+                {normalizedQuickFilter
+                  ? 'Thử xóa từ khóa lọc nhanh hoặc chuyển sang trang khác.'
+                  : 'Các nhu cầu thu mua mới sẽ xuất hiện tại đây.'}
               </p>
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={handleRefresh}
-                  className="h-[42px] px-5 rounded-[12px] bg-white border border-[#DFE7E2] text-[14px] font-semibold text-[#063D2C] hover:bg-[#F5F7F6] cursor-pointer"
-                >
-                  Làm mới
-                </button>
+              <div className="pt-1 flex justify-center gap-2">
+                {normalizedQuickFilter ? (
+                  <Button size="sm" variant="secondary" onClick={() => setPageQuickFilter('')}>
+                    Xóa lọc nhanh
+                  </Button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleRefresh}
+                    className="h-[42px] px-5 rounded-[12px] bg-white border border-[#DFE7E2] text-[14px] font-semibold text-[#063D2C] hover:bg-[#F5F7F6] cursor-pointer"
+                  >
+                    Làm mới
+                  </button>
+                )}
               </div>
             </div>
           ) : (
             <div className="space-y-4">
-              {demands.map((d) => {
+              {filteredDemands.map((d) => {
                 const modMeta = DEMAND_MOD_LABEL[d.moderation_status]
                 const history = d.moderation_history ?? []
                 const historyOpen = Boolean(expandedDemandHistory[d.id])
@@ -987,7 +1147,8 @@ export function AdminModerationPage() {
                   d.moderation_status !== 'HIDDEN'
                 const canHide = d.moderation_status === 'APPROVED'
                 const canRestore = d.moderation_status === 'HIDDEN' && d.status !== 'CANCELLED'
-                const canReject = d.moderation_status !== 'REJECTED'
+                const canReject =
+                  d.status !== 'CANCELLED' && d.moderation_status === 'PENDING'
 
                 return (
                   <article
@@ -1055,6 +1216,15 @@ export function AdminModerationPage() {
                         >
                           Chi tiết
                         </Button>
+                        {d.moderation_status === 'APPROVED' && (
+                          <Link
+                            to="/output-support"
+                            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-xs font-semibold text-[#087F5B]"
+                          >
+                            <span>Xem công khai</span>
+                            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                          </Link>
+                        )}
                         {canApprove && (
                           <Button
                             variant="primary"
@@ -1062,7 +1232,14 @@ export function AdminModerationPage() {
                             icon={<CheckCircle2 className="w-4 h-4" />}
                             loading={actingKey === `demand-approve-${d.id}`}
                             disabled={isBusy}
-                            onClick={() => handleApproveDemand(d)}
+                            onClick={() =>
+                              setPublishConfirm({
+                                targetType: 'demand',
+                                action: 'approve',
+                                item: d,
+                                title: d.title,
+                              })
+                            }
                           >
                             Duyệt công bố
                           </Button>
@@ -1328,6 +1505,149 @@ export function AdminModerationPage() {
         )}
       </Modal>
 
+      {/* Modal: Chi tiết tin nguồn cung */}
+      <Modal
+        isOpen={detailListing !== null}
+        onClose={() => setDetailListing(null)}
+        title="Chi tiết tin nguồn cung"
+        size="md"
+      >
+        {detailListing && (
+          <div className="space-y-4 text-[14px]">
+            <div>
+              <div className="text-[12.5px] font-mono text-[#52645C]">{detailListing.code}</div>
+              <h3 className="text-[19px] font-semibold text-[#063D2C] mt-0.5">
+                {detailListing.crop_season
+                  ? `${detailListing.crop_season.crop_name}${
+                      detailListing.crop_season.variety
+                        ? ` (${detailListing.crop_season.variety})`
+                        : ''
+                    } — ${detailListing.crop_season.season_name}`
+                  : `Mùa vụ #${detailListing.crop_season_id}`}
+              </h3>
+              {detailListing.farmer_summary && (
+                <p className="text-[13px] text-[#52645C] mt-0.5">
+                  Nông hộ:{' '}
+                  <strong className="text-[#172B24]">
+                    {detailListing.farmer_summary.farm_name || detailListing.farmer_summary.full_name}
+                  </strong>
+                </p>
+              )}
+            </div>
+
+            <div className="divide-y divide-[#DFE7E2] border-y border-[#DFE7E2]">
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <span className="text-[#52645C]">Trạng thái duyệt</span>
+                <span
+                  className={`font-semibold ${LISTING_MOD_LABEL[detailListing.moderation_status].color}`}
+                >
+                  {LISTING_MOD_LABEL[detailListing.moderation_status].label}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <span className="text-[#52645C]">Sản lượng đăng ký</span>
+                <span className="font-semibold text-[#063D2C] tabular-nums">
+                  {formatKgValue(detailListing.expected_quantity_kg)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <span className="text-[#52645C]">Khả dụng / Cam kết</span>
+                <span className="font-medium text-[#172B24] tabular-nums">
+                  {formatKgValue(detailListing.available_quantity_kg)} /{' '}
+                  {formatKgValue(detailListing.committed_quantity_kg)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <span className="text-[#52645C]">Dự kiến thu hoạch</span>
+                <span className="font-medium text-[#172B24] tabular-nums">
+                  {formatViDate(detailListing.expected_harvest_date)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <span className="text-[#52645C]">Giá tham khảo</span>
+                <span className="font-medium text-[#172B24]">
+                  {detailListing.reference_price || 'Thương lượng'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <span className="text-[#52645C]">Công khai bản đồ</span>
+                <span className="font-medium text-[#063D2C]">
+                  {detailListing.is_public_map_consented ?? detailListing.public_stats_consent
+                    ? 'Đồng ý thống kê cấp tỉnh'
+                    : 'Không công khai bản đồ'}
+                </span>
+              </div>
+            </div>
+
+            {detailListing.packaging_spec && (
+              <div className="text-[13.5px] bg-[#F5F7F6] border border-[#DFE7E2] rounded-[10px] p-3.5">
+                <div className="font-semibold text-[#172B24] mb-1">Quy cách đóng gói</div>
+                <p className="text-[#52645C] break-words">{detailListing.packaging_spec}</p>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#DFE7E2]">
+              <Button variant="secondary" size="sm" onClick={() => setDetailListing(null)}>
+                Đóng
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Lightweight Confirmation Modal before Publishing / Restoring */}
+      <Modal
+        isOpen={publishConfirm !== null}
+        onClose={() => !isBusy && setPublishConfirm(null)}
+        title={
+          publishConfirm?.action === 'restore'
+            ? 'Xác nhận khôi phục công bố'
+            : 'Xác nhận duyệt công bố'
+        }
+        size="sm"
+      >
+        {publishConfirm && (
+          <div className="space-y-4 text-[14px]">
+            <p className="text-[#52645C] leading-relaxed">
+              {publishConfirm.action === 'restore' ? 'Khôi phục' : 'Duyệt công bố'}{' '}
+              {publishConfirm.targetType === 'listing' ? 'tin nguồn cung' : 'nhu cầu thu mua'}{' '}
+              <strong className="text-[#063D2C]">{publishConfirm.title}</strong>? Nội dung sẽ được
+              hiển thị công khai cho đối tác phù hợp trên hệ thống.
+            </p>
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-[#DFE7E2]">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isBusy}
+                onClick={() => setPublishConfirm(null)}
+              >
+                Hủy
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={isBusy}
+                onClick={() => {
+                  const target = publishConfirm
+                  setPublishConfirm(null)
+                  if (target.targetType === 'listing') {
+                    if (target.action === 'restore') void handleRestoreListing(target.item)
+                    else void handleApproveListing(target.item)
+                  } else {
+                    if (target.action === 'restore') void handleRestoreDemand(target.item)
+                    else void handleApproveDemand(target.item)
+                  }
+                }}
+              >
+                {publishConfirm.action === 'restore' ? 'Xác nhận khôi phục' : 'Xác nhận duyệt'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
       {/* Modal 4: Từ chối / Tạm ẩn (Figma 11:490) */}
       <Modal
         isOpen={reasonModal !== null}
@@ -1366,7 +1686,7 @@ export function AdminModerationPage() {
             )}
 
             <Textarea
-              label={reasonModal.action === 'reject' ? 'Lý do từ chối *' : 'Lý do tạm ẩn *'}
+              label={reasonModal.action === 'reject' ? 'Lý do từ chối' : 'Lý do tạm ẩn'}
               rows={3}
               required
               placeholder={

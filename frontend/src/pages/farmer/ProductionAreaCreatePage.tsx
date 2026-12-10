@@ -67,8 +67,10 @@ export function ProductionAreaCreatePage() {
   const [unitTypoFixConfirmed, setUnitTypoFixConfirmed] = useState(false)
   const [isStatsPublic, setIsStatsPublic] = useState(false)
 
-  // Thông tin nâng cao (hiển thị đồng thời trên cột phải desktop, mặc định mở sẵn để không phải cuộn nhiều)
-  const [showAdvanced, setShowAdvanced] = useState(true)
+  // Thông tin nâng cao: mở sẵn trên desktop (lg+), thu gọn mặc định trên mobile để không che nút Lưu
+  const [showAdvanced, setShowAdvanced] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
+  )
   const [farmingStandard, setFarmingStandard] = useState('')
   const [certifiedAreaCode, setCertifiedAreaCode] = useState('')
   const [internalCode, setInternalCode] = useState('')
@@ -303,7 +305,7 @@ export function ProductionAreaCreatePage() {
   }
 
   return (
-    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
+    <div className="space-y-6">
       {/* Header & nút quay lại */}
       <div className="space-y-2 border-b border-slate-200/80 pb-5">
         <Link
@@ -661,7 +663,14 @@ export function ProductionAreaCreatePage() {
                   Đóng góp diện tích vào thống kê công khai cấp tỉnh/thành
                 </span>
                 <span className="block text-xs text-slate-600">
-                  Mặc định <strong>tắt (riêng tư)</strong>. Tên vườn, thông tin cá nhân và tọa độ GPS luôn được giữ riêng tư.
+                  Mặc định <strong>tắt (riêng tư)</strong>. Tên vườn, thông tin cá nhân và tọa độ GPS luôn được giữ riêng tư.{' '}
+                  <Link
+                    to="/map"
+                    className="font-semibold text-[#087F5B] hover:underline"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    Xem Bản đồ nông nghiệp →
+                  </Link>
                 </span>
               </span>
             </label>

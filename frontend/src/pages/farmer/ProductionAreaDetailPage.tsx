@@ -61,7 +61,7 @@ import type {
 import { parseApiValidationError } from '../../utils/apiError'
 
 const SEASON_STATUS_META: Record<SeasonStatus, { label: string; variant: BadgeVariant }> = {
-  PLANNING: { label: 'Đang lên kế hoạch', variant: 'info' },
+  PLANNING: { label: 'Lên kế hoạch', variant: 'info' },
   ACTIVE: { label: 'Đang canh tác', variant: 'success' },
   HARVESTING: { label: 'Đang thu hoạch', variant: 'warning' },
   COMPLETED: { label: 'Đã hoàn thành', variant: 'neutral' },
@@ -544,7 +544,7 @@ export function ProductionAreaDetailPage() {
   // Loading & Error states
   if (loading) {
     return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <div className="space-y-6">
         <Skeleton variant="text" className="h-5 w-48" />
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="space-y-2">
@@ -564,7 +564,7 @@ export function ProductionAreaDetailPage() {
 
   if (error || !productionArea) {
     return (
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
+      <div className="max-w-3xl space-y-5">
         <Link
           to="/farmer/production-areas"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--color-brand-primary)] hover:text-[var(--color-brand-dark)]"
@@ -960,14 +960,7 @@ export function ProductionAreaDetailPage() {
             id="detail-advanced-panel"
             className="px-5 pb-5 pt-3 border-t border-[var(--color-border-subtle)] space-y-5"
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
-              <div className="p-3.5 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)]">
-                <div className="text-xs text-[var(--color-text-muted)]">Tiêu chuẩn canh tác</div>
-                <div className="mt-1 font-medium text-[var(--color-text-primary)]">
-                  {productionArea.farming_standard || 'Chưa cập nhật'}
-                </div>
-              </div>
-
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
               <div className="p-3.5 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)]">
                 <div className="text-xs text-[var(--color-text-muted)]">Mã số vùng trồng (MSVT)</div>
                 <div className="mt-1 font-medium text-[var(--color-text-primary)] font-mono text-xs sm:text-sm">
@@ -1341,8 +1334,15 @@ export function ProductionAreaDetailPage() {
                 </span>
                 <span className="block text-[var(--color-text-muted)]">
                   Khi bật, diện tích vùng trồng này mới được cộng gộp vào{' '}
-                  <strong>thống kê vùng trồng cấp tỉnh/thành</strong> trên Bản đồ nông nghiệp. Không
-                  hiển thị tên vườn hay tọa độ GPS (GPS luôn giữ riêng tư độc lập). Việc công bố tin
+                  <strong>thống kê vùng trồng cấp tỉnh/thành</strong> trên{' '}
+                  <Link
+                    to="/map"
+                    className="font-semibold text-[#087F5B] hover:underline"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    Bản đồ nông nghiệp
+                  </Link>
+                  . Không hiển thị tên vườn hay tọa độ GPS (GPS luôn giữ riêng tư độc lập). Việc công bố tin
                   nguồn cung lên bản đồ được chọn riêng trên từng tin nguồn cung.
                 </span>
               </span>
