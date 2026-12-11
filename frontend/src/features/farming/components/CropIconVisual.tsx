@@ -9,7 +9,7 @@ import {
 
 export interface CropIconBadgeProps {
   crop: CropIconInput
-  size?: 'xs' | 'sm' | 'md' | 'lg'
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl'
   fallback?: 'trees' | 'sprout' | 'none'
   muted?: boolean
   className?: string
@@ -21,6 +21,7 @@ const BADGE_SIZE_MAP = {
   sm: { box: 'w-8 h-8 rounded-xl', icon: 'w-5 h-5', fallback: 'w-4 h-4' },
   md: { box: 'w-11 h-11 rounded-2xl', icon: 'w-7 h-7', fallback: 'w-5 h-5' },
   lg: { box: 'w-12 h-12 rounded-2xl', icon: 'w-8 h-8', fallback: 'w-6 h-6' },
+  xl: { box: 'w-16 h-16 rounded-2xl', icon: 'w-10 h-10', fallback: 'w-7 h-7' },
 } as const
 
 export function CropIconBadge({
@@ -63,7 +64,7 @@ export function CropIconBadge({
 export interface CropIconStackProps {
   items: ReadonlyArray<WeightedCropIconInput>
   maxIcons?: number
-  size?: 'xs' | 'sm' | 'md'
+  size?: 'xs' | 'sm' | 'md' | 'lg'
   fallback?: 'trees' | 'sprout' | 'none'
   muted?: boolean
   className?: string
@@ -89,6 +90,12 @@ const STACK_SIZE_MAP = {
     overlap: '-ml-2.5',
     overflow: 'h-9 min-w-[30px] px-1.5 text-[11px]',
   },
+  lg: {
+    chip: 'w-11 h-11',
+    icon: 'w-7 h-7',
+    overlap: '-ml-3',
+    overflow: 'h-11 min-w-[44px] px-2 text-xs',
+  },
 } as const
 
 /**
@@ -111,7 +118,7 @@ export function CropIconStack({
     return (
       <CropIconBadge
         crop={{}}
-        size={size === 'md' ? 'md' : 'sm'}
+        size={size === 'lg' ? 'xl' : size === 'md' ? 'md' : 'sm'}
         fallback={fallback}
         muted={muted}
         className={className}
@@ -125,7 +132,7 @@ export function CropIconStack({
     return (
       <CropIconBadge
         crop={{ slug: only.iconSlug, name: only.label, category: only.categoryKey }}
-        size={size === 'md' ? 'md' : size === 'sm' ? 'sm' : 'xs'}
+        size={size === 'lg' ? 'xl' : size === 'md' ? 'md' : size === 'sm' ? 'sm' : 'xs'}
         muted={muted}
         className={className}
         title={titleOverride ?? only.label}

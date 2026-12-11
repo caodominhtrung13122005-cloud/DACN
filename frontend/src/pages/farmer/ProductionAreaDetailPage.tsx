@@ -8,12 +8,11 @@ import {
   Edit3,
   ExternalLink,
   MapPin,
+  MoreHorizontal,
   Plus,
   RefreshCw,
   Save,
   ShieldCheck,
-  Sparkles,
-  Sprout,
   Trash2,
 } from 'lucide-react'
 import {
@@ -37,7 +36,7 @@ import { ProductionAreaMapPicker } from '../../features/farming/components/Produ
 import { useSouthernProvinces } from '../../features/farming/hooks/useSouthernProvinces'
 import type { ApiCropSeason, SeasonStatus } from '../../features/farming/types/apiContract'
 import {
-  selectDistinctCropIcons,
+  resolveProductionAreaVisual,
   type WeightedCropIconInput,
 } from '../../features/farming/utils/cropIconResolver'
 import {
@@ -100,9 +99,28 @@ export function ProductionAreaDetailPage() {
   const [seasonsLoading, setSeasonsLoading] = useState(true)
   const [seasonsError, setSeasonsError] = useState<string | null>(null)
 
-  // Phần nâng cao mặc định thu gọn
-  const [showAdvancedSection, setShowAdvancedSection] = useState(false)
+  // Bản đồ xem nhanh chỉ tải khi người dùng bấm "Xem bản đồ"
   const [showReadOnlyMap, setShowReadOnlyMap] = useState(false)
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false)
+  const headerMenuRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!headerMenuOpen) return
+    const handleOutside = (e: MouseEvent) => {
+      if (headerMenuRef.current && !headerMenuRef.current.contains(e.target as Node)) {
+        setHeaderMenuOpen(false)
+      }
+    }
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setHeaderMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    window.addEventListener('keydown', handleEsc)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      window.removeEventListener('keydown', handleEsc)
+    }
+  }, [headerMenuOpen])
 
   // Modal chỉnh sửa
   const [editOpen, setEditOpen] = useState(false)
@@ -335,18 +353,24 @@ export function ProductionAreaDetailPage() {
       }))
   }, [seasons])
 
-  const areaCropSelection = useMemo(
-    () => selectDistinctCropIcons(areaCropInputs, 3),
-    [areaCropInputs],
+  const areaVisual = useMemo(
+    () => resolveProductionAreaVisual(productionArea?.name, areaCropInputs, 3),
+    [productionArea?.name, areaCropInputs],
   )
 
-  const primaryMapCropSlug = areaCropSelection.visible[0]?.iconSlug ?? null
+  // Strictly from real seasons only — never assign business crop or map pin from inferred area name
+  const primaryMapCropSlug =
+    areaVisual.source === 'seasons' ? (areaVisual.selection.visible[0]?.iconSlug ?? null) : null
   const areaCropSummaryLabel =
-    areaCropSelection.visible.length > 0
-      ? `${areaCropSelection.visible.map((item) => item.label).join(', ')}${
-          areaCropSelection.overflowCount > 0 ? ` +${areaCropSelection.overflowCount}` : ''
+    areaVisual.source === 'seasons' && areaVisual.selection.visible.length > 0
+      ? `${areaVisual.selection.visible.map((item) => item.label).join(', ')}${
+          areaVisual.selection.overflowCount > 0 ? ` +${areaVisual.selection.overflowCount}` : ''
         }`
       : null
+  const areaIconTitleOverride =
+    areaVisual.source === 'area_name_hint' && areaVisual.hintCropName
+      ? `${areaVisual.hintCropName} (minh họa theo tên vùng trồng — chưa có mùa vụ)`
+      : undefined
 
   // Modal Edit computed state
   const editSelectedProvince = useMemo(
@@ -623,79 +647,24 @@ export function ProductionAreaDetailPage() {
   const isActive = productionArea.status === 'ACTIVE'
   const areaDisplay = formatAreaValueDisplay(productionArea.area_value, productionArea.area_unit)
   const locationDisplay = formatAreaLocationLabel(productionArea)
+  const equivalentAreaHint = !showOversizedAreaAlert
+    ? formatAreaEquivalentHint(
+        String(productionArea.area_value ?? ''),
+        productionArea.area_unit === 'm2' ? 'm2' : 'ha',
+      )
+    : null
+  const hasMultipleVisualCrops = areaVisual.selection.visible.length > 1
 
   return (
-    <div className="space-y-6">
-      {/* Điều hướng & Header gọn gàng */}
-      <div className="space-y-3 border-b border-[#DFE7E2] pb-5">
-        <Link
-          to="/farmer/production-areas"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--color-brand-primary)] hover:text-[var(--color-brand-dark)] transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          <span>Quay lại Vùng trồng của tôi</span>
-        </Link>
-
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div className="flex items-start gap-3.5 min-w-0">
-            <CropIconStack
-              items={areaCropInputs}
-              maxIcons={3}
-              size="md"
-              fallback="trees"
-              muted={!isActive}
-              className="mt-0.5"
-            />
-            <div className="space-y-1.5 min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--color-text-primary)] tracking-tight break-words">
-                  {productionArea.name}
-                </h1>
-                <Badge variant={isActive ? 'success' : 'neutral'} size="md">
-                  {isActive ? 'Đang hoạt động' : 'Tạm ngưng'}
-                </Badge>
-              </div>
-              <p className="text-sm text-[var(--color-text-muted)] flex items-center gap-1.5">
-                <MapPin className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
-                <span>{locationDisplay}</span>
-              </p>
-              {areaCropSummaryLabel && (
-                <p className="text-xs font-semibold text-[#087F5B]">
-                  Cây đang canh tác: {areaCropSummaryLabel}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <Link
-              to={`/farming-solutions/ai?productionAreaId=${productionArea.id}`}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 rounded-xl bg-[#E6F3EB] hover:bg-[#D7EEDF] border border-[#DFE7E2] text-sm font-semibold text-[#063D2C] transition-colors"
-            >
-              <Sparkles className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
-              <span>Hỏi Meka AI</span>
-            </Link>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => openEditModal()}
-              icon={<Edit3 className="w-4 h-4" />}
-              className="min-h-[42px]"
-            >
-              Chỉnh sửa
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={handleOpenDeleteModal}
-              icon={<Trash2 className="w-4 h-4" />}
-              className="min-h-[42px]"
-            >
-              Xóa vùng trồng
-            </Button>
-          </div>
-        </div>
-      </div>
+    <div className="space-y-5">
+      {/* Điều hướng quay lại */}
+      <Link
+        to="/farmer/production-areas"
+        className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#087F5B] hover:text-[#063D2C] transition-colors"
+      >
+        <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+        <span>Quay lại Vùng trồng của tôi</span>
+      </Link>
 
       {/* Cảnh báo dữ liệu sai lệch — không tự đóng */}
       {showGpsMismatchAlert && (
@@ -746,40 +715,117 @@ export function ProductionAreaDetailPage() {
         </Alert>
       )}
 
-      {/* Khối 1: Thông tin cơ bản (không lặp lại tên vườn, địa phương, trạng thái đã có ở Header) */}
-      <Card>
-        <CardHeader className="pb-3.5">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Sprout className="w-5 h-5 text-[var(--color-brand-primary)]" aria-hidden="true" />
-            <span>Thông tin cơ bản</span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-3.5 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)]">
-            <div className="text-xs text-[var(--color-text-muted)]">Diện tích canh tác</div>
-            <div className="mt-1 font-semibold text-base text-[var(--color-text-primary)]">
-              {areaDisplay}
-            </div>
-            {!showOversizedAreaAlert && (
-              <div className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-                {formatAreaEquivalentHint(
-                  String(productionArea.area_value ?? ''),
-                  productionArea.area_unit === 'm2' ? 'm2' : 'ha',
+      {/* Hero Card gộp Nhận diện vùng trồng + 4 chỉ số tổng quan */}
+      <section className="rounded-2xl border border-[#DFE7E2] bg-white shadow-[0_1px_4px_rgba(6,61,44,0.04)]">
+        <div className="p-5 sm:p-6 flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+          <div
+            className={`flex ${
+              hasMultipleVisualCrops ? 'flex-col sm:flex-row' : 'flex-row'
+            } items-start gap-4 min-w-0 flex-1`}
+          >
+            <CropIconStack
+              items={areaVisual.items}
+              maxIcons={3}
+              size="lg"
+              fallback="trees"
+              muted={!isActive}
+              titleOverride={areaIconTitleOverride}
+            />
+
+            <div className="space-y-1.5 min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="font-heading text-xl sm:text-[26px] font-bold text-[#063D2C] tracking-[-0.02em] leading-snug break-words">
+                  {productionArea.name}
+                </h1>
+                <Badge variant={isActive ? 'success' : 'neutral'} size="md">
+                  {isActive ? 'Đang hoạt động' : 'Tạm ngưng'}
+                </Badge>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-[#52645C]">
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <MapPin className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
+                  <span className="break-words">{locationDisplay}</span>
+                </span>
+
+                {areaCropSummaryLabel && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#E8F5EC] text-[#087F5B] text-xs font-semibold">
+                    Cây đang canh tác: {areaCropSummaryLabel}
+                  </span>
+                )}
+
+                {areaVisual.source === 'area_name_hint' && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#F4F7F5] border border-dashed border-[#C7D7CE] text-[#52645C] text-xs font-medium">
+                    Minh họa theo tên vườn · chưa có mùa vụ
+                  </span>
                 )}
               </div>
+            </div>
+          </div>
+
+          {/* Hành động Header: Chỉnh sửa + menu ⋯ (Xóa vùng trồng tách riêng an toàn) */}
+          <div className="flex items-center gap-2 shrink-0 self-start">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => openEditModal()}
+              icon={<Edit3 className="w-4 h-4" />}
+              className="min-h-[40px]"
+            >
+              Chỉnh sửa
+            </Button>
+
+            <div ref={headerMenuRef} className="relative">
+              <button
+                type="button"
+                id="area-detail-more-btn"
+                aria-label="Thao tác khác cho vùng trồng"
+                aria-expanded={headerMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setHeaderMenuOpen((prev) => !prev)}
+                className="w-10 h-10 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[#52645C] hover:text-[#063D2C] inline-flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+              </button>
+
+              {headerMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-48 rounded-xl bg-white border border-[#DFE7E2] shadow-lg p-1.5 z-30"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setHeaderMenuOpen(false)
+                      handleOpenDeleteModal()
+                    }}
+                    className="w-full min-h-[38px] flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-red-600 hover:bg-red-50 transition-colors cursor-pointer text-left"
+                  >
+                    <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Xóa vùng trồng</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* 4 thông tin tổng quan tích hợp gọn dưới chân Hero Card */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-[#E5ECE8] bg-[#FAFAF7] rounded-b-2xl">
+          <div className="px-4 py-3.5 sm:px-5 border-b lg:border-b-0 border-r border-[#E5ECE8] min-w-0">
+            <div className="text-xs font-medium text-[#52645C]">Diện tích canh tác</div>
+            <div className="mt-1 font-heading text-base font-bold text-[#063D2C] tabular-nums">
+              {areaDisplay}
+            </div>
+            {equivalentAreaHint && (
+              <div className="mt-0.5 text-[11px] text-[#52645C] truncate">{equivalentAreaHint}</div>
             )}
           </div>
 
-          <div className="p-3.5 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)]">
-            <div className="text-xs text-[var(--color-text-muted)]">Tiêu chuẩn canh tác</div>
-            <div className="mt-1 font-semibold text-sm text-[var(--color-text-primary)] break-words">
-              {productionArea.farming_standard || 'Canh tác thường (chưa khai báo)'}
-            </div>
-          </div>
-
-          <div className="p-3.5 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)]">
-            <div className="text-xs text-[var(--color-text-muted)]">Mùa vụ đã ghi nhận</div>
-            <div className="mt-1 font-semibold text-sm text-[var(--color-text-primary)]">
+          <div className="px-4 py-3.5 sm:px-5 border-b lg:border-b-0 lg:border-r border-[#E5ECE8] min-w-0">
+            <div className="text-xs font-medium text-[#52645C]">Mùa vụ đã ghi nhận</div>
+            <div className="mt-1 font-heading text-base font-bold text-[#063D2C]">
               {seasonsLoading
                 ? 'Đang tải...'
                 : seasonsTotal > 0
@@ -788,313 +834,415 @@ export function ProductionAreaDetailPage() {
             </div>
           </div>
 
-          <div className="p-3.5 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)]">
-            <div className="text-xs text-[var(--color-text-muted)]">Thống kê công khai</div>
-            <div className="mt-1 flex items-center gap-1.5">
+          <div className="px-4 py-3.5 sm:px-5 border-r border-[#E5ECE8] min-w-0">
+            <div className="text-xs font-medium text-[#52645C]">Tiêu chuẩn canh tác</div>
+            <div className="mt-1 font-semibold text-sm sm:text-[15px] text-[#063D2C] break-words">
+              {productionArea.farming_standard || 'Canh tác thường'}
+            </div>
+          </div>
+
+          <div className="px-4 py-3.5 sm:px-5 min-w-0">
+            <div className="text-xs font-medium text-[#52645C]">Thống kê công khai</div>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
               <Badge variant={productionArea.is_stats_public ? 'success' : 'neutral'} size="sm">
                 {productionArea.is_stats_public ? 'Đang chia sẻ' : 'Đang riêng tư'}
               </Badge>
-            </div>
-            <div className="mt-1 text-[11px] text-[var(--color-text-muted)]">
-              GPS: {productionArea.is_gps_public ? 'Đang bật' : 'Riêng tư'}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Khối 2: Mùa vụ gắn với vùng trồng (Dữ liệu thật) */}
-      <Card>
-        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Calendar
-              className="w-5 h-5 text-[var(--color-brand-primary)] shrink-0"
-              aria-hidden="true"
-            />
-            <div>
-              <CardTitle className="text-base">Mùa vụ gắn với vùng trồng</CardTitle>
-              {!seasonsLoading && !seasonsError && (
-                <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-                  {seasonsTotal > 0
-                    ? `${seasonsTotal} mùa vụ đã ghi nhận trên khu vườn này`
-                    : 'Chưa có mùa vụ nào được tạo'}
-                </p>
-              )}
+              <span className="text-[11px] text-[#52645C]">
+                GPS: {productionArea.is_gps_public ? 'Đang bật' : 'Riêng tư'}
+              </span>
             </div>
           </div>
+        </div>
+      </section>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {seasons.length > 0 && (
-              <Link
-                to={`/farmer/seasons?areaId=${productionArea.id}`}
-                className="inline-flex items-center justify-center px-3 py-1.5 min-h-[36px] rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white hover:bg-slate-50 text-xs font-medium text-[var(--color-text-secondary)] transition-colors"
-              >
-                Xem tại Quản lý mùa vụ
-              </Link>
-            )}
-            <Link
-              to={`/farmer/seasons?areaId=${productionArea.id}&tab=create`}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-[var(--radius-md,8px)] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold text-[var(--color-brand-dark)] transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Lập mùa vụ mới</span>
-            </Link>
-          </div>
-        </CardHeader>
-
-        <CardContent className="p-5">
-          {seasonsLoading && (
-            <div className="space-y-3" aria-label="Đang tải mùa vụ">
-              <Skeleton variant="rectangular" className="h-16 w-full" />
-              <Skeleton variant="rectangular" className="h-16 w-full" />
-            </div>
-          )}
-
-          {!seasonsLoading && seasonsError && (
-            <Alert variant="error" title="Không tải được mùa vụ">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <span>{seasonsError}</span>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={handleRetrySeasons}
-                  icon={<RefreshCw className="w-3.5 h-3.5" />}
-                >
-                  Thử lại
-                </Button>
+      {/* Bố cục chính 2 cột 8/4 đồng bộ Farmer Portal */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* CỘT TRÁI (8/12) — Quản lý canh tác: Mùa vụ + Nhật ký */}
+        <div className="lg:col-span-8 space-y-5 min-w-0">
+          {/* Mùa vụ gắn với vùng trồng */}
+          <Card className="rounded-2xl border-[#DFE7E2]">
+            <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-9 h-9 rounded-xl bg-[#E8F5EC] text-[#087F5B] inline-flex items-center justify-center shrink-0">
+                  <Calendar className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <CardTitle className="text-base text-[#063D2C]">
+                    Mùa vụ gắn với vùng trồng
+                  </CardTitle>
+                  {!seasonsLoading && !seasonsError && (
+                    <p className="text-xs text-[#52645C] mt-0.5">
+                      {seasonsTotal > 0
+                        ? `${seasonsTotal} mùa vụ đã ghi nhận trên khu vườn này`
+                        : 'Chưa có mùa vụ nào được tạo'}
+                    </p>
+                  )}
+                </div>
               </div>
-            </Alert>
-          )}
 
-          {!seasonsLoading && !seasonsError && seasons.length === 0 && (
-            <div className="p-6 rounded-[var(--radius-md,8px)] border border-dashed border-[var(--color-border-default)] bg-slate-50/60 text-center space-y-3">
-              <p className="text-sm font-medium text-[var(--color-text-primary)]">
-                Khu vườn này chưa có mùa vụ nào.
-              </p>
-              <p className="text-xs sm:text-sm text-[var(--color-text-muted)]">
-                Tạo mùa vụ để ghi nhận giống cây trồng, lịch thu hoạch và theo dõi nhật ký canh tác.
-              </p>
-              <div>
-                <Link
-                  to={`/farmer/seasons?areaId=${productionArea.id}&tab=create`}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[40px] rounded-[var(--radius-md,8px)] bg-[var(--color-brand-primary)] hover:bg-[var(--color-brand-primary-hover)] text-white text-sm font-medium transition-colors"
-                >
-                  <Plus className="w-4 h-4" aria-hidden="true" />
-                  <span>Lập mùa vụ mới</span>
-                </Link>
-              </div>
-            </div>
-          )}
-
-          {!seasonsLoading && !seasonsError && seasons.length > 0 && (
-            <div className="space-y-3">
-              {seasons.map((season) => {
-                const statusMeta = SEASON_STATUS_META[season.status] ?? {
-                  label: season.status,
-                  variant: 'neutral' as BadgeVariant,
-                }
-                const cropTitle = [season.crop?.common_name || season.crop_name, season.variety]
-                  .filter(Boolean)
-                  .join(' — ')
-
-                return (
-                  <div
-                    key={season.id}
-                    className="p-4 rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+              {/* Chỉ hiện nút trên header khi đã có mùa vụ (khi 0 mùa vụ chỉ giữ DUY NHẤT 1 CTA trong Empty State) */}
+              {!seasonsLoading && !seasonsError && seasons.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Link
+                    to={`/farmer/seasons?areaId=${productionArea.id}`}
+                    className="inline-flex items-center justify-center px-3 py-1.5 min-h-[36px] rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-xs font-semibold text-[#172B24] transition-colors"
                   >
-                    <div className="flex items-start gap-3 min-w-0">
-                      <CropIconBadge
-                        crop={{
-                          slug: season.crop?.slug ?? null,
-                          name: season.crop?.common_name || season.crop_name,
-                          category: season.category,
-                        }}
-                        size="md"
-                        fallback="sprout"
-                      />
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-sm sm:text-base text-[var(--color-text-primary)]">
-                            {season.season_name}
-                          </span>
-                          <Badge variant={statusMeta.variant} size="sm">
-                            {statusMeta.label}
-                          </Badge>
-                        </div>
-                        {cropTitle && (
-                          <p className="text-xs sm:text-sm text-[var(--color-text-secondary)]">
-                            Cây trồng: <span className="font-medium">{cropTitle}</span>
-                          </p>
-                        )}
-                        <p className="text-xs text-[var(--color-text-muted)]">
-                          Bắt đầu: {formatDateVi(season.start_date)} • Dự kiến thu hoạch:{' '}
-                          {formatDateVi(season.expected_harvest_start)} –{' '}
-                          {formatDateVi(season.expected_harvest_end)}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {season.status !== 'CANCELLED' && (
-                        <Link
-                          to={`/farmer/logs?season_id=${season.id}`}
-                          className="inline-flex items-center justify-center px-3 py-1.5 min-h-[36px] rounded-[var(--radius-md,8px)] border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/80 text-xs font-medium text-[var(--color-brand-dark)] transition-colors"
-                        >
-                          Ghi nhật ký
-                        </Link>
-                      )}
-                      <Link
-                        to={`/farmer/seasons?areaId=${productionArea.id}`}
-                        className="inline-flex items-center justify-center px-3 py-1.5 min-h-[36px] rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-slate-50 hover:bg-slate-100 text-xs font-medium text-[var(--color-text-primary)] transition-colors"
-                      >
-                        Quản lý mùa vụ
-                      </Link>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Khối 3: Nhật ký canh tác (dẫn lối trung thực) */}
-      <Card>
-        <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-[var(--radius-md,8px)] bg-emerald-50 border border-emerald-100 text-[var(--color-brand-primary)] flex items-center justify-center shrink-0">
-              <ClipboardList className="w-5 h-5" aria-hidden="true" />
-            </div>
-            <div>
-              <h2 className="font-heading font-semibold text-base text-[var(--color-text-primary)]">
-                Nhật ký canh tác
-              </h2>
-              <p className="text-xs sm:text-sm text-[var(--color-text-muted)] mt-0.5">
-                Ghi chép tưới nước, bón phân và chăm sóc theo từng mùa vụ tại sổ nhật ký chung.
-              </p>
-            </div>
-          </div>
-
-          <Link
-            to={`/farmer/logs?areaId=${productionArea.id}`}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[40px] rounded-[var(--radius-md,8px)] border border-[var(--color-border-default)] bg-white hover:bg-slate-50 text-sm font-medium text-[var(--color-text-primary)] transition-colors shrink-0"
-          >
-            <span>Mở Nhật ký canh tác</span>
-          </Link>
-        </CardContent>
-      </Card>
-
-      {/* Khối 4: Thông tin nâng cao & Vị trí GPS (mặc định thu gọn) */}
-      <Card>
-        <button
-          type="button"
-          id="toggle-detail-advanced-btn"
-          aria-expanded={showAdvancedSection}
-          aria-controls="detail-advanced-panel"
-          onClick={() => setShowAdvancedSection((prev) => !prev)}
-          className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50/70 transition-colors cursor-pointer rounded-[var(--radius-md,8px)]"
-        >
-          <div>
-            <div className="font-heading font-semibold text-base text-[var(--color-text-primary)]">
-              Thông tin nâng cao &amp; Vị trí GPS
-            </div>
-            <p className="text-xs sm:text-sm text-[var(--color-text-muted)] mt-0.5">
-              Tiêu chuẩn canh tác, mã vùng trồng và xem bản đồ tọa độ khi cần.
-            </p>
-          </div>
-          <ChevronDown
-            className={`w-5 h-5 text-[var(--color-text-muted)] shrink-0 transition-transform ${
-              showAdvancedSection ? 'rotate-180' : ''
-            }`}
-            aria-hidden="true"
-          />
-        </button>
-
-        {showAdvancedSection && (
-          <CardContent
-            id="detail-advanced-panel"
-            className="px-5 pb-5 pt-3 border-t border-[var(--color-border-subtle)] space-y-5"
-          >
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
-              <div className="p-3.5 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)]">
-                <div className="text-xs text-[var(--color-text-muted)]">Mã số vùng trồng (MSVT)</div>
-                <div className="mt-1 font-medium text-[var(--color-text-primary)] font-mono text-xs sm:text-sm">
-                  {productionArea.certified_area_code || 'Chưa cập nhật'}
+                    Xem tất cả
+                  </Link>
+                  {isActive && (
+                    <Link
+                      to={`/farmer/seasons?areaId=${productionArea.id}&tab=create`}
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 min-h-[36px] rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white text-xs font-semibold transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Lập mùa vụ mới</span>
+                    </Link>
+                  )}
                 </div>
-              </div>
+              )}
+            </CardHeader>
 
-              <div className="p-3.5 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)]">
-                <div className="text-xs text-[var(--color-text-muted)]">Mã vùng trồng nội bộ</div>
-                <div className="mt-1 font-medium text-[var(--color-text-primary)] font-mono text-xs sm:text-sm">
-                  {productionArea.internal_code || 'Chưa cập nhật'}
+            <CardContent className="p-5">
+              {seasonsLoading && (
+                <div className="space-y-3" aria-label="Đang tải mùa vụ">
+                  <Skeleton variant="rectangular" className="h-16 w-full rounded-xl" />
+                  <Skeleton variant="rectangular" className="h-16 w-full rounded-xl" />
                 </div>
-              </div>
+              )}
 
-              <div className="p-3.5 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)]">
-                <div className="text-xs text-[var(--color-text-muted)]">Tọa độ GPS</div>
-                <div className="mt-1 font-medium text-[var(--color-text-primary)] font-mono text-xs">
-                  {hasStoredGps
-                    ? `${productionArea.exact_latitude}, ${productionArea.exact_longitude}`
-                    : 'Chưa gắn GPS'}
-                </div>
-              </div>
-            </div>
-
-            <div className="pt-2 border-t border-[var(--color-border-subtle)] space-y-3">
-              {hasStoredGps ? (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+              {!seasonsLoading && seasonsError && (
+                <Alert variant="error" title="Không tải được mùa vụ">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <span>{seasonsError}</span>
                     <Button
                       type="button"
                       variant="secondary"
                       size="sm"
-                      onClick={() => setShowReadOnlyMap((prev) => !prev)}
-                      icon={<MapPin className="w-4 h-4" />}
+                      onClick={handleRetrySeasons}
+                      icon={<RefreshCw className="w-3.5 h-3.5" />}
                     >
-                      {showReadOnlyMap ? 'Ẩn bản đồ vị trí' : 'Xem bản đồ vị trí'}
+                      Thử lại
                     </Button>
+                  </div>
+                </Alert>
+              )}
 
+              {!seasonsLoading && !seasonsError && seasons.length === 0 && (
+                <div className="px-5 py-7 rounded-2xl border border-dashed border-[#CBEAD5] bg-[#F7FBF8] text-center flex flex-col items-center gap-2.5">
+                  <CropIconStack
+                    items={areaVisual.items}
+                    maxIcons={1}
+                    size="lg"
+                    fallback="trees"
+                    muted={!isActive}
+                    titleOverride={areaIconTitleOverride}
+                  />
+                  <h3 className="font-heading text-base font-bold text-[#063D2C] mt-1">
+                    {isActive
+                      ? 'Khu vườn đã sẵn sàng — bắt đầu mùa vụ đầu tiên'
+                      : 'Vùng trồng đang tạm ngưng'}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#52645C] max-w-md leading-relaxed">
+                    {isActive
+                      ? 'Tạo mùa vụ để theo dõi giống cây trồng, lịch chăm sóc và thời gian thu hoạch ngay trên khu vườn này.'
+                      : 'Kích hoạt lại trạng thái Đang hoạt động trong phần Chỉnh sửa để bắt đầu lập mùa vụ mới.'}
+                  </p>
+                  <div className="pt-1.5">
+                    {isActive ? (
+                      <Link
+                        to={`/farmer/seasons?areaId=${productionArea.id}&tab=create`}
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white text-sm font-semibold transition-colors shadow-[0_3px_10px_rgba(8,127,91,0.18)]"
+                      >
+                        <Plus className="w-4 h-4" aria-hidden="true" />
+                        <span>Lập mùa vụ mới</span>
+                      </Link>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => openEditModal()}
+                        icon={<Edit3 className="w-3.5 h-3.5" />}
+                      >
+                        Mở Chỉnh sửa để kích hoạt
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {!seasonsLoading && !seasonsError && seasons.length > 0 && (
+                <div className="space-y-3">
+                  {seasons.map((season) => {
+                    const statusMeta = SEASON_STATUS_META[season.status] ?? {
+                      label: season.status,
+                      variant: 'neutral' as BadgeVariant,
+                    }
+                    const cropTitle = [season.crop?.common_name || season.crop_name, season.variety]
+                      .filter(Boolean)
+                      .join(' — ')
+                    const expectedYieldNum = Number(season.expected_yield_kg)
+                    const yieldLabel =
+                      Number.isFinite(expectedYieldNum) && expectedYieldNum > 0
+                        ? ` · Ước tính ${new Intl.NumberFormat('vi-VN', {
+                            maximumFractionDigits: 2,
+                          }).format(expectedYieldNum)} kg`
+                        : ''
+
+                    return (
+                      <div
+                        key={season.id}
+                        className="p-4 rounded-xl border border-[#DFE7E2] bg-white hover:border-[#087F5B]/50 transition-colors flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5"
+                      >
+                        <div className="flex items-start gap-3 min-w-0 flex-1">
+                          <CropIconBadge
+                            crop={{
+                              slug: season.crop?.slug ?? null,
+                              name: season.crop?.common_name || season.crop_name,
+                              category: season.category,
+                            }}
+                            size="md"
+                            fallback="sprout"
+                          />
+                          <div className="space-y-1 min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-sm sm:text-[15px] text-[#063D2C]">
+                                {season.season_name}
+                              </span>
+                              <Badge variant={statusMeta.variant} size="sm">
+                                {statusMeta.label}
+                              </Badge>
+                            </div>
+                            {cropTitle && (
+                              <p className="text-xs sm:text-[13px] text-[#172B24]">
+                                {cropTitle}
+                                <span className="text-[#52645C]">{yieldLabel}</span>
+                              </p>
+                            )}
+                            <p className="text-xs text-[#52645C]">
+                              Bắt đầu: <strong className="text-[#172B24]">{formatDateVi(season.start_date)}</strong>
+                              {' · '}Thu hoạch dự kiến:{' '}
+                              <strong className="text-[#172B24]">
+                                {formatDateVi(season.expected_harvest_start)} –{' '}
+                                {formatDateVi(season.expected_harvest_end)}
+                              </strong>
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {season.status !== 'CANCELLED' && (
+                            <Link
+                              to={`/farmer/logs?season_id=${season.id}`}
+                              className="flex-1 sm:flex-none inline-flex items-center justify-center px-3 py-1.5 min-h-[36px] rounded-xl border border-[#CBEAD5] bg-[#E8F5EC] hover:bg-[#D7EEDF] text-xs font-semibold text-[#063D2C] transition-colors"
+                            >
+                              Ghi nhật ký
+                            </Link>
+                          )}
+                          <Link
+                            to={`/farmer/seasons?areaId=${productionArea.id}`}
+                            className="flex-1 sm:flex-none inline-flex items-center justify-center px-3 py-1.5 min-h-[36px] rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-xs font-semibold text-[#172B24] transition-colors"
+                          >
+                            Quản lý
+                          </Link>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Nhật ký canh tác gọn gàng ngay dưới Mùa vụ */}
+          <Card className="rounded-2xl border-[#DFE7E2]">
+            <CardContent className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-10 h-10 rounded-xl bg-[#E8F5EC] border border-[#CBEAD5] text-[#087F5B] flex items-center justify-center shrink-0">
+                  <ClipboardList className="w-5 h-5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="font-heading font-bold text-[15px] text-[#063D2C]">
+                    Nhật ký canh tác
+                  </h2>
+                  <p className="text-xs sm:text-[13px] text-[#52645C] mt-0.5">
+                    {seasons.length > 0
+                      ? 'Ghi chép tưới nước, bón phân và chăm sóc theo từng mùa vụ.'
+                      : 'Sẵn sàng ghi chép tưới bón ngay sau khi bạn lập mùa vụ đầu tiên.'}
+                  </p>
+                </div>
+              </div>
+
+              <Link
+                to={`/farmer/logs?areaId=${productionArea.id}`}
+                className="inline-flex items-center justify-center px-3.5 py-2 min-h-[38px] rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-xs sm:text-sm font-semibold text-[#063D2C] transition-colors shrink-0"
+              >
+                Mở Nhật ký canh tác
+              </Link>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* CỘT PHẢI (4/12) — Thông tin vùng trồng: Vị trí GPS (tải khi bấm) + Thông tin kỹ thuật */}
+        <div className="lg:col-span-4 space-y-5 min-w-0">
+          {/* Card Vị trí khu vườn — KHÔNG render bản đồ mặc định */}
+          <Card className="rounded-2xl border-[#DFE7E2]">
+            <CardHeader className="pb-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-[#E8F5EC] text-[#087F5B] inline-flex items-center justify-center shrink-0">
+                  <MapPin className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <CardTitle className="text-base text-[#063D2C]">Vị trí khu vườn</CardTitle>
+                  <p className="text-xs text-[#52645C] mt-0.5">
+                    {hasStoredGps ? 'Đã gắn tọa độ tham chiếu' : 'Chưa gắn tọa độ GPS'}
+                  </p>
+                </div>
+              </div>
+            </CardHeader>
+
+            <CardContent className="p-5 pt-3.5 space-y-3.5">
+              <div className="rounded-xl bg-[#FAFAF7] border border-[#E5ECE8] p-3.5 space-y-2 text-xs">
+                <div>
+                  <span className="text-[#52645C] block">Địa chỉ hành chính</span>
+                  <span className="font-semibold text-[#063D2C] text-[13px] mt-0.5 block break-words">
+                    {locationDisplay}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5ECE8]">
+                  <Badge variant={hasStoredGps ? 'info' : 'neutral'} size="sm">
+                    {hasStoredGps ? 'Có tọa độ GPS' : 'Chưa có GPS'}
+                  </Badge>
+                  <span className="text-[#52645C] font-medium">
+                    {productionArea.is_gps_public ? 'GPS đang bật' : 'GPS luôn giữ riêng tư'}
+                  </span>
+                </div>
+
+                {hasStoredGps && (
+                  <div className="pt-1 flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11.5px] font-semibold text-[#063D2C]">
+                      {Number(productionArea.exact_latitude).toFixed(5)},{' '}
+                      {Number(productionArea.exact_longitude).toFixed(5)}
+                    </span>
                     <a
                       href={`https://www.google.com/maps?q=${productionArea.exact_latitude},${productionArea.exact_longitude}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[var(--color-brand-primary)] hover:underline"
+                      className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#087F5B] hover:underline shrink-0"
                     >
-                      <span>Mở trên Google Maps</span>
-                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Google Maps</span>
+                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
                     </a>
+                  </div>
+                )}
+              </div>
+
+              {hasStoredGps ? (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      type="button"
+                      id="toggle-area-gps-map-btn"
+                      variant={showReadOnlyMap ? 'primary' : 'secondary'}
+                      size="sm"
+                      onClick={() => setShowReadOnlyMap((prev) => !prev)}
+                      icon={<MapPin className="w-3.5 h-3.5" />}
+                      className="min-h-[38px]"
+                    >
+                      {showReadOnlyMap ? 'Ẩn bản đồ' : 'Xem bản đồ'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => openEditModal({ expandAdvanced: true })}
+                      icon={<Edit3 className="w-3.5 h-3.5" />}
+                      className="min-h-[38px]"
+                    >
+                      Sửa vị trí
+                    </Button>
                   </div>
 
                   {showReadOnlyMap && (
-                    <ProductionAreaMapPicker
-                      latitude={productionArea.exact_latitude}
-                      longitude={productionArea.exact_longitude}
-                      readOnly
-                      title={productionArea.name}
-                      markerCropSlug={primaryMapCropSlug}
-                      markerCropLabel={areaCropSummaryLabel}
-                      height="260px"
-                    />
+                    <div className="pt-1">
+                      <ProductionAreaMapPicker
+                        latitude={productionArea.exact_latitude}
+                        longitude={productionArea.exact_longitude}
+                        readOnly
+                        title={productionArea.name}
+                        markerCropSlug={primaryMapCropSlug}
+                        markerCropLabel={areaCropSummaryLabel}
+                        height="220px"
+                      />
+                    </div>
                   )}
                 </>
               ) : (
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3.5 rounded-[var(--radius-md,8px)] bg-slate-50 border border-[var(--color-border-subtle)] text-xs sm:text-sm text-[var(--color-text-muted)]">
-                  <span>Khu vườn chưa có tọa độ GPS. Vị trí GPS không bắt buộc để canh tác.</span>
+                <div className="space-y-2.5">
+                  <p className="text-xs text-[#52645C] leading-relaxed">
+                    Vị trí GPS không bắt buộc để lập mùa vụ hay ghi nhật ký canh tác.
+                  </p>
                   <Button
                     type="button"
                     variant="secondary"
                     size="sm"
                     onClick={() => openEditModal({ expandAdvanced: true })}
-                    className="shrink-0"
+                    icon={<MapPin className="w-3.5 h-3.5" />}
+                    className="w-full min-h-[38px]"
                   >
-                    Thêm vị trí GPS
+                    Bổ sung vị trí
                   </Button>
                 </div>
               )}
-            </div>
-          </CardContent>
-        )}
-      </Card>
+            </CardContent>
+          </Card>
+
+          {/* Card Thông tin kỹ thuật */}
+          <Card className="rounded-2xl border-[#DFE7E2]">
+            <CardHeader className="pb-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-[#E8F5EC] text-[#087F5B] inline-flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <CardTitle className="text-base text-[#063D2C]">Thông tin kỹ thuật</CardTitle>
+                  <p className="text-xs text-[#52645C] mt-0.5">Mã vùng trồng &amp; quyền riêng tư</p>
+                </div>
+              </div>
+            </CardHeader>
+
+            <CardContent className="p-5 pt-2">
+              <dl className="divide-y divide-[#E5ECE8] text-xs sm:text-[13px]">
+                <div className="py-2.5 flex items-center justify-between gap-3">
+                  <dt className="text-[#52645C]">Mã số vùng trồng (MSVT)</dt>
+                  <dd className="font-mono font-semibold text-[#063D2C] text-right">
+                    {productionArea.certified_area_code || 'Chưa cập nhật'}
+                  </dd>
+                </div>
+                <div className="py-2.5 flex items-center justify-between gap-3">
+                  <dt className="text-[#52645C]">Mã nội bộ</dt>
+                  <dd className="font-mono font-semibold text-[#063D2C] text-right">
+                    {productionArea.internal_code || 'Chưa cập nhật'}
+                  </dd>
+                </div>
+                <div className="py-2.5 flex items-center justify-between gap-3">
+                  <dt className="text-[#52645C]">Thống kê cấp tỉnh</dt>
+                  <dd className="font-semibold text-[#063D2C] text-right">
+                    {productionArea.is_stats_public ? 'Đang đóng góp' : 'Đang riêng tư'}
+                  </dd>
+                </div>
+                <div className="pt-2.5 flex items-center justify-between gap-3">
+                  <dt className="text-[#52645C]">Tọa độ GPS</dt>
+                  <dd className="font-semibold text-[#063D2C] text-right">
+                    {productionArea.is_gps_public ? 'Đang bật' : 'Luôn riêng tư'}
+                  </dd>
+                </div>
+              </dl>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
 
       {/* Modal Chỉnh sửa */}
       <Modal

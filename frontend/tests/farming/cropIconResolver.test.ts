@@ -249,6 +249,11 @@ test('resolveProductionAreaVisual: prioritizes real seasons, uses clear catalog 
   assert.equal(mangoHint.source, 'area_name_hint')
   assert.equal(mangoHint.selection.visible[0]?.iconSlug, 'xoai')
 
+  // Accented Vietnamese "Dừa Bến Tre" -> dua-xiem, while "Dưa hấu Long An" stays none
+  const coconutBenTre = resolveProductionAreaVisual('Dừa Bến Tre', [])
+  assert.equal(coconutBenTre.source, 'area_name_hint')
+  assert.equal(coconutBenTre.selection.visible[0]?.iconSlug, 'dua-xiem')
+
   // 2. Real season ALWAYS overrides area name (even when area name mentions another crop)
   const realSeasonWins = resolveProductionAreaVisual('Vườn Bưởi Cũ Chuyển Đổi', [
     { slug: 'lua-nuoc', name: 'Lúa nước', weight: 3 },

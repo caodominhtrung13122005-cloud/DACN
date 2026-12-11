@@ -136,6 +136,20 @@ function containsWholeWords(haystack: string, needle: string): boolean {
   return paddedHaystack.includes(` ${needle} `)
 }
 
+// Diacritic-preserving single-word crop nouns that would be ambiguous if accents were stripped
+// (e.g. "dừa" coconut vs "dưa" melon).
+const ACCENTED_WORD_SLUG_MAP: ReadonlyArray<{ word: string; slug: string }> = [
+  { word: 'dừa', slug: 'dua-xiem' },
+]
+
+function normalizeAccentedLowerWords(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 export interface CropIconInput {
   slug?: string | null
   cropKey?: string | null
@@ -207,6 +221,23 @@ export function resolveCropIconVisual(input: CropIconInput): ResolvedCropIcon {
         theme: CROP_CATEGORY_VISUAL_THEMES[wholeWord.entry.categoryKey],
         matchKind: 'catalog',
         label: displayLabel || wholeWord.entry.name,
+      }
+    }
+
+    const accentedNorm = normalizeAccentedLowerWords(rawText)
+    for (const { word, slug } of ACCENTED_WORD_SLUG_MAP) {
+      if (containsWholeWords(accentedNorm, word)) {
+        const matched = CATALOG_BY_SLUG.get(slug)
+        if (matched) {
+          return {
+            iconSlug: matched.slug,
+            catalogEntry: matched,
+            categoryKey: matched.categoryKey,
+            theme: CROP_CATEGORY_VISUAL_THEMES[matched.categoryKey],
+            matchKind: 'catalog',
+            label: displayLabel || matched.name,
+          }
+        }
       }
     }
   }
