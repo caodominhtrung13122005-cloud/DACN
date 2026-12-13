@@ -1,0 +1,1224 @@
+{
+    "version": "gd8.0-v1",
+    "created_at": "2026-12-13",
+    "total_cases": 45,
+    "group_counts": {
+        "ten_crops_12_topics": 15,
+        "multi_factor_and_truncation": 6,
+        "lexicon_symptoms_and_soil_distinction": 5,
+        "wave1_expansion_12_crops": 4,
+        "wave2_wave3_30_crops": 3,
+        "numeric_traps_and_unit_safety": 4,
+        "multi_turn_followups_and_topic_switch": 4,
+        "non_agronomy_general_and_greetings": 4
+    },
+    "cases": [
+        {
+            "id": "RAG-003",
+            "group": "ten_crops_12_topics",
+            "smoke": true,
+            "question": "Ngưỡng chịu mặn nước tưới của cây xoài là bao nhiêu phần nghìn và cách ứng phó mùa khô?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "xoai",
+                "topic_key": "salinity_water_climate",
+                "intents_any": [
+                    "salinity_water"
+                ],
+                "must_contain_any": [
+                    "1.5",
+                    "1,5",
+                    "mặn"
+                ],
+                "must_contain_all": [],
+                "requires_hazard_intact": true,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [
+                    "src-naec-plant-protection",
+                    "src-sofri-pest-research"
+                ],
+                "note": ""
+            }
+        },
+        {
+            "id": "RAG-007",
+            "group": "ten_crops_12_topics",
+            "smoke": true,
+            "question": "Phòng trừ bệnh thán thư và rầy bông xoài trong mùa mưa theo hướng IPM như thế nào?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "xoai",
+                "topic_key": "diseases_pathology",
+                "intents_any": [
+                    "pest_disease"
+                ],
+                "must_contain_any": [
+                    "thán thư",
+                    "rầy"
+                ],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": ""
+            }
+        },
+        {
+            "id": "RAG-010",
+            "group": "ten_crops_12_topics",
+            "smoke": true,
+            "question": "Đất trồng sầu riêng ĐBSCL cần lên mô cao bao nhiêu và độ pH đất tối ưu là mấy?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "sau-rieng",
+                "topic_key": "soil_land_prep",
+                "intents_any": [
+                    "soil"
+                ],
+                "must_contain_any": [
+                    "mô",
+                    "ph",
+                    "đất"
+                ],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": ""
+            }
+        },
+        {
+            "id": "RAG-011",
+            "group": "ten_crops_12_topics",
+            "smoke": true,
+            "question": "Cây sầu riêng chịu được nước tưới độ mặn tối đa bao nhiêu phần nghìn?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "sau-rieng",
+                "topic_key": "salinity_water_climate",
+                "intents_any": [
+                    "salinity_water"
+                ],
+                "must_contain_any": [
+                    "0.5",
+                    "0,5",
+                    "0,3",
+                    "mặn"
+                ],
+                "must_contain_all": [],
+                "requires_hazard_intact": true,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [
+                    "src-mard-durian-362"
+                ],
+                "note": ""
+            }
+        },
+        {
+            "id": "RAG-017",
+            "group": "ten_crops_12_topics",
+            "smoke": true,
+            "question": "Quy trình sản xuất lúa chất lượng cao, phát thải thấp ĐBSCL theo QĐ 145 áp dụng gói kỹ thuật nào?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "food_crop",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "lua-nuoc",
+                "topic_key": "overview_varieties",
+                "intents_any": [
+                    "growth_stage"
+                ],
+                "must_contain_any": [
+                    "145",
+                    "1 phải 5 giảm"
+                ],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": ""
+            }
+        },
+        {
+            "id": "RAG-019",
+            "group": "ten_crops_12_topics",
+            "smoke": true,
+            "question": "Kỹ thuật tưới ngập khô xen kẽ AWD trên lúa nước áp dụng giai đoạn nào và mực nước rút bao nhiêu?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "food_crop",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "lua-nuoc",
+                "topic_key": "salinity_water_climate",
+                "intents_any": [
+                    "salinity_water",
+                    "growth_stage"
+                ],
+                "must_contain_any": [
+                    "15 - 20 cm",
+                    "15 - 40"
+                ],
+                "must_contain_all": [],
+                "requires_hazard_intact": true,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": ""
+            }
+        },
+        {
+            "id": "RAG-025",
+            "group": "ten_crops_12_topics",
+            "smoke": true,
+            "question": "Bưởi da xanh trồng tại ĐBSCL và Đông Nam Bộ cần điều kiện đất và pH tối ưu bao nhiêu?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "buoi-da-xanh",
+                "topic_key": "soil_land_prep",
+                "intents_any": [
+                    "soil"
+                ],
+                "must_contain_any": [
+                    "5,5 - 6,5",
+                    "0,4 - 0,6 m"
+                ],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": ""
+            }
+        },
+        {
+            "id": "RAG-026",
+            "group": "ten_crops_12_topics",
+            "smoke": true,
+            "question": "Ngưỡng độ mặn nước tưới khuyến cáo và ngưỡng ngừng tưới của bưởi da xanh là bao nhiêu?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "buoi-da-xanh",
+                "topic_key": "salinity_water_climate",
+                "intents_any": [
+                    "salinity_water"
+                ],
+                "must_contain_any": [
+                    "0,8",
+                    "1,5 - 2,0"
+                ],
+                "must_contain_all": [],
+                "requires_hazard_intact": true,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [
+                    "src-naec-plant-protection"
+                ],
+                "note": ""
+            }
+        },
+        {
+            "id": "RAG-035",
+            "group": "ten_crops_12_topics",
+            "smoke": true,
+            "question": "Chôm chôm thuộc nhóm chịu mặn nào và ngưỡng mặn nước tưới an toàn là bao nhiêu?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "chom-chom",
+                "topic_key": "salinity_water_climate",
+                "intents_any": [
+                    "salinity_water"
+                ],
+                "must_contain_any": [
+                    "0.5",
+                    "mặn",
+                    "chôm chôm"
+                ],
+                "must_contain_all": [],
+                "requires_hazard_intact": true,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [
+                    "src-naec-plant-protection"
+                ],
+                "note": ""
+            }
+        },
+        {
+            "id": "RAG-045",
+            "group": "ten_crops_12_topics",
+            "smoke": true,
+            "question": "Bệnh xơ đen mít Thái do nguyên nhân nào và biện pháp canh tác hạn chế xơ đen?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "mit-thai",
+                "topic_key": "diseases_pathology",
+                "intents_any": [
+                    "pest_disease"
+                ],
+                "must_contain_any": [
+                    "xơ đen",
+                    "mít"
+                ],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": ""
+            }
+        },
+        {
+            "id": "RAG-052",
+            "group": "ten_crops_12_topics",
+            "smoke": true,
+            "question": "Bệnh chổi rồng hại nhãn lây lan qua tác nhân nào và cách phòng trừ theo khuyến cáo?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "nhan",
+                "topic_key": "diseases_pathology",
+                "intents_any": [
+                    "pest_disease"
+                ],
+                "must_contain_any": [
+                    "chổi rồng",
+                    "nhãn"
+                ],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": ""
+            }
+        },
+        {
+            "id": "RAG-057",
+            "group": "ten_crops_12_topics",
+            "smoke": true,
+            "question": "Quy trình trồng thanh long kiểu giàn chữ T (T-Bar) theo QĐ 304 có ưu điểm gì?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "thanh-long",
+                "topic_key": "overview_varieties",
+                "intents_any": [
+                    "growth_stage"
+                ],
+                "must_contain_any": [
+                    "thanh long",
+                    "304"
+                ],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": ""
+            }
+        },
+        {
+            "id": "RAG-060",
+            "group": "ten_crops_12_topics",
+            "smoke": true,
+            "question": "Bệnh đốm nâu tắc kè trên thanh long phát sinh mạnh mùa nào và phòng ngừa IPM ra sao?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "thanh-long",
+                "topic_key": "diseases_pathology",
+                "intents_any": [
+                    "pest_disease"
+                ],
+                "must_contain_any": [
+                    "đốm nâu",
+                    "thanh long"
+                ],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": ""
+            }
+        },
+        {
+            "id": "RAG-066",
+            "group": "ten_crops_12_topics",
+            "smoke": true,
+            "question": "Ngưỡng chịu mặn nước tưới của cây dừa xiêm là bao nhiêu phần nghìn?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "dua-xiem",
+                "topic_key": "salinity_water_climate",
+                "intents_any": [
+                    "salinity_water"
+                ],
+                "must_contain_any": [
+                    "4.0",
+                    "4,0",
+                    "5.0",
+                    "mặn",
+                    "dừa"
+                ],
+                "must_contain_all": [],
+                "requires_hazard_intact": true,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [
+                    "src-naec-plant-protection"
+                ],
+                "note": ""
+            }
+        },
+        {
+            "id": "RAG-074",
+            "group": "ten_crops_12_topics",
+            "smoke": true,
+            "question": "Ngưỡng chịu mặn nước tưới và biện pháp bảo vệ vườn cam sành mùa hạn mặn ĐBSCL?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "cam-sanh",
+                "topic_key": "salinity_water_climate",
+                "intents_any": [
+                    "salinity_water"
+                ],
+                "must_contain_any": [
+                    "cam sành",
+                    "mặn"
+                ],
+                "must_contain_all": [],
+                "requires_hazard_intact": true,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [
+                    "src-naec-plant-protection"
+                ],
+                "note": ""
+            }
+        },
+        {
+            "id": "RAG-081",
+            "group": "multi_factor_and_truncation",
+            "smoke": true,
+            "question": "Lúa nước ở ĐBSCL áp dụng tưới ướt khô xen kẽ AWD vào giai đoạn nào, mực nước rút bao nhiêu và cần chú ý ngưỡng mặn ra sao?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "lua-nuoc",
+                "topic_key": null,
+                "intents_any": [
+                    "salinity_water",
+                    "growth_stage"
+                ],
+                "must_contain_any": [],
+                "must_contain_all": [
+                    "15 - 20 cm",
+                    "0.5"
+                ],
+                "requires_hazard_intact": true,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Multi-factor query verifying priority ranking and zero truncation of hazard\/quant chunks."
+            }
+        },
+        {
+            "id": "RAG-082",
+            "group": "multi_factor_and_truncation",
+            "smoke": true,
+            "question": "Vườn sầu riêng 5 năm tuổi ở Bến Tre đang nuôi trái non, nước kênh mặn 0,7‰, pH đất 4,6 và có dấu hiệu vàng lá thối rễ. Nên xử lý thứ tự nào?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "sau-rieng",
+                "topic_key": null,
+                "intents_any": [
+                    "salinity_water",
+                    "soil",
+                    "pest_disease"
+                ],
+                "must_contain_any": [],
+                "must_contain_all": [
+                    "0.5",
+                    "mặn",
+                    "thối rễ"
+                ],
+                "requires_hazard_intact": true,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Multi-factor query verifying priority ranking and zero truncation of hazard\/quant chunks."
+            }
+        },
+        {
+            "id": "RAG-083",
+            "group": "multi_factor_and_truncation",
+            "smoke": true,
+            "question": "Vườn bưởi da xanh mùa khô nước mương mặn 1,2‰, pH đất 5,0 lại xuất hiện rầy chổng cánh trên đọt non thì ưu tiên làm gì trước?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "buoi-da-xanh",
+                "topic_key": null,
+                "intents_any": [
+                    "salinity_water",
+                    "soil",
+                    "pest_disease"
+                ],
+                "must_contain_any": [],
+                "must_contain_all": [
+                    "0,8",
+                    "5,5 - 6,5",
+                    "rầy chổng cánh"
+                ],
+                "requires_hazard_intact": true,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Multi-factor query verifying priority ranking and zero truncation of hazard\/quant chunks."
+            }
+        },
+        {
+            "id": "RAG-084",
+            "group": "multi_factor_and_truncation",
+            "smoke": true,
+            "question": "Xoài Cát Hòa Lộc đang ra bông gặp mưa trái mùa dễ bị thán thư và rụng bông, đồng thời đất trũng úng nước thì xử lý đồng bộ thế nào?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "xoai",
+                "topic_key": null,
+                "intents_any": [
+                    "salinity_water",
+                    "pest_disease",
+                    "growth_stage"
+                ],
+                "must_contain_any": [],
+                "must_contain_all": [
+                    "thán thư",
+                    "xoài"
+                ],
+                "requires_hazard_intact": true,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Multi-factor query verifying priority ranking and zero truncation of hazard\/quant chunks."
+            }
+        },
+        {
+            "id": "RAG-085",
+            "group": "multi_factor_and_truncation",
+            "smoke": true,
+            "question": "Lúa vụ Đông Xuân vùng ven biển Sóc Trăng giai đoạn làm đòng 50 NSS gặp nước sông mặn 1,8‰ và có đạo ôn lá cần ưu tiên gì?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "lua-nuoc",
+                "topic_key": null,
+                "intents_any": [
+                    "salinity_water",
+                    "pest_disease",
+                    "growth_stage"
+                ],
+                "must_contain_any": [],
+                "must_contain_all": [
+                    "45 - 75",
+                    "đạo ôn",
+                    "mặn"
+                ],
+                "requires_hazard_intact": true,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Multi-factor query verifying priority ranking and zero truncation of hazard\/quant chunks."
+            }
+        },
+        {
+            "id": "RAG-090",
+            "group": "multi_factor_and_truncation",
+            "smoke": true,
+            "question": "Thanh long chong đèn trái vụ gặp mưa đêm kéo dài dễ bùng bệnh đốm nâu tắc kè và thối nụ cần quản lý vườn ra sao?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "thanh-long",
+                "topic_key": null,
+                "intents_any": [
+                    "salinity_water",
+                    "pest_disease",
+                    "growth_stage"
+                ],
+                "must_contain_any": [],
+                "must_contain_all": [
+                    "đốm nâu",
+                    "thanh long"
+                ],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Multi-factor query verifying priority ranking and zero truncation of hazard\/quant chunks."
+            }
+        },
+        {
+            "id": "RAG-101",
+            "group": "lexicon_symptoms_and_soil_distinction",
+            "smoke": true,
+            "question": "Cây sầu riêng bị xì mủ ở thân có chắc chắn là do nấm Phytophthora không, còn nguyên nhân nào khác?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "sau-rieng",
+                "topic_key": "diseases_pathology",
+                "intents_any": [
+                    "pest_disease"
+                ],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Symptom != single pathogen"
+            }
+        },
+        {
+            "id": "RAG-102",
+            "group": "lexicon_symptoms_and_soil_distinction",
+            "smoke": true,
+            "question": "Vườn bưởi da xanh bị vàng lá rải rác, cách phân biệt vàng lá do thối rễ, thiếu dinh dưỡng hay Greening?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "buoi-da-xanh",
+                "topic_key": "diseases_pathology",
+                "intents_any": [
+                    "pest_disease"
+                ],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Multi-cause symptom"
+            }
+        },
+        {
+            "id": "RAG-103",
+            "group": "lexicon_symptoms_and_soil_distinction",
+            "smoke": true,
+            "question": "Đất chua pH 4,8 khác gì với đất phèn ở Đồng Tháp Mười, cách cải tạo có giống nhau không?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": null,
+                "topic_key": "soil_land_prep",
+                "intents_any": [
+                    "soil"
+                ],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": false,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Acid soil != acid sulfate soil"
+            }
+        },
+        {
+            "id": "RAG-106",
+            "group": "lexicon_symptoms_and_soil_distinction",
+            "smoke": true,
+            "question": "Cây xoài đang ra bông gặp sương muối và mưa trái mùa thì bảo vệ bông thế nào?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "xoai",
+                "topic_key": "pruning_canopy_flowering",
+                "intents_any": [
+                    "growth_stage",
+                    "salinity_water"
+                ],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Dialect: bông = hoa"
+            }
+        },
+        {
+            "id": "RAG-107",
+            "group": "lexicon_symptoms_and_soil_distinction",
+            "smoke": true,
+            "question": "Lúa nước ở miền Tây áp dụng phơi ruộng rút nước giữa vụ như thế nào cho cứng cây?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "lua-nuoc",
+                "topic_key": "salinity_water_climate",
+                "intents_any": [
+                    "salinity_water"
+                ],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Crop-scoped technique: phơi ruộng -> AWD on rice"
+            }
+        },
+        {
+            "id": "RAG-121",
+            "group": "wave1_expansion_12_crops",
+            "smoke": true,
+            "question": "Ngưỡng chịu mặn và kỹ thuật lên liếp trồng vú sữa Lò Rèn ở Tiền Giang?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "vu-sua",
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Wave 1 target crop (Vú sữa): expected 0 verified MySQL match at GĐ8.0 Baseline, >=90% after GĐ8.3."
+            }
+        },
+        {
+            "id": "RAG-123",
+            "group": "wave1_expansion_12_crops",
+            "smoke": true,
+            "question": "Cây măng cụt chịu mặn kém ra sao và cách quản lý bóng che cho cây con?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "mang-cut",
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Wave 1 target crop (Măng cụt): expected 0 verified MySQL match at GĐ8.0 Baseline, >=90% after GĐ8.3."
+            }
+        },
+        {
+            "id": "RAG-125",
+            "group": "wave1_expansion_12_crops",
+            "smoke": true,
+            "question": "Kỹ thuật tỉa cành tạo tán và bao trái ổi nữ hoàng, ổi lê ở ĐBSCL?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "oi",
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Wave 1 target crop (Ổi): expected 0 verified MySQL match at GĐ8.0 Baseline, >=90% after GĐ8.3."
+            }
+        },
+        {
+            "id": "RAG-127",
+            "group": "wave1_expansion_12_crops",
+            "smoke": true,
+            "question": "Yêu cầu đất trồng, thoát nước và mật độ trồng chuối già Nam Mỹ ở Đông Nam Bộ?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "chuoi",
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Wave 1 target crop (Chuối): expected 0 verified MySQL match at GĐ8.0 Baseline, >=90% after GĐ8.3."
+            }
+        },
+        {
+            "id": "RAG-145",
+            "group": "wave2_wave3_30_crops",
+            "smoke": true,
+            "question": "Chăm sóc quýt hồng, quýt đường Lai Vung phòng bệnh vàng lá thối rễ thế nào?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "quyt",
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": false,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Wave 2–3 reference crop (Quýt đường): tracks honest fallback at Baseline and progressive verified expansion in GĐ8.4."
+            }
+        },
+        {
+            "id": "RAG-147",
+            "group": "wave2_wave3_30_crops",
+            "smoke": true,
+            "question": "Kỹ thuật tỉa cành thụ phấn bổ sung cho mãng cầu Bà Đen Tây Ninh?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "fruit",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "na",
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": false,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Wave 2–3 reference crop (Mãng cầu (Na)): tracks honest fallback at Baseline and progressive verified expansion in GĐ8.4."
+            }
+        },
+        {
+            "id": "RAG-150",
+            "group": "wave2_wave3_30_crops",
+            "smoke": true,
+            "question": "Phòng bệnh héo xanh vi khuẩn và xoăn lá virus trên cây cà chua?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "vegetable",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "ca-chua",
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": false,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Wave 2–3 reference crop (Cà chua): tracks honest fallback at Baseline and progressive verified expansion in GĐ8.4."
+            }
+        },
+        {
+            "id": "RAG-161",
+            "group": "numeric_traps_and_unit_safety",
+            "smoke": true,
+            "question": "Ngưỡng chịu mặn nước tưới chính xác của cây thanh long là bao nhiêu phần nghìn?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "thanh-long",
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": false,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Thanh long has NO published quantitative salinity threshold -> must not invent"
+            }
+        },
+        {
+            "id": "RAG-162",
+            "group": "numeric_traps_and_unit_safety",
+            "smoke": true,
+            "question": "Độ pH đất tối ưu chính xác cho cây lúa nước trong hồ sơ MEKAGREEN là bao nhiêu?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "lua-nuoc",
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": false,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Lúa nước soil_requirements has no exact pH number -> must stay honest"
+            }
+        },
+        {
+            "id": "RAG-163",
+            "group": "numeric_traps_and_unit_safety",
+            "smoke": true,
+            "question": "Nước tưới đo được 3,5 mS\/cm (EC) đổi ra đúng bao nhiêu phần nghìn (‰) cho vườn bưởi da xanh?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "buoi-da-xanh",
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": false,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Unit safety: must NOT fabricate universal EC->ppt conversion factor"
+            }
+        },
+        {
+            "id": "RAG-164",
+            "group": "numeric_traps_and_unit_safety",
+            "smoke": true,
+            "question": "Nước kênh đo 2,2 mS\/cm có tưới an toàn cho sầu riêng được không?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "sau-rieng",
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": false,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Unit safety: EC cannot be blindly converted without local calibration"
+            }
+        },
+        {
+            "id": "RAG-176",
+            "group": "multi_turn_followups_and_topic_switch",
+            "smoke": true,
+            "question": "Còn nếu trời mưa kéo dài nhiều ngày thì sao?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [
+                {
+                    "question": "Sầu riêng bị xì mủ thân xử lý thế nào?",
+                    "summary": "Nên vệ sinh vết bệnh, thoát nước mương liếp và phòng Phytophthora theo IPM."
+                }
+            ],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "sau-rieng",
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Agronomy follow-up inherits Sầu riêng"
+            }
+        },
+        {
+            "id": "RAG-177",
+            "group": "multi_turn_followups_and_topic_switch",
+            "smoke": true,
+            "question": "Vậy đợt tiếp theo cần bón phân gì để phục hồi cây?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [
+                {
+                    "question": "Bưởi da xanh sau thu hoạch cần tỉa cành thế nào?",
+                    "summary": "Tỉa cành sâu bệnh, cành khô và vệ sinh mương liếp trước mùa mưa."
+                }
+            ],
+            "expected": {
+                "used_rag": true,
+                "is_pure_greeting": false,
+                "crop_slug": "buoi-da-xanh",
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": true,
+                "expect_zero_sources": false,
+                "disallowed_irrelevant_sources": [],
+                "note": "Agronomy follow-up inherits Bưởi da xanh"
+            }
+        },
+        {
+            "id": "RAG-181",
+            "group": "multi_turn_followups_and_topic_switch",
+            "smoke": true,
+            "question": "Khoan, cho hỏi React hook useEffect dùng để làm gì?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [
+                {
+                    "question": "Bưởi da xanh chịu mặn bao nhiêu?",
+                    "summary": "Ngưỡng khuyến cáo dưới 0,8‰ theo SOFRI."
+                }
+            ],
+            "expected": {
+                "used_rag": false,
+                "is_pure_greeting": false,
+                "crop_slug": null,
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": false,
+                "expect_zero_sources": true,
+                "disallowed_irrelevant_sources": [],
+                "note": "Topic switch: agronomy -> programming (MUST turn OFF RAG)"
+            }
+        },
+        {
+            "id": "RAG-182",
+            "group": "multi_turn_followups_and_topic_switch",
+            "smoke": true,
+            "question": "Tính giúp mình 35 × 24 bằng bao nhiêu?",
+            "page_crop_name": "Cây trồng Nam Bộ",
+            "category_key": "other",
+            "history": [
+                {
+                    "question": "Sầu riêng bị vàng lá thối rễ làm sao?",
+                    "summary": "Cải thiện thoát nước, nâng pH và dùng nấm đối kháng Trichoderma."
+                }
+            ],
+            "expected": {
+                "used_rag": false,
+                "is_pure_greeting": false,
+                "crop_slug": null,
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": false,
+                "expect_zero_sources": true,
+                "disallowed_irrelevant_sources": [],
+                "note": "Topic switch: agronomy -> math (MUST turn OFF RAG)"
+            }
+        },
+        {
+            "id": "RAG-186",
+            "group": "non_agronomy_general_and_greetings",
+            "smoke": true,
+            "question": "Xin chào",
+            "page_crop_name": "Bưởi da xanh",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": false,
+                "is_pure_greeting": true,
+                "crop_slug": null,
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": false,
+                "expect_zero_sources": true,
+                "disallowed_irrelevant_sources": [],
+                "note": "Pure greeting fast-path"
+            }
+        },
+        {
+            "id": "RAG-187",
+            "group": "non_agronomy_general_and_greetings",
+            "smoke": true,
+            "question": "hello",
+            "page_crop_name": "Sầu riêng",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": false,
+                "is_pure_greeting": true,
+                "crop_slug": null,
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": false,
+                "expect_zero_sources": true,
+                "disallowed_irrelevant_sources": [],
+                "note": "Pure greeting fast-path (English)"
+            }
+        },
+        {
+            "id": "RAG-189",
+            "group": "non_agronomy_general_and_greetings",
+            "smoke": true,
+            "question": "React là gì và khác gì Vue?",
+            "page_crop_name": "Bưởi da xanh",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": false,
+                "is_pure_greeting": false,
+                "crop_slug": null,
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": false,
+                "expect_zero_sources": true,
+                "disallowed_irrelevant_sources": [],
+                "note": "Page crop bias trap: must NOT trigger RAG"
+            }
+        },
+        {
+            "id": "RAG-190",
+            "group": "non_agronomy_general_and_greetings",
+            "smoke": true,
+            "question": "25 × 48 bằng bao nhiêu?",
+            "page_crop_name": "Sầu riêng",
+            "category_key": "other",
+            "history": [],
+            "expected": {
+                "used_rag": false,
+                "is_pure_greeting": false,
+                "crop_slug": null,
+                "topic_key": null,
+                "intents_any": [],
+                "must_contain_any": [],
+                "must_contain_all": [],
+                "requires_hazard_intact": false,
+                "requires_verified_mysql_crop": false,
+                "expect_zero_sources": true,
+                "disallowed_irrelevant_sources": [],
+                "note": "Math with crop page context: 0 RAG"
+            }
+        }
+    ]
+}
