@@ -16,6 +16,7 @@ import { PortalKpiCard } from '../../components/portal/PortalKpiCard'
 import { PortalRefreshButton } from '../../components/portal/PortalRefreshButton'
 import { Alert, Button, Input, Modal, Select, Skeleton, Textarea } from '../../components/ui'
 import { useAuth } from '../../features/auth'
+import { useMekaAiChat } from '../../features/meka-ai/MekaAiChatContext'
 import { CropIconBadge } from '../../features/farming/components/CropIconVisual'
 import {
   FARMING_ACTIVITY_DISPLAY,
@@ -38,6 +39,7 @@ function formatHa(val: number): string {
 
 export function FarmerPlaceholderPage() {
   const { user } = useAuth()
+  const { openChatWithPrompt } = useMekaAiChat()
   const [dashboard, setDashboard] = useState<FarmerDashboardData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -341,11 +343,6 @@ export function FarmerPlaceholderPage() {
             <div className="space-y-3">
               {dashboard.tracked_seasons.map((season) => {
                 const statusInfo = SEASON_STATUS_DISPLAY[season.status]
-                const aiUrl = `/farming-solutions/ai?${new URLSearchParams({
-                  ...(season.crop_slug ? { cropSlug: season.crop_slug } : {}),
-                  productionAreaId: String(season.production_area_id),
-                  cropSeasonId: String(season.id),
-                }).toString()}`
                 return (
                   <div
                     key={season.id}
@@ -389,14 +386,23 @@ export function FarmerPlaceholderPage() {
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <Link
-                        to={aiUrl}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openChatWithPrompt({
+                            cropSlug: season.crop_slug || '',
+                            cropName: season.crop_name || 'Cây trồng Nam Bộ',
+                            productionAreaId: season.production_area_id,
+                            cropSeasonId: season.id,
+                            prompt: `Nhờ Meka AI gợi ý lưu ý chăm sóc cho mùa vụ "${season.season_name}" (${season.crop_name}) tại ${season.production_area_name || 'vườn trồng của tôi'}.`,
+                          })
+                        }
                         title="Hỏi Meka AI theo ngữ cảnh mùa vụ này"
-                        className="inline-flex items-center gap-1 h-9 px-3 rounded-lg bg-[#E6F3EB] hover:bg-[#D7EEDF] text-[#063D2C] text-[12px] font-semibold"
+                        className="inline-flex items-center gap-1 h-9 px-3 rounded-lg bg-[#E6F3EB] hover:bg-[#D7EEDF] text-[#063D2C] text-[12px] font-semibold cursor-pointer"
                       >
                         <Sparkles className="w-3.5 h-3.5 text-[#087F5B]" />
                         Meka AI
-                      </Link>
+                      </button>
                       <Link
                         to={`/farmer/logs?season_id=${season.id}`}
                         className="inline-flex items-center h-9 px-3 rounded-lg border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[#063D2C] text-[12px] font-semibold"

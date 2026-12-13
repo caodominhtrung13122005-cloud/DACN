@@ -44,6 +44,7 @@ import type {
 } from '../../features/farming/types/apiContract'
 import { cropSeasonService } from '../../services/api/cropSeasonService'
 import { productionAreaService } from '../../services/api/productionAreaService'
+import { useMekaAiChat } from '../../features/meka-ai/MekaAiChatContext'
 import type { ProductionArea } from '../../types/productionArea'
 import {
   formatNumericDraft,
@@ -178,6 +179,7 @@ function validateSeasonDraft(draft: SeasonFormDraft): Record<string, string> {
 }
 
 export function FarmerSeasonsPage() {
+  const { openChatWithPrompt } = useMekaAiChat()
   const [searchParams, setSearchParams] = useSearchParams()
   const urlTab = searchParams.get('tab')
   const initialAreaId = searchParams.get('areaId') || ''
@@ -1180,19 +1182,28 @@ export function FarmerSeasonsPage() {
                   </Button>
                 </Link>
               )}
-              <Link
-                to={`/farming-solutions/ai?${new URLSearchParams({
-                  ...(resolveSeasonCropSlug(viewingSeason)
-                    ? { cropSlug: resolveSeasonCropSlug(viewingSeason)! }
-                    : {}),
-                  productionAreaId: String(viewingSeason.production_area_id),
-                  cropSeasonId: String(viewingSeason.id),
-                }).toString()}`}
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Sparkles className="w-3.5 h-3.5 text-[#087F5B]" />}
+                onClick={() => {
+                  const cropSlug = resolveSeasonCropSlug(viewingSeason) || ''
+                  const cropDisplayName =
+                    viewingSeason.crop?.common_name ||
+                    viewingSeason.crop_name ||
+                    'Cây trồng Nam Bộ'
+                  setViewingSeason(null)
+                  openChatWithPrompt({
+                    cropSlug,
+                    cropName: cropDisplayName,
+                    productionAreaId: viewingSeason.production_area_id,
+                    cropSeasonId: viewingSeason.id,
+                    prompt: `Nhờ Meka AI gợi ý lưu ý chăm sóc cho mùa vụ "${viewingSeason.season_name}" (${cropDisplayName}).`,
+                  })
+                }}
               >
-                <Button variant="secondary" size="sm" icon={<Sparkles className="w-3.5 h-3.5 text-[#087F5B]" />}>
-                  Hỏi Meka AI
-                </Button>
-              </Link>
+                Hỏi Meka AI
+              </Button>
               {viewingSeason.status !== 'CANCELLED' && (
                 <Link to={`/farmer/logs?season_id=${viewingSeason.id}`}>
                   <Button variant="secondary" size="sm" icon={<ClipboardList className="w-3.5 h-3.5" />}>

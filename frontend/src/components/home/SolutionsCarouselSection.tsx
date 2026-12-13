@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Compass, Sparkles, Sprout, TrendingUp } from 'lucide-react'
+import { useMekaAiChat } from '../../features/meka-ai/MekaAiChatContext'
 
 interface SolutionSlideItem {
   id: string
@@ -12,6 +13,7 @@ interface SolutionSlideItem {
   imageAlt: string
   badge: 'Đang hoạt động' | 'Trợ lý tham khảo' | 'Đang phát triển' | 'Lộ trình'
   link?: string
+  action?: 'open_meka_ai'
   linkText?: string
   icon: typeof Sprout
 }
@@ -73,13 +75,14 @@ const SOLUTION_SLIDES: SolutionSlideItem[] = [
     imageAlt:
       'Kỹ thuật viên nông nghiệp quan sát và kiểm tra sức khỏe lá cây bưởi trong vườn dưới ánh nắng',
     badge: 'Trợ lý tham khảo',
-    link: '/farming-solutions/ai',
-    linkText: 'Tìm hiểu Meka AI',
+    action: 'open_meka_ai',
+    linkText: 'Mở trợ lý Meka AI',
     icon: Sparkles,
   },
 ]
 
 export function SolutionsCarouselSection() {
+  const { openChatWithPrompt } = useMekaAiChat()
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const cardRefs = useRef<(HTMLDivElement | null)[]>([])
 
@@ -385,7 +388,7 @@ export function SolutionsCarouselSection() {
         >
           {SOLUTION_SLIDES.map((item, idx) => {
             const Icon = item.icon
-            const isClickable = Boolean(item.link)
+            const isClickable = Boolean(item.link || item.action)
 
             const CardContent = (
               <article className="group relative bg-white rounded-[18px] sm:rounded-[20px] overflow-hidden border border-emerald-950/10 shadow-xs hover:shadow-xl hover:border-[#087F5B]/45 transition-all duration-300 flex flex-col h-full">
@@ -454,7 +457,7 @@ export function SolutionsCarouselSection() {
 
                   {/* Card Action Footer — Aligned across all 4 cards */}
                   <div className="mt-5 pt-4 border-t border-stone-100 flex items-center justify-between text-sm font-semibold">
-                    {isClickable && item.link ? (
+                    {isClickable && (item.link || item.action) ? (
                       <span className="inline-flex items-center gap-2 text-[#087F5B] group-hover:text-[#063D2C] transition-colors">
                         <span>{item.linkText || 'Khám phá'}</span>
                         <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
@@ -483,7 +486,20 @@ export function SolutionsCarouselSection() {
                 className="w-[82vw] max-w-[315px] sm:max-w-none sm:w-[380px] md:w-[440px] lg:w-[480px] xl:w-[500px] shrink-0 snap-start h-[470px] sm:h-[490px] lg:h-[510px]"
                 onClickCapture={handleCardClickCapture}
               >
-                {isClickable && item.link ? (
+                {isClickable && item.action === 'open_meka_ai' ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openChatWithPrompt({
+                        prompt:
+                          'Tôi muốn tìm hiểu kỹ thuật canh tác và chăm sóc cây trồng Nam Bộ trên MEKAGREEN.',
+                      })
+                    }
+                    className="block w-full h-full text-left focus-visible:outline-2 focus-visible:outline-[#087F5B] focus-visible:outline-offset-2 rounded-[20px] cursor-pointer"
+                  >
+                    {CardContent}
+                  </button>
+                ) : isClickable && item.link ? (
                   <Link
                     to={item.link}
                     className="block h-full focus-visible:outline-2 focus-visible:outline-[#087F5B] focus-visible:outline-offset-2 rounded-[20px]"

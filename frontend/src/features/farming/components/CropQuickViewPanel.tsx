@@ -33,8 +33,8 @@ export interface CropQuickViewPanelProps {
  * Reusable Inline Crop Quick View Panel (Task FARMING-CROP-QUICK-VIEW-007A)
  * - No crop images, no Modal; rendered inline inside the Crop Library section
  * - Shows crop name, category name, aliases (if present), and Publication Gate status
- * - Lets user pick 1 of 5 AI topics and prepares the AI Navigation Contract
- *   ({ cropSlug, cropName, selectedTopic }) for /farming-solutions/ai
+ * - Lets user pick 1 of 5 AI topics and opens Meka AI Floating Widget
+ *   with prefilled crop & topic context ({ cropSlug, cropName, selectedTopic })
  */
 export function CropQuickViewPanel({
   crop,
@@ -193,7 +193,6 @@ export function CropQuickViewPanel({
             data-crop-slug={aiContract.cropSlug}
             data-crop-name={aiContract.cropName}
             data-selected-topic={aiContract.selectedTopic}
-            data-target-url={aiContract.targetUrl}
             onClick={() => onAskAiClick(aiContract)}
             className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold text-white bg-[#13794B] hover:bg-[#0E623C] shadow-2xs transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] focus-visible:ring-offset-2"
           >

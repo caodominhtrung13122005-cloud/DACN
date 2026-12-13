@@ -25,14 +25,36 @@ export const MEKA_AI_REQUEST_TIMEOUT_MS = 45000
 
 const VALID_IMAGE_DATA_URL_REGEX = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i
 
+export type AiServiceErrorCode =
+  | 'DAILY_LIMIT_REACHED'
+  | 'RATE_LIMITED'
+  | 'OVERLOADED'
+  | 'TIMEOUT'
+  | 'NETWORK_ERROR'
+  | 'UNAVAILABLE'
+
 export class AiServiceUnavailableError extends Error {
   public readonly statusCode?: number
+  public readonly errorCode: AiServiceErrorCode
+  public readonly retryAllowed: boolean
+  public readonly retryAfterSeconds: number | null
   public readonly endpoint = '/api/farming/ai-assistant'
 
-  constructor(message: string, statusCode?: number) {
+  constructor(
+    message: string,
+    statusCode?: number,
+    options?: {
+      errorCode?: AiServiceErrorCode
+      retryAllowed?: boolean
+      retryAfterSeconds?: number | null
+    }
+  ) {
     super(message)
     this.name = 'AiServiceUnavailableError'
     this.statusCode = statusCode
+    this.errorCode = options?.errorCode ?? 'UNAVAILABLE'
+    this.retryAllowed = options?.retryAllowed ?? true
+    this.retryAfterSeconds = options?.retryAfterSeconds ?? null
   }
 }
 
@@ -202,19 +224,70 @@ export const aiAssistantService = {
 
       if (axios.isAxiosError(err)) {
         const status = err.response?.status
-        const serverMessage = (err.response?.data as { message?: string } | undefined)?.message
+        const body = err.response?.data as
+          | {
+              message?: string
+              error_code?: AiServiceErrorCode
+              retry_allowed?: boolean
+              retry_after_seconds?: number
+            }
+          | undefined
+        const serverMessage = body?.message
+        const serverErrorCode = body?.error_code
+        const serverRetryAllowed =
+          typeof body?.retry_allowed === 'boolean' ? body.retry_allowed : undefined
+        const serverRetryAfter =
+          typeof body?.retry_after_seconds === 'number' && body.retry_after_seconds > 0
+            ? body.retry_after_seconds
+            : null
+
+        if (status === 429) {
+          const isDailyLimit =
+            serverErrorCode === 'DAILY_LIMIT_REACHED' ||
+            serverRetryAllowed === false ||
+            Boolean(serverMessage && serverMessage.includes('trong ngày'))
+          throw new AiServiceUnavailableError(
+            serverMessage ||
+              (isDailyLimit
+                ? 'Meka AI đã dùng hết lượt hỗ trợ miễn phí trong ngày hôm nay. Bạn vẫn có thể sử dụng Giải pháp canh tác và Công cụ nông vụ bình thường; vui lòng quay lại khi lượt hỗ trợ trong ngày được cấp mới.'
+                : 'Meka AI đang có nhiều lượt hỏi cùng lúc. Vui lòng chờ một lát rồi thử lại.'),
+            429,
+            {
+              errorCode: isDailyLimit ? 'DAILY_LIMIT_REACHED' : 'RATE_LIMITED',
+              retryAllowed: serverRetryAllowed ?? !isDailyLimit,
+              retryAfterSeconds: isDailyLimit ? null : (serverRetryAfter ?? 30),
+            }
+          )
+        }
 
         if (status === 404 || status === 501 || status === 503) {
           throw new AiServiceUnavailableError(
             serverMessage ||
-              'Dịch vụ Trợ lý AI canh tác hiện đang chờ kết nối API từ máy chủ (POST /api/farming/ai-assistant).',
-            status
+              'Meka AI hiện đang tạm bận do lượng truy cập tăng cao. Vui lòng thử lại sau ít phút.',
+            status,
+            {
+              errorCode: serverErrorCode ?? 'OVERLOADED',
+              retryAllowed: serverRetryAllowed ?? true,
+              retryAfterSeconds: serverRetryAfter ?? 30,
+            }
+          )
+        }
+
+        if (status === 504 || err.code === 'ECONNABORTED') {
+          throw new AiServiceUnavailableError(
+            serverMessage || 'Meka AI phản hồi lâu hơn bình thường. Vui lòng thử lại sau ít phút.',
+            status ?? 504,
+            {
+              errorCode: 'TIMEOUT',
+              retryAllowed: serverRetryAllowed ?? true,
+              retryAfterSeconds: serverRetryAfter ?? 20,
+            }
           )
         }
 
         if (status === 419) {
           throw new Error(
-            'Phiên bảo mật (CSRF) đã hết hạn. Vui lòng bấm Thử lại để làm mới kết nối.'
+            'Phiên bảo mật đã hết hạn. Vui lòng bấm Thử lại để làm mới kết nối.'
           )
         }
 
@@ -224,26 +297,21 @@ export const aiAssistantService = {
           )
         }
 
-        if (status === 429) {
-          throw new Error(
-            serverMessage || 'Bạn đã gửi quá nhiều câu hỏi trong thời gian ngắn. Vui lòng thử lại sau ít phút.'
-          )
-        }
-
-        if (err.code === 'ECONNABORTED') {
-          throw new Error(
-            'Meka AI đang xử lý lâu hơn dự kiến (quá thời gian chờ). Vui lòng bấm Thử lại sau giây lát.'
-          )
-        }
-
-        if (!err.response) {
+        if (!err.response || status === 502) {
           throw new AiServiceUnavailableError(
-            'Không thể kết nối tới dịch vụ Trợ lý AI trên máy chủ. Vui lòng thử lại khi dịch vụ sẵn sàng.'
+            serverMessage ||
+              'Không thể kết nối tới Meka AI lúc này. Vui lòng kiểm tra đường truyền mạng và thử lại.',
+            status ?? 0,
+            {
+              errorCode: 'NETWORK_ERROR',
+              retryAllowed: true,
+              retryAfterSeconds: serverRetryAfter ?? 5,
+            }
           )
         }
 
         throw new Error(
-          serverMessage || 'Máy chủ đang gặp sự cố khi xử lý câu hỏi. Vui lòng thử lại sau.'
+          serverMessage || 'Meka AI hiện đang tạm gián đoạn. Vui lòng thử lại sau ít phút.'
         )
       }
 

@@ -9,6 +9,7 @@ use App\Models\AiConversation;
 use App\Models\AiMessage;
 use App\Models\User;
 use App\Services\MekaAi\MekaAiService;
+use App\Services\MekaAi\MekaAiServiceException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -187,10 +188,20 @@ class FarmingAiController extends Controller
                 ]);
             }
 
-            return response()->json([
+            $errorBody = [
                 'success' => false,
                 'message' => $this->toSafeClientErrorMessage($e->getMessage(), $status),
-            ], $status);
+            ];
+
+            if ($e instanceof MekaAiServiceException) {
+                $errorBody['error_code'] = $e->errorCode;
+                $errorBody['retry_allowed'] = $e->retryAllowed;
+                if ($e->retryAfterSeconds !== null) {
+                    $errorBody['retry_after_seconds'] = $e->retryAfterSeconds;
+                }
+            }
+
+            return response()->json($errorBody, $status);
         } catch (Throwable $e) {
             Log::error('Meka AI unexpected error', [
                 'exception' => get_class($e),
@@ -199,7 +210,7 @@ class FarmingAiController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'Dịch vụ Meka AI tạm thời gặp sự cố. Vui lòng thử lại sau.',
+                'message' => 'Meka AI hiện đang tạm gián đoạn. Vui lòng thử lại sau ít phút.',
             ], 500);
         }
     }
@@ -209,19 +220,24 @@ class FarmingAiController extends Controller
      */
     private function toSafeClientErrorMessage(string $rawMessage, int $status): string
     {
-        $isSafeUserMessage = in_array($status, [400, 404, 409, 422, 429], true)
-            && ! preg_match('/OPENAI_API_KEY|\.env|cURL|curl|stack|exception|SQLSTATE|Bearer|x-goog-api-key|sk-|AIza|AQ\./i', $rawMessage);
+        $containsSensitiveOrTechnical = (bool) preg_match(
+            '/OPENAI_API_KEY|\.env|cURL|curl|stack|exception|SQLSTATE|Bearer|x-goog-api-key|sk-|AIza|AQ\.|gemini-|quota|HTTP\s*[45]\d\d/i',
+            $rawMessage
+        );
+
+        $isSafeUserMessage = in_array($status, [400, 404, 409, 422, 429, 502, 503, 504], true)
+            && ! $containsSensitiveOrTechnical;
 
         if ($isSafeUserMessage && trim($rawMessage) !== '') {
             return $rawMessage;
         }
 
         return match ($status) {
-            429 => 'Meka AI đang tiếp nhận nhiều yêu cầu. Vui lòng chờ một lát rồi thử lại.',
-            504 => 'Kết nối tới Meka AI quá thời gian chờ. Vui lòng thử lại sau ít phút.',
-            503 => 'Dịch vụ Meka AI tạm thời chưa sẵn sàng. Vui lòng thử lại sau.',
-            502 => 'Không thể kết nối tới dịch vụ Meka AI lúc này. Vui lòng thử lại sau.',
-            default => 'Dịch vụ Meka AI tạm thời gặp sự cố. Vui lòng thử lại sau.',
+            429 => 'Meka AI đang có nhiều lượt hỏi cùng lúc. Vui lòng chờ một lát rồi thử lại.',
+            504 => 'Meka AI phản hồi lâu hơn bình thường. Vui lòng thử lại sau ít phút.',
+            503 => 'Meka AI hiện đang tạm bận do lượng truy cập tăng cao. Vui lòng thử lại sau ít phút.',
+            502 => 'Không thể kết nối tới Meka AI lúc này. Vui lòng kiểm tra đường truyền mạng và thử lại.',
+            default => 'Meka AI hiện đang tạm gián đoạn. Vui lòng thử lại sau ít phút.',
         };
     }
 

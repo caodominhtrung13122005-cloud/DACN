@@ -21,8 +21,8 @@ export interface FarmingAiTopicOption {
 }
 
 /**
- * Contract for navigating from Crop Quick View on /farming-solutions
- * to the dedicated AI Assistant page (/farming-solutions/ai).
+ * Contract for opening Meka AI Floating Widget with crop & topic context
+ * from Crop Quick View on /farming-solutions.
  */
 export interface FarmingAiNavigationContract {
   cropSlug: string
@@ -30,7 +30,7 @@ export interface FarmingAiNavigationContract {
   selectedTopic: FarmingAiTopicKey
   topicLabel: string
   suggestedPrompt: string
-  targetUrl: string
+  cleanPrompt: string
 }
 
 export interface PublishedCropMergeMeta {
@@ -227,24 +227,39 @@ export const FARMING_AI_TOPICS: readonly FarmingAiTopicOption[] = [
   },
 ]
 
+export function buildCleanFarmingAiPrompt(
+  cropName: string,
+  selectedTopic?: string | null
+): string {
+  const safeName = cropName.trim() || 'cây trồng Nam Bộ'
+  switch (selectedTopic) {
+    case 'water_nutrition':
+      return `Cách quản lý nước tưới và bổ sung dinh dưỡng theo từng đợt cho cây ${safeName}?`
+    case 'pests_diseases':
+      return `Những dấu hiệu sâu bệnh thường gặp trên cây ${safeName} và hướng phòng ngừa an toàn?`
+    case 'growth_development':
+      return `Cây ${safeName} có các giai đoạn sinh trưởng chính nào cần lưu ý trong mùa vụ?`
+    case 'harvest':
+      return `Cách xác định thời điểm thu hoạch và chăm sóc phục hồi cây ${safeName} sau vụ mùa?`
+    case 'planting_care':
+    default:
+      return `Điều kiện đất trồng và kỹ thuật chăm sóc cơ bản cho cây ${safeName} tại Nam Bộ?`
+  }
+}
+
 export function buildFarmingAiNavigationContract(
   crop: CropCatalogEntry,
   selectedTopic: FarmingAiTopicKey
 ): FarmingAiNavigationContract {
   const topicObj =
     FARMING_AI_TOPICS.find((t) => t.key === selectedTopic) || FARMING_AI_TOPICS[0]
-  const params = new URLSearchParams({
-    cropSlug: crop.slug,
-    cropName: crop.name,
-    selectedTopic: topicObj.key,
-  })
   return {
     cropSlug: crop.slug,
     cropName: crop.name,
     selectedTopic: topicObj.key,
     topicLabel: topicObj.label,
     suggestedPrompt: topicObj.buildSamplePrompt(crop.name),
-    targetUrl: `/farming-solutions/ai?${params.toString()}`,
+    cleanPrompt: buildCleanFarmingAiPrompt(crop.name, topicObj.key),
   }
 }
 

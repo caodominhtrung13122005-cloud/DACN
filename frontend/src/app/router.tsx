@@ -6,13 +6,13 @@ import { ProtectedRoute } from '../components/auth/ProtectedRoute'
 import { GuestRoute } from '../components/auth/GuestRoute'
 import { LayoutLoadingFallback } from '../components/common/LoadingFallback'
 import { PortalNotFoundView } from '../components/common/PortalNotFoundView'
+import { LegacyMekaAiRedirect } from '../components/meka-ai/LegacyMekaAiRedirect'
 
 // Lazy-loaded public routes (MEKAGREEN: 6 official Header routes + /guide + Auth)
 const HomePage = lazy(() => import('../pages/public/HomePage'))
 const AboutPage = lazy(() => import('../pages/public/AboutPage'))
 const FarmingSolutionsPage = lazy(() => import('../pages/public/FarmingSolutionsPage'))
 const FarmingToolsPage = lazy(() => import('../pages/public/FarmingToolsPage'))
-const FarmingAiPage = lazy(() => import('../pages/public/FarmingAiPage'))
 const CropDetailPage = lazy(() => import('../pages/public/CropDetailPage'))
 const MapPage = lazy(() => import('../pages/public/MapPage'))
 const OutputSupportPage = lazy(() => import('../pages/public/OutputSupportPage'))
@@ -70,9 +70,9 @@ export const router = createBrowserRouter([
       { path: 'about', element: <AboutPage /> },
       { path: 'farming-solutions', element: <FarmingSolutionsPage /> },
       { path: 'farming-tools', element: <FarmingToolsPage /> },
-      { path: 'farming-solutions/ai', element: <FarmingAiPage /> },
+      { path: 'farming-solutions/ai', element: <LegacyMekaAiRedirect /> },
       { path: 'farming-solutions/crops/:slug', element: <CropDetailPage /> },
-      { path: 'smartfarm-3d', element: <Navigate to="/farming-solutions/ai" replace /> },
+      { path: 'smartfarm-3d', element: <LegacyMekaAiRedirect /> },
       { path: 'map', element: <MapPage /> },
       { path: 'output-support', element: <OutputSupportPage /> },
       { path: 'guide', element: <GuidePage /> },

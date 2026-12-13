@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ShieldAlert } from 'lucide-react'
+import { buildCleanFarmingAiPrompt } from '../../data/farming/cropCatalog'
+import { useMekaAiChat } from '../../features/meka-ai/MekaAiChatContext'
 import { CropDetailWorkspace } from '../../features/farming/library/CropDetailWorkspace'
 import type { DetailedCropItem } from '../../features/farming/library/types'
 import type { CropCategoryKey } from '../../features/farming/types'
@@ -112,6 +114,7 @@ function mapApiDetailToWorkspaceItem(data: PublicCropDetailApiResponse): Detaile
 export function CropDetailPage() {
   const { slug } = useParams<{ slug: string }>()
   const navigate = useNavigate()
+  const { openChatWithPrompt } = useMekaAiChat()
 
   const [verifiedCrop, setVerifiedCrop] = useState<DetailedCropItem | null>(null)
   const [loading, setLoading] = useState(true)
@@ -207,12 +210,22 @@ export function CropDetailPage() {
                 Quay lại Giải pháp canh tác
               </WorkspaceButton>
 
-              <Link
-                to="/farming-solutions/ai"
-                className="inline-flex items-center px-4 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-sm font-semibold transition-colors"
+              <button
+                type="button"
+                onClick={() =>
+                  openChatWithPrompt({
+                    cropSlug: slug || '',
+                    cropName: slug ? slug.replace(/-/g, ' ') : 'Cây trồng Nam Bộ',
+                    prompt: buildCleanFarmingAiPrompt(
+                      slug ? slug.replace(/-/g, ' ') : 'cây trồng Nam Bộ',
+                      'planting_care'
+                    ),
+                  })
+                }
+                className="inline-flex items-center px-4 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-sm font-semibold transition-colors cursor-pointer"
               >
                 Hỏi Meka AI về cây trồng này
-              </Link>
+              </button>
             </div>
           </div>
         </div>

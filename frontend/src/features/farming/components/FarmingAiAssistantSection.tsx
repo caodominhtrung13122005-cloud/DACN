@@ -1,7 +1,10 @@
 import type { RefObject } from 'react'
 import { ArrowRight, Sparkles } from 'lucide-react'
-import { Link } from 'react-router-dom'
-import type { MergedCropCatalogEntry } from '../../../data/farming/cropCatalog'
+import {
+  buildCleanFarmingAiPrompt,
+  type MergedCropCatalogEntry,
+} from '../../../data/farming/cropCatalog'
+import { useMekaAiChat } from '../../meka-ai/MekaAiChatContext'
 import type { CropCategoryKey } from '../types'
 
 export interface FarmingAiAssistantSectionProps {
@@ -15,18 +18,26 @@ export interface FarmingAiAssistantSectionProps {
 
 /**
  * Meka AI Banner (Left column of 2-column row on /farming-solutions)
- * - Keeps Meka AI robot mascot while normalizing spacing, typography and crop-aware AI link
+ * - Keeps Meka AI robot mascot while opening the Floating Widget directly with crop context
  */
 export function FarmingAiAssistantSection({
   selectedCrop = null,
 }: FarmingAiAssistantSectionProps) {
-  const aiUrl = selectedCrop
-    ? `/farming-solutions/ai?${new URLSearchParams({
+  const { openChatWithPrompt } = useMekaAiChat()
+
+  const handleOpenMekaAi = () => {
+    if (selectedCrop) {
+      openChatWithPrompt({
         cropSlug: selectedCrop.slug,
         cropName: selectedCrop.name,
-        selectedTopic: 'planting_care',
-      }).toString()}`
-    : '/farming-solutions/ai'
+        prompt: buildCleanFarmingAiPrompt(selectedCrop.name, 'planting_care'),
+      })
+      return
+    }
+    openChatWithPrompt({
+      prompt: 'Tôi cần tư vấn kỹ thuật canh tác, đất và nước tưới cho cây trồng Nam Bộ.',
+    })
+  }
 
   return (
     <section
@@ -67,14 +78,15 @@ export function FarmingAiAssistantSection({
         </div>
 
         <div>
-          <Link
+          <button
             id="open-ai-page-btn"
-            to={aiUrl}
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold text-white bg-[#13794B] hover:bg-[#0E623C] shadow-xs whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] focus-visible:ring-offset-2"
+            type="button"
+            onClick={handleOpenMekaAi}
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold text-white bg-[#13794B] hover:bg-[#0E623C] shadow-xs whitespace-nowrap transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] focus-visible:ring-offset-2"
           >
             <span>{selectedCrop ? `Hỏi về ${selectedCrop.name}` : 'Hỏi Meka AI'}</span>
             <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-          </Link>
+          </button>
         </div>
       </div>
     </section>

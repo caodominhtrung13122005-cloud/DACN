@@ -58,7 +58,8 @@ class SouthernAgronomyKnowledgeBase
 
         foreach (self::getCropProfiles() as $key => $profile) {
             foreach ($profile['keywords'] as $kw) {
-                if (mb_stripos($clean, $kw) !== false) {
+                $pattern = '/(?<![\p{L}\p{N}])' . preg_quote($kw, '/') . '(?![\p{L}\p{N}])/iu';
+                if (preg_match($pattern, $clean) === 1) {
                     return $key;
                 }
             }

@@ -48,7 +48,7 @@ class MekaRagRetriever
      * @var array<string, array<int, string>>
      */
     private const INTENT_KEYWORDS = [
-        'soil' => ['dat', 'ph', 'liep', 'mo', 'ho trong', 'bon lot', 'phen', 'voi', 'huu co', 'cai tao', 'tho nhuong'],
+        'soil' => ['dat', 'ph', 'liep', 'dap mo', 'mo dat', 'mo trong', 'ho trong', 'bon lot', 'phen', 'voi', 'huu co', 'cai tao', 'tho nhuong'],
         'salinity_water' => ['man', 'han man', 'do man', 'nuoc', 'tuoi', 'ngap', 'ung', 'mua', 'muong', 'thoat nuoc', 'khi hau', 'awd', 'xiet nuoc'],
         'pest_disease' => ['sau', 'benh', 'ray', 'than thu', 'xi mu', 'thoi re', 'dom nau', 'xo den', 'choi rong', 'phan trang', 'vang la', 'nhen', 'bo tri', 'ruoi duc qua', 'dao on', 'ray nau', 'bo canh cung', 'kien vuong', 'trichoderma', 'ipm', 'trieu chung', 'la bi'],
         'growth_stage' => ['giai doan', 'ra hoa', 'tro bong', 'dau trai', 'bao trai', 'tia canh', 'tao tan', 'dot non', 'coi dot', 'de nhanh', 'lam dong', 'thu hoach', 'chin', 'sau thu hoach', 'gieo sa', 'xu ly ra hoa', 'rai vu'],
@@ -56,9 +56,53 @@ class MekaRagRetriever
     ];
 
     /**
-     * Retrieve ranked agronomic context and verified citations for a user query.
+     * General farming / MEKAGREEN domain indicators (ASCII-normalized).
      *
+     * @var array<int, string>
+     */
+    private const GENERAL_AGRONOMY_TERMS = [
+        'nong nghiep', 'nong san', 'nong dan', 'nha vuon', 'canh tac', 'vuon', 'ruong',
+        'cay trong', 'cay an trai', 'giong cay', 'cay giong', 'phan bon', 'bon phan',
+        'thuoc bvtv', 'bvtv', 'sau hai', 'benh hai', 'nang suat', 'mua vu', 'vu mua',
+        'thu mua', 'vung trong', 'cong cu nong vu', 'mekagreen', 'trong cay', 'cham soc cay',
+        'hoa mau', 'rau mau', 'thuy loi', 'ngan man', 'rua man', 'bo re', 'tan la',
+        'la vang', 'chay la', 'rung trai', 'rung bong', 'nuoi trai', 'nhap man', 'nuoc tuoi',
+        'dat chua', 'dat phen', 'bon voi', 'huu co', 'vi sinh', 'thien dich', 'vietgap',
+        'globalgap', 'san luong', 'nguon cung', 'de nghi thu mua', 'hop tac xa',
+    ];
+
+    /**
+     * Strong non-agronomy topic keywords (ASCII-normalized) used to detect topic switches
+     * and prevent agricultural RAG from firing on general-knowledge / coding / math queries.
+     *
+     * @var array<int, string>
+     */
+    private const NON_AGRONOMY_KEYWORDS = [
+        'react', 'reactjs', 'vue', 'vuejs', 'angular', 'nextjs', 'javascript', 'typescript',
+        'python', 'java', 'php', 'laravel', 'nodejs', 'html', 'css', 'tailwind', 'sql',
+        'mysql', 'mongodb', 'docker', 'kubernetes', 'git', 'github', 'linux', 'windows',
+        'lap trinh', 'viet code', 'doan code', 'code c', 'ngon ngu c', 'c++', 'c#', 'golang',
+        'thuat toan', 'cau truc du lieu', 'frontend', 'backend', 'fullstack', 'phan mem',
+        'bai tap', 'toan hoc', 'giai toan', 'phuong trinh', 'bat phuong trinh', 'tich phan',
+        'dao ham', 'hinh hoc', 'xac suat', 'thong ke toan', 'so nguyen to', 'chia het',
+        'bang bao nhieu', 'bang may', 'tinh tong', 'tinh giup phep', 'dich sang', 'dich cau',
+        'tieng anh', 'tieng nhat', 'tieng trung', 'tieng han', 'translate', 'english',
+        'thu do', 'hanh tinh', 'lich su the gioi', 'vat ly', 'cong thuc nau an', 'nau mon',
+        'ban la ai', 'ban ten gi', 'ban lam duoc gi', 'ke chuyen', 'lam tho', 'viet email',
+        'viet don', 'sua ngu phap', 'tom tat van ban',
+    ];
+
+    /**
+     * Retrieve ranked agronomic context and verified citations ONLY when user intent needs agronomy RAG.
+     *
+     * @param array{
+     *   history?: array<int, array{question?: string, summary?: string}>,
+     *   hasImage?: bool,
+     *   hasWorkspaceContext?: bool
+     * } $options
      * @return array{
+     *   usedRag: bool,
+     *   domain: 'agronomy'|'general',
      *   groundingText: string,
      *   resolvedCropName: string,
      *   sources: array<int, array<string, string>>,
@@ -67,13 +111,19 @@ class MekaRagRetriever
      *   intents: array<int, string>
      * }
      */
-    public static function retrieve(string $cropName, string $question, string $categoryKey = 'other'): array
-    {
+    public static function retrieve(
+        string $cropName,
+        string $question,
+        string $categoryKey = 'other',
+        array $options = []
+    ): array {
         $cleanQuestion = trim($question);
         $cleanCrop = trim($cropName);
 
         if (SouthernAgronomyKnowledgeBase::isPureGreeting(mb_strtolower($cleanQuestion))) {
             return [
+                'usedRag' => false,
+                'domain' => 'general',
                 'groundingText' => '',
                 'resolvedCropName' => $cleanCrop !== '' ? $cleanCrop : 'Cây trồng Nam Bộ',
                 'sources' => [],
@@ -87,16 +137,59 @@ class MekaRagRetriever
         $cropAscii = self::normalizeAscii($cleanCrop);
         $intents = self::detectIntents($questionAscii);
         $queryTokens = self::extractSearchTokens($questionAscii);
+        $history = is_array($options['history'] ?? null) ? $options['history'] : [];
 
-        // 1. Resolve published MySQL crop: QUESTION ALWAYS HAS PRIORITY OVER SIDEBAR FILTER
+        // 1. Detect explicit crop or agronomy intent directly in the user's question
         $matchedFromQuestion = self::findPublishedCropInText($questionAscii);
         $staticCropMentionedInQuestion = SouthernAgronomyKnowledgeBase::findMatchingProfileKey($cleanQuestion);
+        $hasExplicitAgronomy = $matchedFromQuestion instanceof Crop
+            || $staticCropMentionedInQuestion !== null
+            || count($intents) > 0
+            || self::containsAnyKeyword($questionAscii, self::GENERAL_AGRONOMY_TERMS);
 
+        $hasStrongNonAgronomy = self::hasStrongNonAgronomySignal($questionAscii, $cleanQuestion);
+
+        // 2. Evaluate contextual follow-up & crop inheritance from recent conversation history
+        $inheritedCropFromHistory = null;
+        $inheritedStaticCropFromHistory = null;
+        $isAgronomyFollowUp = false;
+
+        if (! $hasStrongNonAgronomy && count($history) > 0) {
+            $followUp = self::inspectAgronomyFollowUp($questionAscii, $history);
+            if ($followUp['isAgronomy']) {
+                $inheritedCropFromHistory = $followUp['matchedMySqlCrop'];
+                $inheritedStaticCropFromHistory = $followUp['staticCropText'];
+                if (! $hasExplicitAgronomy) {
+                    $isAgronomyFollowUp = true;
+                    if (count($followUp['intents']) > 0) {
+                        $intents = $followUp['intents'];
+                    }
+                }
+            }
+        }
+
+        // 3. Do NOT trigger agronomy RAG for general-knowledge / coding / math / non-agronomy image questions
+        //    even if cropName, workspace_context, or an image attachment is present on the page.
+        if (! $hasExplicitAgronomy && ! $isAgronomyFollowUp) {
+            return [
+                'usedRag' => false,
+                'domain' => 'general',
+                'groundingText' => '',
+                'resolvedCropName' => '',
+                'sources' => [],
+                'matchedMySqlCrop' => null,
+                'chunkCount' => 0,
+                'intents' => [],
+            ];
+        }
+
+        // 4. Resolve published MySQL crop: QUESTION priority > conversation follow-up crop > page crop filter
         $matchedMySqlCrop = null;
         if ($matchedFromQuestion instanceof Crop) {
             $matchedMySqlCrop = $matchedFromQuestion;
+        } elseif ($inheritedCropFromHistory instanceof Crop) {
+            $matchedMySqlCrop = $inheritedCropFromHistory;
         } elseif ($staticCropMentionedInQuestion === null && $cropAscii !== '' && $cropAscii !== self::normalizeAscii('Cây trồng Nam Bộ')) {
-            // Only fall back to sidebar filter cropName if the user question did NOT mention another crop
             $matchedMySqlCrop = self::findPublishedCropInText($cropAscii);
         }
 
@@ -105,7 +198,7 @@ class MekaRagRetriever
         $chunkCount = 0;
         $resolvedCropName = $cleanCrop !== '' ? $cleanCrop : 'Cây trồng Nam Bộ';
 
-        // 2. Build ranked MySQL chunks when a published crop is matched
+        // 5. Build ranked MySQL chunks when a published crop is matched
         if ($matchedMySqlCrop instanceof Crop) {
             $resolvedCropName = (string) $matchedMySqlCrop->common_name;
             $mysqlBuild = self::assembleMySqlCropChunks($matchedMySqlCrop, $queryTokens, $intents);
@@ -115,8 +208,11 @@ class MekaRagRetriever
             }
             $sources = self::mapCropSources($matchedMySqlCrop);
         } else {
-            // 3. Fallback to SouthernAgronomyKnowledgeBase static profile when crop is not yet seeded in MySQL
-            $staticProfile = SouthernAgronomyKnowledgeBase::buildCropProfileOnly($cleanCrop, $cleanQuestion);
+            // 6. Fallback to SouthernAgronomyKnowledgeBase static profile when crop is not yet seeded in MySQL
+            $fallbackQuestion = $inheritedStaticCropFromHistory !== null
+                ? $cleanQuestion . ' ' . $inheritedStaticCropFromHistory
+                : $cleanQuestion;
+            $staticProfile = SouthernAgronomyKnowledgeBase::buildCropProfileOnly($cleanCrop, $fallbackQuestion);
             if ($staticProfile['content'] !== '') {
                 $blocks[] = $staticProfile['content'];
                 $chunkCount++;
@@ -126,7 +222,7 @@ class MekaRagRetriever
             }
         }
 
-        // 4. Append regional hazard grounding (salinity intrusion, flood/acid-sulfate soil) when relevant
+        // 7. Append regional hazard grounding (salinity intrusion, flood/acid-sulfate soil) when relevant
         $hazardBlock = SouthernAgronomyKnowledgeBase::buildRegionalHazardBlock(mb_strtolower($cleanQuestion));
         if ($hazardBlock !== '') {
             $blocks[] = $hazardBlock;
@@ -142,6 +238,8 @@ class MekaRagRetriever
         }
 
         return [
+            'usedRag' => true,
+            'domain' => 'agronomy',
             'groundingText' => $assembled,
             'resolvedCropName' => $resolvedCropName,
             'sources' => $sources,
@@ -149,6 +247,105 @@ class MekaRagRetriever
             'chunkCount' => $chunkCount,
             'intents' => $intents,
         ];
+    }
+
+    /**
+     * Detect strong non-agronomy questions (programming, math, study, translation, daily life, self-intro).
+     */
+    private static function hasStrongNonAgronomySignal(string $questionAscii, string $cleanQuestion): bool
+    {
+        if (self::containsAnyKeyword($questionAscii, self::NON_AGRONOMY_KEYWORDS)) {
+            return true;
+        }
+
+        // Standalone arithmetic expressions such as "25 * 48", "25 x 48", "120 / 4", "15 + 37"
+        if (preg_match('/\b\d+(?:[.,]\d+)?\s*(?:[\*x×÷\/+\-=])\s*\d+(?:[.,]\d+)?\b/u', $cleanQuestion)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Evaluate whether an ambiguous follow-up message continues an immediately preceding agronomy turn.
+     *
+     * @param array<int, array{question?: string, summary?: string}> $history
+     * @return array{isAgronomy: bool, matchedMySqlCrop: ?Crop, staticCropText: ?string, intents: array<int, string>}
+     */
+    private static function inspectAgronomyFollowUp(string $questionAscii, array $history): array
+    {
+        $lastTurn = end($history);
+        if (! is_array($lastTurn)) {
+            return ['isAgronomy' => false, 'matchedMySqlCrop' => null, 'staticCropText' => null, 'intents' => []];
+        }
+
+        $lastQuestion = trim((string) ($lastTurn['question'] ?? ''));
+        $lastSummary = trim((string) ($lastTurn['summary'] ?? ''));
+        $lastCombined = trim($lastQuestion . ' ' . $lastSummary);
+        if ($lastCombined === '') {
+            return ['isAgronomy' => false, 'matchedMySqlCrop' => null, 'staticCropText' => null, 'intents' => []];
+        }
+
+        $lastAscii = self::normalizeAscii($lastCombined);
+        $lastQuestionAscii = self::normalizeAscii($lastQuestion);
+
+        // If the previous turn itself was clearly non-agronomy (e.g., coding/math), do NOT treat follow-up as agronomy
+        if (
+            self::hasStrongNonAgronomySignal($lastQuestionAscii, $lastQuestion)
+            && ! self::containsAnyKeyword($lastQuestionAscii, self::GENERAL_AGRONOMY_TERMS)
+            && self::findPublishedCropInText($lastQuestionAscii) === null
+        ) {
+            return ['isAgronomy' => false, 'matchedMySqlCrop' => null, 'staticCropText' => null, 'intents' => []];
+        }
+
+        $lastCrop = self::findPublishedCropInText($lastAscii);
+        $lastStaticKey = SouthernAgronomyKnowledgeBase::findMatchingProfileKey($lastCombined);
+        $lastIntents = self::detectIntents($lastAscii);
+        $lastWasAgronomy = $lastCrop instanceof Crop
+            || $lastStaticKey !== null
+            || count($lastIntents) > 0
+            || self::containsAnyKeyword($lastAscii, self::GENERAL_AGRONOMY_TERMS);
+
+        if (! $lastWasAgronomy) {
+            return ['isAgronomy' => false, 'matchedMySqlCrop' => null, 'staticCropText' => null, 'intents' => []];
+        }
+
+        // Confirm current message looks like a contextual continuation (not a random long unrelated paragraph)
+        $wordCount = count(array_filter(explode(' ', trim($questionAscii))));
+        $hasContinuationCue = self::containsAnyKeyword($questionAscii, [
+            'thi sao', 'con neu', 'neu', 'vay thi', 'tiep theo', 'con gi', 'them gi',
+            'co nen', 'xu ly', 'phong', 'tri', 'khi nao', 'bao lau', 'bao nhieu',
+            'keo dai', 'troi nang', 'nang nong', 'gio lon', 'suong muoi', 'cach lam',
+            'cu the', 'chi tiet', 'giai thich them', 'luu y', 'khac phuc',
+        ]);
+
+        if (! $hasContinuationCue && $wordCount > 14) {
+            return ['isAgronomy' => false, 'matchedMySqlCrop' => null, 'staticCropText' => null, 'intents' => []];
+        }
+
+        return [
+            'isAgronomy' => true,
+            'matchedMySqlCrop' => $lastCrop,
+            'staticCropText' => $lastStaticKey !== null ? $lastQuestion : null,
+            'intents' => $lastIntents,
+        ];
+    }
+
+    /**
+     * @param array<int, string> $keywords
+     */
+    private static function containsAnyKeyword(string $haystackAscii, array $keywords): bool
+    {
+        foreach ($keywords as $kw) {
+            if ($kw === '') {
+                continue;
+            }
+            if (preg_match('/(?<![a-z0-9])' . preg_quote($kw, '/') . '(?![a-z0-9])/i', $haystackAscii) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

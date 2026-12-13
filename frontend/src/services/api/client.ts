@@ -68,10 +68,11 @@ apiClient.interceptors.response.use(
 )
 
 let inFlightCsrfPromise: Promise<void> | null = null
+let csrfBootstrapped = false
 
 export async function ensureCsrfCookie(force = false): Promise<void> {
   if (typeof document === 'undefined') return
-  if (!force && document.cookie.includes('XSRF-TOKEN=')) return
+  if (!force && csrfBootstrapped && document.cookie.includes('XSRF-TOKEN=')) return
 
   if (!inFlightCsrfPromise) {
     inFlightCsrfPromise = axios
@@ -81,7 +82,9 @@ export async function ensureCsrfCookie(force = false): Promise<void> {
           Accept: 'application/json',
         },
       })
-      .then(() => undefined)
+      .then(() => {
+        csrfBootstrapped = true
+      })
       .finally(() => {
         inFlightCsrfPromise = null
       })

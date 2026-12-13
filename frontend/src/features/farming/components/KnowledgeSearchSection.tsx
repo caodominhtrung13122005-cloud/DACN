@@ -11,7 +11,7 @@ import {
   Search,
   X,
 } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useMekaAiChat } from '../../meka-ai/MekaAiChatContext'
 import { CROP_CATEGORIES } from '../../../data/farming/categories'
 import {
   findMergedCropBySlug,
@@ -49,7 +49,6 @@ export interface KnowledgeSearchSectionProps {
 const INITIAL_VISIBLE_COUNT = 6
 const LOAD_MORE_STEP = 6
 const EMPTY_PUBLIC_CROPS: PublicCrop[] = []
-const AI_NAVIGATION_STORAGE_KEY = 'mekagreen_ai_navigation_contract'
 const QUICK_SEARCH_CROPS = ['Xoài', 'Sầu riêng', 'Bưởi'] as const
 
 /**
@@ -73,7 +72,7 @@ export function KnowledgeSearchSection({
   onSearchChange,
   searchInputRef,
 }: KnowledgeSearchSectionProps) {
-  const navigate = useNavigate()
+  const { openChatWithPrompt } = useMekaAiChat()
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_COUNT)
   const [internalSelectedSlug, setInternalSelectedSlug] = useState<string | null>(null)
   const [selectedTopic, setSelectedTopic] =
@@ -185,17 +184,11 @@ export function KnowledgeSearchSection({
   }
 
   const handleAskAiClick = (contract: FarmingAiNavigationContract) => {
-    try {
-      if (typeof window !== 'undefined' && window.sessionStorage) {
-        window.sessionStorage.setItem(
-          AI_NAVIGATION_STORAGE_KEY,
-          JSON.stringify(contract)
-        )
-      }
-    } catch {
-      // Ignore storage quota errors
-    }
-    navigate(contract.targetUrl)
+    openChatWithPrompt({
+      cropName: contract.cropName,
+      cropSlug: contract.cropSlug,
+      prompt: contract.cleanPrompt,
+    })
   }
 
   const matchingCrops = useMemo(() => {

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { Sprout } from 'lucide-react'
+import { useMekaAiChat } from '../../features/meka-ai/MekaAiChatContext'
 
 /**
  * PublicFooter — Forest Green Agritech Theme (#063D2C)
@@ -10,6 +11,8 @@ import { Sprout } from 'lucide-react'
  * - Clear contrast for WCAG AA compliance
  */
 export function PublicFooter() {
+  const { openChat } = useMekaAiChat()
+
   return (
     <footer
       className="bg-[#063D2C] text-[#F1F5F9] border-t border-emerald-800/40 pt-12 sm:pt-14 pb-8 relative overflow-hidden"
@@ -84,13 +87,14 @@ export function PublicFooter() {
                 </Link>
               </li>
               <li>
-                <Link
-                  to="/farming-solutions/ai"
-                  className="text-stone-200/90 hover:text-white transition-colors flex items-center gap-1.5 group"
+                <button
+                  type="button"
+                  onClick={openChat}
+                  className="text-stone-200/90 hover:text-white transition-colors flex items-center gap-1.5 group cursor-pointer"
                 >
                   <span className="text-[#B4E878] text-[10px] group-hover:translate-x-0.5 transition-transform">›</span>
                   <span>Meka AI</span>
-                </Link>
+                </button>
               </li>
               <li>
                 <Link

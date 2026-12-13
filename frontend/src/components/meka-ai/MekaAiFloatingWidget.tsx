@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import {
   BookOpen,
   ChevronDown,
@@ -7,11 +7,12 @@ import {
   ExternalLink,
   History,
   ImagePlus,
-  Maximize2,
-  Minimize2,
+  Info,
+  Loader2,
   Plus,
   RefreshCw,
   Send,
+  Trash2,
   X,
 } from 'lucide-react'
 import { useAuth } from '../../features/auth'
@@ -20,11 +21,13 @@ import {
   encodeCropImageToDataUrl,
   MEKA_AI_MAX_QUESTION_CHARS,
 } from '../../services/api/aiAssistantService'
+import { ensureCsrfCookie } from '../../services/api/client'
 import { productionAreaService } from '../../services/api/productionAreaService'
 import { cropSeasonService } from '../../services/api/cropSeasonService'
 import { buyerDemandService } from '../../services/api/buyerDemandService'
 import type { ProductionArea } from '../../types/productionArea'
 import type { ApiBuyerDemand, ApiCropSeason } from '../../features/farming/types/apiContract'
+import { MekaAiMarkdownText } from './MekaAiMarkdownText'
 
 const GUEST_SUGGESTIONS = [
   'Xoài bị thán thư vào mùa mưa phòng trừ thế nào?',
@@ -53,14 +56,16 @@ export function MekaAiFloatingWidget({
   hideClosedTriggerOnDesktop = false,
 }: MekaAiFloatingWidgetProps = {}) {
   const location = useLocation()
-  const navigate = useNavigate()
   const { user, isAuthenticated } = useAuth()
   const {
     isOpen,
-    isExpanded,
     isSending,
     error,
+    errorTone,
+    retryCooldownSeconds,
     draft,
+    pendingImageDataUrl,
+    pendingImageName,
     activeConversationId,
     selectedAreaId,
     selectedSeasonId,
@@ -68,26 +73,28 @@ export function MekaAiFloatingWidget({
     messages,
     recentConversations,
     isLoadingHistory,
+    deletingConversationId,
     setDraft,
+    setPendingImage,
     setSelectedAreaId,
     setSelectedSeasonId,
     setSelectedDemandId,
     closeChat,
     toggleChat,
-    toggleExpanded,
     startNewChat,
     sendMessage,
     retryLastMessage,
     loadSavedConversation,
+    deleteSavedConversation,
     refreshRecentConversations,
     canRetry,
   } = useMekaAiChat()
 
-  const [pendingImageDataUrl, setPendingImageDataUrl] = useState<string | null>(null)
-  const [pendingImageName, setPendingImageName] = useState<string | null>(null)
   const [imageError, setImageError] = useState<string | null>(null)
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
   const [expandedSourceIds, setExpandedSourceIds] = useState<Record<string, boolean>>({})
+  const [sendingElapsedSec, setSendingElapsedSec] = useState(0)
 
   // Lazy role context lists (loaded only when widget opens for Farmer / Buyer)
   const [farmerAreas, setFarmerAreas] = useState<ProductionArea[]>([])
@@ -99,14 +106,25 @@ export function MekaAiFloatingWidget({
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
 
-  const isFullscreenAiRoute = location.pathname === '/farming-solutions/ai'
   const isAdminRoute = location.pathname.startsWith('/admin')
 
-  // Load Farmer/Buyer context options and recent saved conversations lazily on open
+  // Pre-warm CSRF cookie once when widget opens so first Send never hits a 419 retry roundtrip
+  useEffect(() => {
+    if (!isOpen) return
+    void ensureCsrfCookie(false).catch(() => {
+      // Non-blocking: askCropQuestion still retries on 419 if needed
+    })
+  }, [isOpen])
+
+  // Load recent saved conversations once per open (separate from role options to avoid duplicate GET)
   useEffect(() => {
     if (!isOpen || !isAuthenticated || !user || user.status !== 'ACTIVE') return
     void refreshRecentConversations()
+  }, [isOpen, isAuthenticated, user, refreshRecentConversations])
 
+  // Load Farmer/Buyer context options lazily once per signed-in user
+  useEffect(() => {
+    if (!isOpen || !isAuthenticated || !user || user.status !== 'ACTIVE') return
     if (contextLoadedForUser === user.id) return
     let active = true
 
@@ -137,7 +155,7 @@ export function MekaAiFloatingWidget({
     return () => {
       active = false
     }
-  }, [isOpen, isAuthenticated, user, contextLoadedForUser, refreshRecentConversations])
+  }, [isOpen, isAuthenticated, user, contextLoadedForUser])
 
   // Auto-scroll to latest message
   useEffect(() => {
@@ -145,6 +163,29 @@ export function MekaAiFloatingWidget({
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
     }
   }, [isOpen, messages.length, isSending])
+
+  // Auto-resize composer textarea cleanly when typing or receiving prefilled prompts
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el || !isOpen) return
+    el.style.height = 'auto'
+    const maxHeight = 144
+    const nextHeight = Math.min(el.scrollHeight, maxHeight)
+    el.style.height = `${Math.max(46, nextHeight)}px`
+    el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden'
+  }, [draft, isOpen])
+
+  // Progressive loading status so users never think Meka AI froze during longer RAG/image turns
+  useEffect(() => {
+    if (!isSending) return
+    const timer = window.setInterval(() => {
+      setSendingElapsedSec((prev) => prev + 1)
+    }, 1000)
+    return () => {
+      window.clearInterval(timer)
+      setSendingElapsedSec(0)
+    }
+  }, [isSending])
 
   // Escape key collapses open chat widget
   useEffect(() => {
@@ -158,8 +199,8 @@ export function MekaAiFloatingWidget({
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [isOpen, closeChat])
 
-  // Do not render floating widget on fullscreen AI page or Admin portal
-  if (isFullscreenAiRoute || isAdminRoute) {
+  // Do not render floating widget in Admin portal
+  if (isAdminRoute) {
     return null
   }
 
@@ -185,8 +226,7 @@ export function MekaAiFloatingWidget({
     setImageError(null)
     try {
       const dataUrl = await encodeCropImageToDataUrl(file)
-      setPendingImageDataUrl(dataUrl)
-      setPendingImageName(file.name)
+      setPendingImage(dataUrl, file.name)
     } catch (err) {
       setImageError(err instanceof Error ? err.message : 'Không thể đọc tệp ảnh đã chọn.')
     }
@@ -201,20 +241,12 @@ export function MekaAiFloatingWidget({
     const imgName = pendingImageName
 
     setDraft('')
-    setPendingImageDataUrl(null)
-    setPendingImageName(null)
+    setPendingImage(null, null)
     setImageError(null)
     setShowHistoryDrawer(false)
+    setConfirmDeleteId(null)
 
     await sendMessage(textToSend, imgData, imgName)
-  }
-
-  const handleOpenFullscreen = () => {
-    closeChat()
-    const target = activeConversationId
-      ? `/farming-solutions/ai?conversation_id=${activeConversationId}`
-      : '/farming-solutions/ai'
-    navigate(target)
   }
 
   const toggleSources = (msgId: string) => {
@@ -231,28 +263,24 @@ export function MekaAiFloatingWidget({
           role="dialog"
           aria-modal="false"
           aria-label="Cửa sổ trò chuyện Meka AI"
-          className={`fixed sm:static inset-x-2 bottom-2 top-16 sm:inset-auto sm:mb-3 flex flex-col bg-white border border-[#DFE7E2] rounded-2xl shadow-[0_20px_32px_-8px_rgba(6,61,44,0.18),0_8px_12px_-6px_rgba(6,61,44,0.08)] overflow-hidden transition-[width] duration-200 ${
-            isExpanded
-              ? 'sm:w-[520px] sm:h-[min(640px,calc(100vh-110px))]'
-              : 'sm:w-[388px] sm:h-[min(570px,calc(100vh-110px))]'
-          }`}
+          className="fixed sm:static inset-x-2 bottom-2 top-16 sm:inset-auto sm:mb-3 sm:w-[min(520px,calc(100vw-32px))] sm:h-[min(720px,calc(100vh-110px))] flex flex-col bg-white border border-[#DFE7E2] rounded-2xl shadow-[0_20px_32px_-8px_rgba(6,61,44,0.18),0_8px_12px_-6px_rgba(6,61,44,0.08)] overflow-hidden"
         >
           {/* Header (uses scoped --color-brand-dark: #1B5E20 on Public, #063D2C in Portals) */}
-          <header className="h-[60px] px-3.5 bg-[var(--color-brand-dark,#1B5E20)] text-white flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="relative w-9 h-9 rounded-full bg-white ring-2 ring-white/25 overflow-hidden flex items-center justify-center shrink-0">
+          <header className="h-[64px] px-4 bg-[var(--color-brand-dark,#1B5E20)] text-white flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="relative w-10 h-10 rounded-full bg-white ring-2 ring-white/25 overflow-hidden flex items-center justify-center shrink-0">
                 <img
                   src="/images/farming/ai-mascot-left.webp"
                   alt=""
                   aria-hidden="true"
-                  className="w-8 h-8 object-contain translate-y-0.5"
+                  className="w-9 h-9 object-contain translate-y-0.5"
                 />
               </div>
               <div className="min-w-0">
-                <h2 className="font-heading font-bold text-[15px] !text-white leading-tight truncate">
+                <h2 className="font-heading font-bold text-[15.5px] !text-white leading-tight truncate">
                   Meka AI
                 </h2>
-                <p className="text-[11px] !text-emerald-100 leading-tight truncate">
+                <p className="text-[11.5px] !text-emerald-100 leading-tight truncate">
                   {roleSubtitle}
                 </p>
               </div>
@@ -262,7 +290,10 @@ export function MekaAiFloatingWidget({
               {isAuthenticated && user?.status === 'ACTIVE' && (
                 <button
                   type="button"
-                  onClick={() => setShowHistoryDrawer((prev) => !prev)}
+                  onClick={() => {
+                    setConfirmDeleteId(null)
+                    setShowHistoryDrawer((prev) => !prev)
+                  }}
                   title="Lịch sử hội thoại đã lưu"
                   aria-label="Lịch sử hội thoại đã lưu"
                   className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
@@ -276,6 +307,7 @@ export function MekaAiFloatingWidget({
                 type="button"
                 onClick={() => {
                   setShowHistoryDrawer(false)
+                  setConfirmDeleteId(null)
                   startNewChat()
                 }}
                 title="Cuộc trò chuyện mới"
@@ -286,31 +318,9 @@ export function MekaAiFloatingWidget({
               </button>
               <button
                 type="button"
-                onClick={toggleExpanded}
-                title={isExpanded ? 'Thu nhỏ chiều rộng' : 'Mở rộng khung chat'}
-                aria-label={isExpanded ? 'Thu nhỏ chiều rộng' : 'Mở rộng khung chat'}
-                className="hidden sm:flex w-8 h-8 rounded-lg text-emerald-100 hover:bg-white/15 hover:text-white items-center justify-center transition-colors cursor-pointer"
-              >
-                {isExpanded ? (
-                  <Minimize2 className="w-4 h-4" aria-hidden="true" />
-                ) : (
-                  <Maximize2 className="w-4 h-4" aria-hidden="true" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={handleOpenFullscreen}
-                title="Mở chế độ toàn màn hình"
-                aria-label="Mở Meka AI toàn màn hình"
-                className="w-8 h-8 rounded-lg text-emerald-100 hover:bg-white/15 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <ExternalLink className="w-4 h-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
                 onClick={closeChat}
-                title="Thu gọn Meka AI"
-                aria-label="Thu gọn Meka AI"
+                title="Đóng Meka AI"
+                aria-label="Đóng Meka AI"
                 className="w-8 h-8 rounded-lg text-emerald-100 hover:bg-white/15 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
@@ -392,68 +402,126 @@ export function MekaAiFloatingWidget({
                   Chưa có hội thoại nào được lưu trên tài khoản này.
                 </p>
               ) : (
-                <ul className="space-y-1">
-                  {recentConversations.map((conv) => (
-                    <li key={conv.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowHistoryDrawer(false)
-                          void loadSavedConversation(conv.id)
-                        }}
-                        className={`w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer border ${
+                <ul className="space-y-1.5">
+                  {recentConversations.map((conv) => {
+                    const isConfirmingDelete = confirmDeleteId === conv.id
+                    const isDeleting = deletingConversationId === conv.id
+
+                    return (
+                      <li
+                        key={conv.id}
+                        className={`rounded-lg border transition-colors ${
                           activeConversationId === conv.id
-                            ? 'bg-[#E8F5E9] border-[#86EFAC] text-[#1B5E20] font-semibold'
-                            : 'bg-white border-[#E2E8F0] text-[#0F172A] hover:bg-slate-50'
+                            ? 'bg-[#E8F5E9] border-[#86EFAC]'
+                            : 'bg-white border-[#E2E8F0]'
                         }`}
                       >
-                        <div className="truncate">{conv.title || conv.cropName}</div>
-                        <div className="text-[11px] text-[#475569] mt-0.5">
-                          {conv.cropName} · {conv.messageCount} lượt
+                        <div className="flex items-center gap-1 pr-1.5">
+                          <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() => {
+                              setConfirmDeleteId(null)
+                              setShowHistoryDrawer(false)
+                              void loadSavedConversation(conv.id)
+                            }}
+                            className={`flex-1 min-w-0 text-left px-2.5 py-2 text-xs cursor-pointer disabled:opacity-50 ${
+                              activeConversationId === conv.id
+                                ? 'text-[#1B5E20] font-semibold'
+                                : 'text-[#0F172A] hover:text-[#063D2C]'
+                            }`}
+                          >
+                            <div className="truncate">{conv.title || conv.cropName}</div>
+                            <div className="text-[11px] text-[#475569] mt-0.5 truncate">
+                              {conv.cropName} · {conv.messageCount} lượt
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() =>
+                              setConfirmDeleteId((prev) => (prev === conv.id ? null : conv.id))
+                            }
+                            title="Xóa hội thoại"
+                            aria-label={`Xóa hội thoại ${conv.title || conv.cropName}`}
+                            className="w-7 h-7 rounded-md text-[#64748B] hover:text-[#B91C1C] hover:bg-red-50 flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
                         </div>
-                      </button>
-                    </li>
-                  ))}
+
+                        {isConfirmingDelete && (
+                          <div className="px-2.5 py-1.5 border-t border-[#E2E8F0] bg-[#FEF2F2]/70 rounded-b-lg flex items-center justify-between gap-2 text-[11px]">
+                            <span className="text-[#7F1D1D] font-medium">Xóa hội thoại này?</span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={isDeleting}
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2 py-0.5 rounded bg-white border border-[#CBD5E1] text-[#334155] hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+                              >
+                                Hủy
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isDeleting}
+                                onClick={async () => {
+                                  const ok = await deleteSavedConversation(conv.id)
+                                  if (ok) {
+                                    setConfirmDeleteId(null)
+                                  }
+                                }}
+                                className="px-2 py-0.5 rounded bg-[#DC2626] hover:bg-[#B91C1C] text-white font-semibold cursor-pointer disabled:opacity-50"
+                              >
+                                {isDeleting ? 'Đang xóa...' : 'Xóa'}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </li>
+                    )
+                  })}
                 </ul>
               )}
             </div>
           )}
 
           {/* Message List */}
-          <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-3 bg-white">
+          <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 sm:px-5 py-4 space-y-3.5 bg-white">
             {isLoadingHistory ? (
               <div className="py-10 text-center text-sm text-[#475569]">
                 Đang tải hội thoại...
               </div>
             ) : messages.length === 0 ? (
-              <div className="space-y-3 py-1">
-                <div className="p-3.5 rounded-xl bg-[#F5F9F6] border border-[#DFE7E2] flex items-start gap-3 text-sm text-[#334155] leading-relaxed">
-                  <div className="w-11 h-11 rounded-xl bg-white border border-[#DFE7E2] flex items-center justify-center shrink-0 overflow-hidden">
+              <div className="space-y-3.5 py-1">
+                <div className="p-4 rounded-xl bg-[#F5F9F6] border border-[#DFE7E2] flex items-start gap-3.5 text-sm text-[#334155] leading-relaxed">
+                  <div className="w-12 h-12 rounded-xl bg-white border border-[#DFE7E2] flex items-center justify-center shrink-0 overflow-hidden">
                     <img
                       src="/images/farming/ai-mascot-left.webp"
                       alt="Meka AI"
-                      className="w-10 h-10 object-contain translate-y-0.5"
+                      className="w-11 h-11 object-contain translate-y-0.5"
                     />
                   </div>
                   <div className="min-w-0">
-                    <p className="font-semibold text-[#063D2C] mb-0.5">
+                    <p className="font-semibold text-[15px] text-[#063D2C] mb-1">
                       Xin chào, tôi là Meka AI
                     </p>
-                    <p className="text-[12.5px] text-[#52645C] leading-snug">
+                    <p className="text-[13.5px] text-[#52645C] leading-relaxed">
                       Hỏi nhanh kỹ thuật canh tác, độ mặn, sâu bệnh hoặc gửi ảnh cây trồng để tra cứu theo dữ liệu MEKAGREEN.
                     </p>
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <p className="text-xs font-semibold text-[#52645C]">Gợi ý câu hỏi nhanh:</p>
+                <div className="space-y-2">
+                  <p className="text-[12.5px] font-semibold text-[#52645C]">Gợi ý câu hỏi nhanh:</p>
                   {suggestions.map((q) => (
                     <button
                       key={q}
                       type="button"
                       disabled={isSending}
                       onClick={() => void sendMessage(q)}
-                      className="w-full text-left px-3 py-2.5 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F2FAF5] hover:border-[var(--color-brand-primary,#2E7D32)] text-[13px] text-[#172B24] transition-colors cursor-pointer disabled:opacity-50"
+                      className="w-full text-left px-3.5 py-3 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F2FAF5] hover:border-[var(--color-brand-primary,#2E7D32)] text-[14px] leading-snug text-[#172B24] transition-colors cursor-pointer disabled:opacity-50"
                     >
                       {q}
                     </button>
@@ -472,26 +540,30 @@ export function MekaAiFloatingWidget({
                     className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
                   >
                     <div
-                      className={`max-w-[90%] rounded-xl px-3.5 py-2.5 text-[14px] leading-relaxed ${
+                      className={`max-w-[92%] min-w-0 break-words rounded-xl px-4 py-3 text-[14.5px] sm:text-[15px] leading-[1.65] ${
                         isUser
                           ? 'bg-[#E8F5E9] text-[#0F172A] border border-[#BBF7D0]'
                           : 'bg-[#FAFAF7] text-[#0F172A] border border-[#E2E8F0]'
                       }`}
                     >
                       {msg.imageName && (
-                        <div className="text-xs text-[#1B5E20] font-medium mb-1">
+                        <div className="text-[12.5px] text-[#1B5E20] font-medium mb-1.5">
                           Ảnh đính kèm: {msg.imageName}
                         </div>
                       )}
 
-                      <p className="whitespace-pre-line">{msg.text}</p>
+                      {isUser ? (
+                        <p className="whitespace-pre-line">{msg.text}</p>
+                      ) : (
+                        <MekaAiMarkdownText text={msg.text} />
+                      )}
 
                       {!isUser && msg.careRecommendations && msg.careRecommendations.length > 0 && (
-                        <div className="mt-2 pt-2 border-t border-[#E2E8F0]">
-                          <p className="text-xs font-semibold text-[#1B5E20] mb-1">
+                        <div className="mt-3 pt-2.5 border-t border-[#E2E8F0]">
+                          <p className="text-[13px] font-semibold text-[#1B5E20] mb-1.5">
                             Hướng xử lý khuyến nghị:
                           </p>
-                          <ul className="list-disc pl-4 space-y-1 text-[13px] text-[#334155]">
+                          <ul className="list-disc pl-5 space-y-1.5 text-[14px] leading-[1.6] text-[#334155]">
                             {msg.careRecommendations.map((item, idx) => (
                               <li key={idx}>{item}</li>
                             ))}
@@ -500,11 +572,11 @@ export function MekaAiFloatingWidget({
                       )}
 
                       {!isUser && msg.preventionMeasures && msg.preventionMeasures.length > 0 && (
-                        <div className="mt-2 pt-2 border-t border-[#E2E8F0]">
-                          <p className="text-xs font-semibold text-[#334155] mb-1">
+                        <div className="mt-3 pt-2.5 border-t border-[#E2E8F0]">
+                          <p className="text-[13px] font-semibold text-[#334155] mb-1.5">
                             Biện pháp phòng ngừa:
                           </p>
-                          <ul className="list-disc pl-4 space-y-1 text-[13px] text-[#334155]">
+                          <ul className="list-disc pl-5 space-y-1.5 text-[14px] leading-[1.6] text-[#334155]">
                             {msg.preventionMeasures.map((item, idx) => (
                               <li key={idx}>{item}</li>
                             ))}
@@ -513,37 +585,39 @@ export function MekaAiFloatingWidget({
                       )}
 
                       {!isUser && msg.safetyDisclaimer && (
-                        <p className="mt-2 pt-2 border-t border-[#E2E8F0] text-xs text-[#475569]">
+                        <p className="mt-3 pt-2.5 border-t border-[#E2E8F0] text-[13px] leading-relaxed text-[#475569]">
                           <span className="font-semibold text-[#334155]">Lưu ý: </span>
                           {msg.safetyDisclaimer}
                         </p>
                       )}
 
                       {!isUser && hasSources && msg.sources && (
-                        <div className="mt-2 pt-2 border-t border-[#E2E8F0]">
+                        <div className="mt-3 pt-2.5 border-t border-[#E2E8F0]">
                           <button
                             type="button"
                             onClick={() => toggleSources(msg.id)}
-                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2E7D32] hover:text-[#1B5E20] cursor-pointer"
+                            className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#2E7D32] hover:text-[#1B5E20] cursor-pointer"
                           >
-                            <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                            <BookOpen className="w-4 h-4" aria-hidden="true" />
                             <span>Nguồn tài liệu ({msg.sources.length})</span>
                             {sourcesOpen ? (
-                              <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                              <ChevronUp className="w-4 h-4" aria-hidden="true" />
                             ) : (
-                              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                              <ChevronDown className="w-4 h-4" aria-hidden="true" />
                             )}
                           </button>
 
                           {sourcesOpen && (
-                            <ul className="mt-1.5 space-y-1.5 text-xs text-[#334155]">
+                            <ul className="mt-2 space-y-2 text-[13px] text-[#334155]">
                               {msg.sources.map((src) => (
                                 <li
                                   key={src.id}
-                                  className="p-2 rounded-lg bg-white border border-[#E2E8F0]"
+                                  className="p-2.5 rounded-lg bg-white border border-[#DCE5DF] space-y-0.5"
                                 >
-                                  <div className="font-semibold text-[#0F172A]">{src.title}</div>
-                                  <div className="text-[11px] text-[#475569] mt-0.5">
+                                  <div className="font-semibold text-[#0F172A] leading-snug">
+                                    {src.title}
+                                  </div>
+                                  <div className="text-[12px] text-[#475569]">
                                     {src.organization}
                                     {src.legalDecisionNo ? ` · ${src.legalDecisionNo}` : ''}
                                   </div>
@@ -552,10 +626,10 @@ export function MekaAiFloatingWidget({
                                       href={src.url}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1 text-[11px] text-[#2E7D32] hover:underline mt-0.5"
+                                      className="inline-flex items-center gap-1 text-[12px] font-medium text-[#2E7D32] hover:underline pt-0.5"
                                     >
                                       Xem nguồn
-                                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                                     </a>
                                   )}
                                 </li>
@@ -572,26 +646,60 @@ export function MekaAiFloatingWidget({
 
             {isSending && (
               <div className="flex items-start">
-                <div className="rounded-xl px-3.5 py-2.5 bg-[#FAFAF7] border border-[#E2E8F0] text-[13px] text-[#475569]">
-                  Meka AI đang tra cứu tài liệu nông học...
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="rounded-xl px-4 py-3 bg-[#F5F9F6] border border-[#D5E2DB] text-[13.5px] leading-relaxed text-[#334155] inline-flex items-center gap-2.5"
+                >
+                  <Loader2 className="w-4 h-4 text-[#087F5B] animate-spin shrink-0" aria-hidden="true" />
+                  <span>
+                    {sendingElapsedSec >= 8
+                      ? 'Phản hồi đang mất nhiều thời gian hơn bình thường, vui lòng chờ thêm giây lát...'
+                      : sendingElapsedSec >= 3
+                        ? 'Meka AI đang tổng hợp thông tin chi tiết...'
+                        : 'Meka AI đang soạn câu trả lời...'}
+                  </span>
                 </div>
               </div>
             )}
 
             {error && (
-              <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FCA5A5] text-xs text-[#991B1B] flex items-start justify-between gap-2">
-                <span>{error}</span>
-                {canRetry && (
-                  <button
-                    type="button"
-                    disabled={isSending}
-                    onClick={() => void retryLastMessage()}
-                    className="inline-flex items-center gap-1 font-semibold text-[#991B1B] hover:underline shrink-0 cursor-pointer"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                    Thử lại
-                  </button>
-                )}
+              <div
+                role={errorTone === 'notice' ? 'status' : 'alert'}
+                data-testid="meka-ai-status-notice"
+                data-tone={errorTone}
+                className={`p-3.5 rounded-xl border text-[13.5px] leading-relaxed flex flex-col gap-2.5 ${
+                  errorTone === 'notice'
+                    ? 'bg-[#F5F9F6] border-[#D5E2DB] text-[#334155]'
+                    : 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  <Info
+                    className={`w-4 h-4 shrink-0 mt-1 ${
+                      errorTone === 'notice' ? 'text-[#087F5B]' : 'text-[#D97706]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>{error}</span>
+                </div>
+                {canRetry ? (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      disabled={isSending}
+                      onClick={() => void retryLastMessage()}
+                      className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#063D2C] bg-white border border-[#CBD5E1] hover:bg-[#F8FAFC] px-3 py-1.5 rounded-lg shrink-0 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                      Thử lại
+                    </button>
+                  </div>
+                ) : retryCooldownSeconds > 0 ? (
+                  <div className="text-[12px] text-[#64748B] text-right">
+                    Có thể thử lại sau {retryCooldownSeconds} giây
+                  </div>
+                ) : null}
               </div>
             )}
 
@@ -601,30 +709,29 @@ export function MekaAiFloatingWidget({
           {/* Composer */}
           <form
             onSubmit={(e) => void handleSubmit(e)}
-            className="p-3 bg-[#FAFAF7] border-t border-[#CBD5E1] space-y-2 shrink-0"
+            className="p-3.5 bg-[#FAFAF7] border-t border-[#CBD5E1] space-y-2 shrink-0"
           >
             {pendingImageName && (
-              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#E8F5E9] border border-[#86EFAC] text-xs text-[#166534]">
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#E8F5E9] border border-[#86EFAC] text-[13px] text-[#166534]">
                 <span className="truncate">Ảnh đính kèm: {pendingImageName}</span>
                 <button
                   type="button"
                   onClick={() => {
-                    setPendingImageDataUrl(null)
-                    setPendingImageName(null)
+                    setPendingImage(null, null)
                   }}
                   aria-label="Xóa ảnh đính kèm"
                   className="text-[#166534] hover:text-[#0F172A] cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
             )}
 
             {imageError && (
-              <p className="text-xs text-[#991B1B]">{imageError}</p>
+              <p className="text-[13px] text-[#991B1B]">{imageError}</p>
             )}
 
-            <div className="flex items-end gap-2">
+            <div className="flex items-end gap-2.5">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -638,14 +745,15 @@ export function MekaAiFloatingWidget({
                 onClick={() => fileInputRef.current?.click()}
                 title="Đính kèm ảnh cây trồng (tối đa 4 MB)"
                 aria-label="Đính kèm ảnh cây trồng"
-                className="w-10 h-10 rounded-lg bg-white border border-[#CBD5E1] hover:border-[#2E7D32] text-[#334155] hover:text-[#2E7D32] flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                className="w-11 h-11 rounded-xl bg-white border border-[#CBD5E1] hover:border-[#2E7D32] text-[#334155] hover:text-[#2E7D32] flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-50"
               >
-                <ImagePlus className="w-4 h-4" aria-hidden="true" />
+                <ImagePlus className="w-[18px] h-[18px]" aria-hidden="true" />
               </button>
 
               <textarea
                 ref={textareaRef}
                 rows={1}
+                lang="vi"
                 maxLength={MEKA_AI_MAX_QUESTION_CHARS}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
@@ -657,16 +765,16 @@ export function MekaAiFloatingWidget({
                 }}
                 placeholder="Nhập câu hỏi cho Meka AI..."
                 aria-label="Nội dung câu hỏi cho Meka AI"
-                className="flex-1 min-h-[40px] max-h-[96px] px-3 py-2 text-sm bg-white border border-[var(--color-border-control,#94A3B8)] rounded-lg text-[var(--color-text-primary,#0F172A)] placeholder:text-[#64748B] focus:outline-none focus:border-[var(--color-brand-primary,#2E7D32)] resize-none overflow-hidden"
+                className="flex-1 min-h-[46px] max-h-[144px] px-4 py-2.5 text-[14.5px] leading-[1.45] bg-white border border-[var(--color-border-control,#94A3B8)] rounded-xl text-[var(--color-text-primary,#0F172A)] placeholder:text-[#64748B] focus:outline-none focus:border-[var(--color-brand-primary,#2E7D32)] resize-none overflow-y-auto"
               />
 
               <button
                 type="submit"
                 disabled={isSending || (!draft.trim() && !pendingImageDataUrl)}
                 aria-label="Gửi câu hỏi tới Meka AI"
-                className="w-10 h-10 rounded-lg bg-[var(--color-brand-primary,#2E7D32)] hover:bg-[var(--color-brand-primary-hover,#1B5E20)] disabled:bg-[#94A3B8] text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                className="w-11 h-11 rounded-xl bg-[var(--color-brand-primary,#2E7D32)] hover:bg-[var(--color-brand-primary-hover,#1B5E20)] disabled:bg-[#94A3B8] text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:cursor-not-allowed"
               >
-                <Send className="w-4 h-4" aria-hidden="true" />
+                <Send className="w-[18px] h-[18px]" aria-hidden="true" />
               </button>
             </div>
           </form>

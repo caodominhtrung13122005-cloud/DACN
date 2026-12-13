@@ -25,6 +25,8 @@ import {
   WorkspaceTabs,
 } from '../ui'
 
+import { buildCleanFarmingAiPrompt } from '../../../data/farming/cropCatalog'
+import { useMekaAiChat } from '../../meka-ai/MekaAiChatContext'
 import { GrowthStageTimeline } from './GrowthStageTimeline'
 import { CropIssuesViewer } from './CropIssuesViewer'
 import { KnowledgeSourceViewer } from './KnowledgeSourceViewer'
@@ -100,13 +102,20 @@ export function CropDetailWorkspace({
       ? crop.commonIssues!.length
       : stageDerivedIssues.length
 
-  const buildMekaAiUrl = (topic: 'planting_care' | 'pests_diseases') => {
-    const params = new URLSearchParams({
-      cropSlug: crop.slug,
+  const { openChatWithPrompt } = useMekaAiChat()
+
+  const handleAskMekaAi = (
+    topic: 'planting_care' | 'pests_diseases',
+    issueTitle?: string
+  ) => {
+    const prompt = issueTitle
+      ? `Cách nhận biết và phòng ngừa an toàn "${issueTitle}" trên cây ${crop.commonName} tại Nam Bộ?`
+      : buildCleanFarmingAiPrompt(crop.commonName, topic)
+    openChatWithPrompt({
       cropName: crop.commonName,
-      selectedTopic: topic,
+      cropSlug: crop.slug,
+      prompt,
     })
-    return `/farming-solutions/ai?${params.toString()}`
   }
 
   return (
@@ -146,14 +155,15 @@ export function CropDetailWorkspace({
               <Sprout className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
               <span>Công cụ nông vụ</span>
             </Link>
-            <Link
-              to={buildMekaAiUrl('planting_care')}
+            <button
+              type="button"
+              onClick={() => handleAskMekaAi('planting_care')}
               data-testid="crop-detail-ask-ai-btn"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#087F5B] hover:bg-[#063D2C] text-white text-xs sm:text-sm font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#087F5B] hover:bg-[#063D2C] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
             >
               <MessageSquareText className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Hỏi Meka AI</span>
-            </Link>
+            </button>
             {onBack && (
               <WorkspaceButton
                 variant="secondary"
@@ -499,13 +509,14 @@ export function CropDetailWorkspace({
                       <span className="text-[11px] text-slate-500">
                         Tham khảo thêm chẩn đoán &amp; IPM
                       </span>
-                      <Link
-                        to={buildMekaAiUrl('pests_diseases')}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#087F5B] hover:text-[#063D2C]"
+                      <button
+                        type="button"
+                        onClick={() => handleAskMekaAi('pests_diseases', issue.name)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#087F5B] hover:text-[#063D2C] cursor-pointer"
                       >
                         <span>Hỏi Meka AI</span>
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                      </Link>
+                      </button>
                     </div>
                   </div>
                 ))}

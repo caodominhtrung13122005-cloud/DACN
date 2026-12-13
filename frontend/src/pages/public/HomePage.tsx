@@ -276,7 +276,7 @@ export function HomePage() {
           Card 01: Quản lý vùng trồng và mùa vụ (/farming-solutions)
           Card 02: Kết nối nguồn cung nông sản (/output-support - Đang phát triển)
           Card 03: Bản đồ nông nghiệp Nam Bộ (/map - Ảnh tĩnh trên cao, NO Leaflet embed)
-          Card 04: Meka AI (/farming-solutions/ai - Đang phát triển)
+          Card 04: Meka AI (Mở Floating Widget Meka AI trực tiếp)
           ========================================================================= */}
       <SolutionsCarouselSection />
 
