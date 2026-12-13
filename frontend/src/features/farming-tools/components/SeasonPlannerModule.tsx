@@ -9,10 +9,12 @@ import {
   HelpCircle,
   MapPin,
   Plus,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
 import { useToast } from '../../../components/ui'
+import { useMekaAiChat } from '../../meka-ai/MekaAiChatContext'
 import type { ApiPublicCrop } from '../../farming/types/apiContract'
 import { farmerPortalService } from '../../../services/api/farmerPortalService'
 import type { PublicCropDetailApiResponse } from '../../../services/api/cropLibraryService'
@@ -28,12 +30,17 @@ import {
   removeCustomSeasonTask,
   toggleReminderItem,
   updateMilestoneDateOverride,
-  type CustomSeasonTaskInput,
   type ReminderChecklistItem,
   type SeasonCycleMode,
 } from '../calculators'
-import type { FarmingToolsWorkspaceState } from '../workspaceState'
+import {
+  buildWorkspaceMekaAiPrompt,
+  type DerivedWorkspaceOverview,
+  type FarmingToolsWorkspaceState,
+  type WorkspaceSeasonDraft,
+} from '../workspaceState'
 import type { FarmingToolKey } from './FarmingToolsBanner'
+import { CrossToolConditionNotice } from './CrossToolConditionNotice'
 import {
   ECOSYSTEM_PHOTOS,
   buildCropLibraryUrl,
@@ -55,11 +62,13 @@ const CYCLE_MODE_LABELS: Record<SeasonCycleMode, string> = {
 
 interface SeasonPlannerModuleProps {
   workspace: FarmingToolsWorkspaceState
+  overview: DerivedWorkspaceOverview
   selectedPublishedCrop: ApiPublicCrop | null
   selectedCropDetail: PublicCropDetailApiResponse | null
   isLoadingStages: boolean
   onOpenCropPicker: () => void
   onNavigateTool: (tool: FarmingToolKey) => void
+  onUpdateSeasonDraft: (patch: Partial<WorkspaceSeasonDraft>) => void
   isFarmer: boolean
   isBuyer: boolean
   farmerAreas: ProductionArea[]
@@ -67,29 +76,15 @@ interface SeasonPlannerModuleProps {
   onSelectFarmerAreaId: (areaId: string) => void
 }
 
-function getTodayIso(): string {
-  const now = new Date()
-  const yyyy = now.getFullYear()
-  const mm = String(now.getMonth() + 1).padStart(2, '0')
-  const dd = String(now.getDate()).padStart(2, '0')
-  return `${yyyy}-${mm}-${dd}`
-}
-
-/**
- * GĐ7.4 Season Planner Module (2-Card Basic Layout):
- * - 100% powered by GĐ7.2 `buildVerifiedSeasonPlan` + real MySQL `crop_growth_stages`.
- * - Dynamically filters cycle modes (`getSupportedCycleModes`) & stages by `cycleMode`.
- * - Never fabricates evenly-spaced dates for qualitative orchard stages; offers inline DD/MM/YYYY editors.
- * - Strictly validates `start_date <= expected_harvest_start <= expected_harvest_end` with clear red alerts.
- * - Reconciles Farmer reminder checkboxes cleanly (`getSelectedReminderItems` — zero ghost reminders).
- */
 export function SeasonPlannerModule({
   workspace,
+  overview,
   selectedPublishedCrop,
   selectedCropDetail,
   isLoadingStages,
   onOpenCropPicker,
   onNavigateTool,
+  onUpdateSeasonDraft,
   isFarmer,
   isBuyer,
   farmerAreas,
@@ -98,6 +93,7 @@ export function SeasonPlannerModule({
 }: SeasonPlannerModuleProps) {
   const navigate = useNavigate()
   const toast = useToast()
+  const { openChatWithPrompt } = useMekaAiChat()
 
   const effectiveSlug = workspace.hasVerifiedProfile
     ? workspace.publishedCropSlug
@@ -105,21 +101,32 @@ export function SeasonPlannerModule({
 
   const supportedModes = useMemo(() => getSupportedCycleModes(effectiveSlug), [effectiveSlug])
 
-  const [cycleMode, setCycleMode] = useState<SeasonCycleMode>(supportedModes[0])
-  const [startDateIso, setStartDateIso] = useState<string>(getTodayIso)
-  const [expectedHarvestStartIso, setExpectedHarvestStartIso] = useState<string>('')
-  const [expectedHarvestEndIso, setExpectedHarvestEndIso] = useState<string>('')
-  const [customDateOverrides, setCustomDateOverrides] = useState<Record<string, string>>({})
-  const [customTasks, setCustomTasks] = useState<CustomSeasonTaskInput[]>([])
+  const {
+    cycleMode,
+    startDateIso,
+    expectedHarvestStartIso,
+    expectedHarvestEndIso,
+    customDateOverrides,
+    customTasks,
+    selectedReminderKeys,
+  } = workspace.seasonDraft
+
   const [newTaskTitle, setNewTaskTitle] = useState<string>('')
   const [newTaskDateIso, setNewTaskDateIso] = useState<string>('')
-  const [selectedReminderKeys, setSelectedReminderKeys] = useState<Record<string, boolean>>({
-    harvest: true,
-  })
   const [savingReminders, setSavingReminders] = useState(false)
   const [isGuideOpen, setIsGuideOpen] = useState(false)
 
-  const effectiveCycleMode = supportedModes.includes(cycleMode) ? cycleMode : supportedModes[0]
+  const effectiveCycleMode =
+    cycleMode && supportedModes.includes(cycleMode) ? cycleMode : supportedModes[0]
+
+  const handleAskMekaAi = () => {
+    openChatWithPrompt({
+      cropName: workspace.cropName,
+      cropSlug: workspace.publishedCropSlug,
+      productionAreaId: selectedFarmerAreaId ? Number(selectedFarmerAreaId) : null,
+      prompt: buildWorkspaceMekaAiPrompt(workspace, 'season'),
+    })
+  }
 
   useEffect(() => {
     if (!isGuideOpen) return
@@ -185,12 +192,16 @@ export function SeasonPlannerModule({
   )
 
   const handleToggleReminder = (key: string) => {
-    setSelectedReminderKeys((prev) => toggleReminderItem(prev, key, checklistItems))
+    onUpdateSeasonDraft({
+      selectedReminderKeys: toggleReminderItem(selectedReminderKeys, key, checklistItems),
+    })
   }
 
   const handleAddCustomTask = () => {
     if (!newTaskTitle.trim()) return
-    setCustomTasks((prev) => addCustomSeasonTask(prev, newTaskTitle, newTaskDateIso))
+    onUpdateSeasonDraft({
+      customTasks: addCustomSeasonTask(customTasks, newTaskTitle, newTaskDateIso),
+    })
     setNewTaskTitle('')
     setNewTaskDateIso('')
   }
@@ -295,6 +306,13 @@ export function SeasonPlannerModule({
         </button>
       </div>
 
+      {/* Cross-tool Soil & Water Alert (non-blocking) */}
+      <CrossToolConditionNotice
+        notice={overview.condition}
+        onGoToCondition={() => onNavigateTool('condition')}
+        onAskMekaAi={handleAskMekaAi}
+      />
+
       {/* 2 Side-by-Side Clean White Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* LEFT CARD: Season Inputs */}
@@ -355,7 +373,9 @@ export function SeasonPlannerModule({
             <select
               id="cycle-mode"
               value={effectiveCycleMode}
-              onChange={(e) => setCycleMode(e.target.value as SeasonCycleMode)}
+              onChange={(e) =>
+                onUpdateSeasonDraft({ cycleMode: e.target.value as SeasonCycleMode })
+              }
               className="w-full h-12 px-3 text-[15px] font-medium bg-white border border-[#CBD5E1] rounded-lg focus:outline-none focus:border-[#15803D]"
             >
               {supportedModes.map((modeKey) => (
@@ -389,7 +409,7 @@ export function SeasonPlannerModule({
                 id="plan-start-date"
                 type="date"
                 value={startDateIso}
-                onChange={(e) => setStartDateIso(e.target.value)}
+                onChange={(e) => onUpdateSeasonDraft({ startDateIso: e.target.value })}
                 className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
               />
             </div>
@@ -411,8 +431,10 @@ export function SeasonPlannerModule({
                   <button
                     type="button"
                     onClick={() => {
-                      setExpectedHarvestStartIso('')
-                      setExpectedHarvestEndIso('')
+                      onUpdateSeasonDraft({
+                        expectedHarvestStartIso: '',
+                        expectedHarvestEndIso: '',
+                      })
                     }}
                     className="text-xs font-semibold text-[#64748B] hover:text-[#0F172A] cursor-pointer"
                   >
@@ -444,7 +466,9 @@ export function SeasonPlannerModule({
                   id="harvest-start-date"
                   type="date"
                   value={expectedHarvestStartIso}
-                  onChange={(e) => setExpectedHarvestStartIso(e.target.value)}
+                  onChange={(e) =>
+                    onUpdateSeasonDraft({ expectedHarvestStartIso: e.target.value })
+                  }
                   className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
                 />
               </div>
@@ -478,7 +502,7 @@ export function SeasonPlannerModule({
                   id="harvest-end-date"
                   type="date"
                   value={expectedHarvestEndIso}
-                  onChange={(e) => setExpectedHarvestEndIso(e.target.value)}
+                  onChange={(e) => onUpdateSeasonDraft({ expectedHarvestEndIso: e.target.value })}
                   className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
                 />
               </div>
@@ -553,8 +577,35 @@ export function SeasonPlannerModule({
           aria-label="Lịch chăm sóc mùa vụ"
           className="lg:col-span-7 bg-white border border-[#E2ECE6] rounded-2xl p-5 sm:p-6 space-y-5"
         >
+          {/* Compact Planned Orchard Context Strip (clearly labeled as estimated / unsaved plan) */}
+          <div
+            data-testid="season-garden-context-strip"
+            className="rounded-xl bg-[#F5FAF7] border border-[#DCEAE1] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+          >
+            <div className="min-w-0 space-y-0.5">
+              <div className="font-semibold text-[#063D2C] flex flex-wrap items-center gap-1.5">
+                <span>
+                  {workspace.activeAreaName
+                    ? `Vườn: ${workspace.activeAreaName}`
+                    : `Kế hoạch dự kiến: ${workspace.cropName}`}
+                </span>
+                <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-white border border-[#CFE7D7] text-[#475569]">
+                  Ước tính dự kiến · chưa lưu mùa vụ
+                </span>
+              </div>
+              <div className="text-[#475569]">{overview.planting.detailLine}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateTool('design')}
+              className="font-semibold text-[#087F5B] hover:underline shrink-0 cursor-pointer"
+            >
+              Chỉnh số cây →
+            </button>
+          </div>
+
           <div className="space-y-1">
-            <div className="text-sm font-medium text-[#475569]">Lịch của bạn</div>
+            <div className="text-sm font-medium text-[#475569]">Lịch dự kiến của bạn</div>
             {hasDateErrors ? (
               <h2 className="font-heading font-extrabold text-xl text-[#B91C1C]">
                 Ngày chưa hợp lệ — vui lòng kiểm tra lại
@@ -642,9 +693,13 @@ export function SeasonPlannerModule({
                           aria-label={`Chọn ngày cho ${m.stageName}`}
                           value={m.dateIso ?? ''}
                           onChange={(e) =>
-                            setCustomDateOverrides((prev) =>
-                              updateMilestoneDateOverride(prev, m.key, e.target.value)
-                            )
+                            onUpdateSeasonDraft({
+                              customDateOverrides: updateMilestoneDateOverride(
+                                customDateOverrides,
+                                m.key,
+                                e.target.value
+                              ),
+                            })
                           }
                           className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
                         />
@@ -655,7 +710,9 @@ export function SeasonPlannerModule({
                           type="button"
                           aria-label={`Xóa ${m.stageName}`}
                           onClick={() =>
-                            setCustomTasks((prev) => removeCustomSeasonTask(prev, m.key))
+                            onUpdateSeasonDraft({
+                              customTasks: removeCustomSeasonTask(customTasks, m.key),
+                            })
                           }
                           className="p-1 text-[#94A3B8] hover:text-[#B91C1C] cursor-pointer"
                         >
@@ -744,6 +801,16 @@ export function SeasonPlannerModule({
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           <span>Tính số cây cần trồng</span>
+        </button>
+
+        <button
+          type="button"
+          id="ask-meka-season-btn"
+          onClick={handleAskMekaAi}
+          className="hover:underline inline-flex items-center gap-1.5 text-[#087F5B] cursor-pointer"
+        >
+          <Sparkles className="w-4 h-4" aria-hidden="true" />
+          <span>Hỏi Meka AI</span>
         </button>
 
         {isFarmer ? (

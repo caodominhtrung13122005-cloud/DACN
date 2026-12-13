@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowRight,
   ChevronDown,
   HelpCircle,
+  MapPin,
   Minus,
   Plus,
+  RefreshCw,
   X,
 } from 'lucide-react'
 import { useMekaAiChat } from '../../meka-ai/MekaAiChatContext'
 import type { ApiPublicCrop } from '../../farming/types/apiContract'
+import type { ProductionArea } from '../../../types/productionArea'
 import { formatViNumber } from '../calculators'
 import {
   CROP_SALINITY_PROFILES,
@@ -18,7 +20,11 @@ import {
   type SalinityUnit,
 } from '../salinityThresholds'
 import { evaluateSoilPhCondition } from '../soilPhThresholds'
-import type { FarmingToolsWorkspaceState } from '../workspaceState'
+import {
+  buildWorkspaceMekaAiPrompt,
+  type FarmingToolsWorkspaceState,
+  type WorkspaceConditionInput,
+} from '../workspaceState'
 import type { FarmingToolKey } from './FarmingToolsBanner'
 import {
   ECOSYSTEM_PHOTOS,
@@ -35,22 +41,32 @@ interface ConditionCheckModuleProps {
   selectedPublishedCrop: ApiPublicCrop | null
   onOpenCropPicker: () => void
   onNavigateTool: (tool: FarmingToolKey) => void
+  onUpdateCondition: (patch: Partial<WorkspaceConditionInput>) => void
+  onReevaluateCondition: () => void
+  isFarmer: boolean
+  farmerAreas: ProductionArea[]
+  selectedFarmerAreaId: string
+  onSelectFarmerArea: (areaId: string) => void
 }
 
 /**
  * GĐ7.5 Soil & Water Condition Check Module (2-Card Basic Layout):
  * - 100% powered by GĐ7.2 `evaluateSalinityCondition` & `evaluateSoilPhCondition`.
- * - Supports salinity units (`‰` and honest `insufficient_data` for EC `mS/cm`),
- *   multi-stage Rice thresholds, and `> 35‰` seawater range check warning.
- * - Strictly separates `empty`, `invalid_input`, `insufficient_data`, and `evaluated` states.
- * - Context-aware Meka AI handoff with exact measured salinity & pH readings.
+ * - Persists raw measurements & evaluated results in shared `workspaceState` across tabs.
+ * - Preserves raw measurements on crop switch while strictly invalidating old conclusions (`conditionNeedsRecheck`).
+ * - Context-aware Meka AI handoff with valid, non-stale workspace readings.
  */
 export function ConditionCheckModule({
   workspace,
   onOpenCropPicker,
   onNavigateTool,
+  onUpdateCondition,
+  onReevaluateCondition,
+  isFarmer,
+  farmerAreas,
+  selectedFarmerAreaId,
+  onSelectFarmerArea,
 }: ConditionCheckModuleProps) {
-  const navigate = useNavigate()
   const { openChatWithPrompt } = useMekaAiChat()
 
   const salinityCrop = useMemo(
@@ -58,12 +74,8 @@ export function ConditionCheckModule({
     [workspace.publishedCropSlug]
   )
 
-  const [salinityStageKey, setSalinityStageKey] = useState<string>(
-    salinityCrop?.stages[0]?.key ?? 'general'
-  )
-  const [salinityUnit, setSalinityUnit] = useState<SalinityUnit>('ppt')
-  const [salinityInput, setSalinityInput] = useState<string>('')
-  const [soilPhInput, setSoilPhInput] = useState<string>('')
+  const { salinityInput, salinityUnit, salinityStageKey, soilPhInput } = workspace.conditionInput
+  const needsRecheck = workspace.conditionNeedsRecheck
   const [showSources, setShowSources] = useState<boolean>(false)
   const [isMeasureGuideOpen, setIsMeasureGuideOpen] = useState<boolean>(false)
 
@@ -99,32 +111,11 @@ export function ConditionCheckModule({
   )
 
   const handleAskMekaAi = () => {
-    const hasAnyMeasurement =
-      salinityEval.status === 'evaluated' ||
-      soilPhEval.status === 'evaluated' ||
-      salinityInput.trim() !== '' ||
-      soilPhInput.trim() !== ''
-
-    if (!hasAnyMeasurement) {
-      navigate('/farming-solutions')
-      return
-    }
-
-    const parts: string[] = []
-    if (salinityInput.trim() !== '') {
-      const unitLabel = salinityUnit === 'ppt' ? '‰' : 'mS/cm'
-      parts.push(
-        `độ mặn nước ${salinityInput.trim()} ${unitLabel} (${salinityEval.levelLabel})`
-      )
-    }
-    if (soilPhInput.trim() !== '') {
-      parts.push(`độ pH đất ${soilPhInput.trim()} (${soilPhEval.levelLabel})`)
-    }
-
     openChatWithPrompt({
       cropName: workspace.cropName,
       cropSlug: workspace.publishedCropSlug,
-      prompt: `Vườn ${workspace.cropName} vừa đo được ${parts.join(' và ')}. Nhờ Meka AI gợi ý hướng dẫn xử lý nước tưới, đất trồng và bảo vệ bộ rễ an toàn.`,
+      productionAreaId: selectedFarmerAreaId ? Number(selectedFarmerAreaId) : null,
+      prompt: buildWorkspaceMekaAiPrompt(workspace, 'condition'),
     })
   }
 
@@ -159,6 +150,31 @@ export function ConditionCheckModule({
           aria-label="Nhập số đo độ mặn và pH đất"
           className="lg:col-span-5 bg-white border border-[#E2ECE6] rounded-2xl p-5 sm:p-6 space-y-4"
         >
+          {isFarmer && farmerAreas.length > 0 && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="condition-farmer-area"
+                className="flex items-center gap-1.5 text-sm font-semibold text-[#14532D]"
+              >
+                <MapPin className="w-4 h-4 text-[#15803D] shrink-0" aria-hidden="true" />
+                <span>Áp dụng cho vùng trồng (tuỳ chọn)</span>
+              </label>
+              <select
+                id="condition-farmer-area"
+                value={selectedFarmerAreaId}
+                onChange={(e) => onSelectFarmerArea(e.target.value)}
+                className="w-full h-11 px-3 text-sm font-medium bg-[#FAFCFB] border border-[#CBD5E1] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#15803D]"
+              >
+                <option value="">-- Đo chung (không gắn vườn) --</option>
+                {farmerAreas.map((area) => (
+                  <option key={area.id} value={String(area.id)}>
+                    {area.name} ({area.area_value} {area.area_unit})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {/* 1. Crop Selector */}
           <div className="space-y-1.5">
             <span className="block text-sm font-semibold text-[#334155]">Cây trồng</span>
@@ -187,7 +203,7 @@ export function ConditionCheckModule({
               <select
                 id="salinity-stage"
                 value={effectiveStageKey}
-                onChange={(e) => setSalinityStageKey(e.target.value)}
+                onChange={(e) => onUpdateCondition({ salinityStageKey: e.target.value })}
                 className="w-full h-12 px-3 text-[15px] font-medium bg-white border border-[#CBD5E1] rounded-lg focus:outline-none focus:border-[#15803D]"
               >
                 {salinityCrop.stages.map((st) => (
@@ -211,9 +227,9 @@ export function ConditionCheckModule({
                 inputMode="decimal"
                 placeholder="VD: 0,6"
                 value={salinityInput}
-                onChange={(e) => setSalinityInput(e.target.value)}
+                onChange={(e) => onUpdateCondition({ salinityInput: e.target.value })}
                 className={`col-span-7 h-12 px-3.5 text-base font-bold bg-white border rounded-lg tabular-nums focus:outline-none ${
-                  salinityEval.status === 'invalid_input'
+                  !needsRecheck && salinityEval.status === 'invalid_input'
                     ? 'border-[#DC2626]'
                     : 'border-[#CBD5E1] focus:border-[#15803D]'
                 }`}
@@ -222,7 +238,9 @@ export function ConditionCheckModule({
                 id="salinity-unit"
                 aria-label="Đơn vị đo độ mặn"
                 value={salinityUnit}
-                onChange={(e) => setSalinityUnit(e.target.value as SalinityUnit)}
+                onChange={(e) =>
+                  onUpdateCondition({ salinityUnit: e.target.value as SalinityUnit })
+                }
                 className="col-span-5 h-12 px-2.5 text-sm font-semibold bg-white border border-[#CBD5E1] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#15803D]"
               >
                 <option value="ppt">‰ (g/L)</option>
@@ -242,9 +260,9 @@ export function ConditionCheckModule({
               inputMode="decimal"
               placeholder="VD: 6,0"
               value={soilPhInput}
-              onChange={(e) => setSoilPhInput(e.target.value)}
+              onChange={(e) => onUpdateCondition({ soilPhInput: e.target.value })}
               className={`w-full h-12 px-3.5 text-base font-bold bg-white border rounded-lg tabular-nums focus:outline-none ${
-                soilPhEval.status === 'invalid_input'
+                !needsRecheck && soilPhEval.status === 'invalid_input'
                   ? 'border-[#DC2626]'
                   : 'border-[#CBD5E1] focus:border-[#15803D]'
               }`}
@@ -253,21 +271,22 @@ export function ConditionCheckModule({
 
           <button
             type="button"
-            onClick={() =>
+            id="condition-submit-check-btn"
+            onClick={() => {
+              onReevaluateCondition()
               document
                 .getElementById('condition-result-card')
                 ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-            }
+            }}
             className="w-full min-h-[46px] px-4 py-2.5 rounded-lg bg-[#166534] hover:bg-[#14532D] text-white text-[15px] font-semibold transition-colors cursor-pointer"
           >
-            Kiểm tra
+            {needsRecheck ? `Đánh giá lại cho ${workspace.cropName}` : 'Kiểm tra'}
           </button>
 
           <button
             type="button"
             onClick={() => {
-              setSalinityInput('')
-              setSoilPhInput('')
+              onUpdateCondition({ salinityInput: '', soilPhInput: '' })
               setIsMeasureGuideOpen(true)
             }}
             className="w-full text-center text-sm font-semibold text-[#475569] hover:text-[#14532D] cursor-pointer pt-0.5"
@@ -282,9 +301,54 @@ export function ConditionCheckModule({
           aria-label="Kết quả kiểm tra đất và nước"
           className="lg:col-span-7 bg-white border border-[#E2ECE6] rounded-2xl p-5 sm:p-6 space-y-5"
         >
-          <div className="text-sm font-medium text-[#475569]">Kết quả kiểm tra</div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-sm font-medium text-[#475569]">Kết quả kiểm tra</div>
+            {workspace.activeAreaName && (
+              <span className="text-xs font-semibold text-[#065F46] bg-[#E8F5EC] px-2.5 py-0.5 rounded-full">
+                {workspace.activeAreaName}
+              </span>
+            )}
+          </div>
 
-          {/* Block 1: Water Salinity */}
+          {needsRecheck ? (
+            <div
+              role="status"
+              data-testid="condition-recheck-panel"
+              className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-4 sm:p-5 space-y-3"
+            >
+              <div className="flex items-start gap-2.5 text-[#78350F]">
+                <RefreshCw className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="space-y-1 text-sm leading-relaxed">
+                  <strong className="font-bold block">
+                    Cần đánh giá lại cho {workspace.cropName}
+                  </strong>
+                  <p>
+                    Hệ thống giữ lại số đo đất/nước bạn đã nhập tại vườn (
+                    {[
+                      salinityInput.trim()
+                        ? `mặn ${salinityInput.trim()} ${salinityUnit === 'ppt' ? '‰' : 'mS/cm'}`
+                        : null,
+                      soilPhInput.trim() ? `pH ${soilPhInput.trim()}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    ) nhưng đã vô hiệu hóa kết luận của cây trồng trước để tránh đánh giá nhầm.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                id="condition-reevaluate-btn"
+                onClick={onReevaluateCondition}
+                className="min-h-[42px] px-4 py-2 rounded-lg bg-[#166534] hover:bg-[#14532D] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                <span>Đánh giá lại theo ngưỡng {workspace.cropName}</span>
+              </button>
+            </div>
+          ) : (
+            <>
+              {/* Block 1: Water Salinity */}
           <div className="space-y-2.5 pb-4 border-b border-[#E6EFE9]">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-heading font-bold text-lg text-[#0F172A]">Độ mặn nước</h2>
@@ -396,6 +460,8 @@ export function ConditionCheckModule({
               </p>
             )}
           </div>
+            </>
+          )}
 
           <p className="text-xs text-[#64748B]">
             Kết quả chỉ dựa trên chỉ số bạn đã nhập và ngưỡng đối chiếu hiện có.
@@ -558,15 +624,7 @@ export function ConditionCheckModule({
                   ? 'Mở chat Meka AI kèm số đo'
                   : 'Hỏi Meka AI ngay',
               onClick: () => {
-                if (salinityInput.trim() || soilPhInput.trim()) {
-                  handleAskMekaAi()
-                } else {
-                  openChatWithPrompt({
-                    cropName: workspace.cropName,
-                    cropSlug: workspace.publishedCropSlug,
-                    prompt: `Vườn ${workspace.cropName} của tôi cần lưu ý gì khi kiểm tra độ mặn nước tưới và độ pH đất tại Nam Bộ?`,
-                  })
-                }
+                handleAskMekaAi()
               },
             },
           ] satisfies EcosystemCardDescriptor[]
@@ -583,8 +641,8 @@ export function ConditionCheckModule({
             if (e.target === e.currentTarget) setIsMeasureGuideOpen(false)
           }}
         >
-          <div className="bg-white rounded-2xl border border-[#DCEAE1] shadow-2xl w-full max-w-lg p-5 sm:p-6 space-y-3">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E6EFE9]">
+          <div className="bg-white rounded-2xl border border-[#DCEAE1] shadow-2xl w-full max-w-lg p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#E6EFE9]">
               <h2 className="font-heading font-bold text-lg text-[#063D2C]">
                 Cách đo độ mặn nước &amp; pH đất tại vườn
               </h2>
@@ -597,20 +655,76 @@ export function ConditionCheckModule({
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
-            <ul className="text-sm text-[#334155] space-y-2 list-disc pl-5 leading-relaxed">
-              <li>
-                <strong>Độ mặn nước (‰ hoặc g/L):</strong> Lấy mẫu nước tại mương/sông ở độ sâu
-                20–30 cm vào lúc triều lên, đo bằng bút đo độ mặn hoặc khúc xạ kế trước khi bơm tưới.
-              </li>
-              <li>
-                <strong>Độ pH đất (0–14):</strong> Lấy đất tầng mặt 15–20 cm tại 3–5 điểm quanh tán
-                cây, trộn đều để đo bằng bút đo pH đất hoặc giấy quỳ chuyên dụng.
-              </li>
-              <li>
-                <strong>Đơn vị EC (mS/cm):</strong> Nếu dụng cụ chỉ hiển thị mS/cm, hãy đối chiếu
-                bảng quy đổi của thiết bị hoặc hỏi trực tiếp Meka AI.
-              </li>
-            </ul>
+
+            <div className="space-y-2">
+              <h3 className="text-sm font-bold text-[#14532D]">
+                1. Nếu nhà vườn có dụng cụ đo
+              </h3>
+              <ul className="text-sm text-[#334155] space-y-2 list-disc pl-5 leading-relaxed">
+                <li>
+                  <strong>Độ mặn nước (‰ hoặc g/L):</strong> Lấy mẫu nước tại mương/sông ở độ sâu
+                  20–30 cm vào lúc triều lên, đo bằng bút đo độ mặn hoặc khúc xạ kế trước khi mở
+                  cống bơm tưới.
+                </li>
+                <li>
+                  <strong>Độ pH đất (0–14):</strong> Lấy đất sâu 15–20 cm tại 3–5 điểm quanh tán
+                  cây, trộn đều để đo bằng bút đo pH đất hoặc pha với nước sạch rồi nhúng giấy quỳ
+                  so bảng màu.
+                </li>
+              </ul>
+            </div>
+
+            <div className="rounded-xl bg-[#F4FAF6] border border-[#DCEAE1] p-3.5 space-y-2">
+              <h3 className="text-sm font-bold text-[#063D2C]">
+                2. Nếu chưa có máy đo thì lấy số liệu ở đâu?
+              </h3>
+              <ul className="text-sm text-[#334155] space-y-1.5 list-disc pl-5 leading-relaxed">
+                <li>
+                  <strong>Độ mặn nước:</strong> Lấy số đo theo ngày từ bản tin thủy lợi xã / Trạm
+                  Khuyến nông gần nhất, hoặc mang chai nước mương ra Hợp tác xã, đại lý vật tư nhờ
+                  đo nhanh bằng bút đo.
+                </li>
+                <li>
+                  <strong>Độ pH đất:</strong> Dùng giấy quỳ / bộ test pH bán tại cửa hàng vật tư
+                  nông nghiệp, hoặc mang mẫu đất ra Trạm Khuyến nông nhờ đo kiểm.
+                </li>
+                <li>
+                  <strong>Lưu ý quan trọng:</strong> Không dựa vào cảm giác nếm nước thay số đo —
+                  mức 0,5–1,0‰ lưỡi người khó nhận ra mặn nhưng đã đủ gây hại cây nhạy mặn như sầu
+                  riêng, chôm chôm.
+                </li>
+              </ul>
+            </div>
+
+            <p className="text-xs text-[#64748B] leading-relaxed">
+              Nếu dụng cụ chỉ hiện đơn vị <strong>EC (mS/cm)</strong>, hãy xem bảng quy đổi đi kèm
+              máy hoặc hỏi trực tiếp Meka AI.
+            </p>
+
+            <div className="pt-2 border-t border-[#E6EFE9] flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMeasureGuideOpen(false)
+                  openChatWithPrompt({
+                    cropName: workspace.cropName,
+                    cropSlug: workspace.publishedCropSlug,
+                    productionAreaId: selectedFarmerAreaId ? Number(selectedFarmerAreaId) : null,
+                    prompt: `Tôi chưa có máy đo chuyên dụng cho vườn ${workspace.cropName}. Nhờ Meka AI hướng dẫn chi tiết cách lấy mẫu nước, mẫu đất để đo độ mặn và pH đất đơn giản nhất tại vườn.`,
+                  })
+                }}
+                className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#087F5B] hover:bg-[#06694B] text-white text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Hỏi Meka AI hướng dẫn đo
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsMeasureGuideOpen(false)}
+                className="min-h-[40px] px-4 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAF9] text-[#334155] text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Đã hiểu
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../features/auth'
 import {
@@ -16,12 +16,20 @@ import {
 } from '../../features/farming-tools/cropDirectoryBridge'
 import {
   createInitialWorkspaceState,
+  deriveWorkspaceOverview,
+  reevaluateWorkspaceCondition,
   selectWorkspaceCrop,
   switchWorkspaceAreaUnit,
+  switchWorkspaceProductionArea,
   updateWorkspaceArea,
+  updateWorkspaceCondition,
   updateWorkspaceDimensions,
+  updateWorkspaceSeasonDraft,
   updateWorkspaceSpacing,
   type FarmingToolsWorkspaceState,
+  type WorkspaceConditionAreaSnapshot,
+  type WorkspaceConditionInput,
+  type WorkspaceSeasonDraft,
 } from '../../features/farming-tools/workspaceState'
 import {
   FarmingToolsBanner,
@@ -58,6 +66,7 @@ export function FarmingToolsPage() {
 
   const isFarmer = isAuthenticated && user?.role === 'FARMER'
   const isBuyer = isAuthenticated && user?.role === 'BUYER'
+  const activeUserKey = isAuthenticated && user ? `${user.role}:${user.id}` : 'guest'
   const activeTool = resolveToolFromQuery(searchParams.get('tool'))
   const urlCropSlug = searchParams.get('crop')
 
@@ -69,6 +78,8 @@ export function FarmingToolsPage() {
   const [failedDetailSlugs, setFailedDetailSlugs] = useState<Record<string, boolean>>({})
   const [farmerAreas, setFarmerAreas] = useState<ProductionArea[]>([])
   const [selectedFarmerAreaId, setSelectedFarmerAreaId] = useState<string>('')
+  const areaConditionCacheRef = useRef<Record<string, WorkspaceConditionAreaSnapshot>>({})
+  const previousUserKeyRef = useRef<string>(activeUserKey)
 
   const cropDirectory = useMemo(
     () => buildUnifiedCropDirectory(publishedCrops.map((c) => c.slug)),
@@ -79,6 +90,19 @@ export function FarmingToolsPage() {
     resolveInitialWorkspace(urlCropSlug)
   )
   const [isCropPickerOpen, setIsCropPickerOpen] = useState<boolean>(false)
+
+  // Strictly isolate Farmer workspace on account switch or logout (zero cross-account / Guest leak)
+  useEffect(() => {
+    if (previousUserKeyRef.current !== activeUserKey) {
+      previousUserKeyRef.current = activeUserKey
+      areaConditionCacheRef.current = {}
+      setFarmerAreas([])
+      setSelectedFarmerAreaId('')
+      setWorkspace(resolveInitialWorkspace(urlCropSlug))
+    }
+  }, [activeUserKey, urlCropSlug])
+
+  const workspaceOverview = useMemo(() => deriveWorkspaceOverview(workspace), [workspace])
 
   const syncUrlParams = (tool: FarmingToolKey | null, cropSlug: string) => {
     const next = new URLSearchParams()
@@ -95,6 +119,42 @@ export function FarmingToolsPage() {
   const handleSelectSharedCrop = (item: UnifiedCropDirectoryItem) => {
     setWorkspace((prev) => selectWorkspaceCrop(prev, item.catalogSlug, cropDirectory))
     syncUrlParams(activeTool, item.catalogSlug)
+  }
+
+  const handleSelectFarmerArea = (nextAreaId: string, syncAreaDimensions = false) => {
+    setSelectedFarmerAreaId(nextAreaId)
+    const matchedArea = farmerAreas.find((a) => String(a.id) === nextAreaId) ?? null
+    const areaDimensions =
+      syncAreaDimensions && matchedArea
+        ? {
+            areaInput: String(matchedArea.area_value),
+            areaUnit: (matchedArea.area_unit === 'm2' ? 'm2' : 'ha') as SouthernAreaUnit,
+          }
+        : null
+
+    setWorkspace((prev) => {
+      const { nextState, nextCache } = switchWorkspaceProductionArea(
+        prev,
+        nextAreaId,
+        matchedArea?.name ?? null,
+        areaConditionCacheRef.current,
+        areaDimensions
+      )
+      areaConditionCacheRef.current = nextCache
+      return nextState
+    })
+  }
+
+  const handleUpdateCondition = (patch: Partial<WorkspaceConditionInput>) => {
+    setWorkspace((prev) => updateWorkspaceCondition(prev, patch))
+  }
+
+  const handleReevaluateCondition = () => {
+    setWorkspace((prev) => reevaluateWorkspaceCondition(prev))
+  }
+
+  const handleUpdateSeasonDraft = (patch: Partial<WorkspaceSeasonDraft>) => {
+    setWorkspace((prev) => updateWorkspaceSeasonDraft(prev, patch))
   }
 
   // Load published MySQL crops
@@ -194,6 +254,9 @@ export function FarmingToolsPage() {
         ) : (
           <FarmingToolsWorkspaceToolbar
             activeTool={activeTool}
+            overview={workspaceOverview}
+            activeAreaName={workspace.activeAreaName}
+            cropName={workspace.cropName}
             onBackToOverview={() => handleSelectTool(null)}
             onSelectTool={(tool) => handleSelectTool(tool)}
           />
@@ -216,11 +279,16 @@ export function FarmingToolsPage() {
         {/* 3. Tool 1: Soil & Water Condition Check + Meka AI (GĐ7.5) */}
         {activeTool === 'condition' && (
           <ConditionCheckModule
-            key={workspace.catalogCropSlug}
             workspace={workspace}
             selectedPublishedCrop={selectedPublishedCrop}
             onOpenCropPicker={() => setIsCropPickerOpen(true)}
             onNavigateTool={(tool) => handleSelectTool(tool)}
+            onUpdateCondition={handleUpdateCondition}
+            onReevaluateCondition={handleReevaluateCondition}
+            isFarmer={isFarmer}
+            farmerAreas={visibleFarmerAreas}
+            selectedFarmerAreaId={selectedFarmerAreaId}
+            onSelectFarmerArea={(areaId) => handleSelectFarmerArea(areaId, false)}
           />
         )}
 
@@ -228,6 +296,7 @@ export function FarmingToolsPage() {
         {activeTool === 'design' && (
           <PlantingDesignModule
             workspace={workspace}
+            overview={workspaceOverview}
             selectedPublishedCrop={selectedPublishedCrop}
             cropDirectory={cropDirectory}
             onOpenCropPicker={() => setIsCropPickerOpen(true)}
@@ -249,25 +318,26 @@ export function FarmingToolsPage() {
             isBuyer={isBuyer}
             farmerAreas={visibleFarmerAreas}
             selectedFarmerAreaId={selectedFarmerAreaId}
-            onSelectFarmerAreaId={setSelectedFarmerAreaId}
+            onSelectFarmerAreaId={(areaId) => handleSelectFarmerArea(areaId, true)}
           />
         )}
 
         {/* 5. Tool 3: Season Planner (GĐ7.4 + P3-04 Farmer Area Selector) */}
         {activeTool === 'season' && (
           <SeasonPlannerModule
-            key={workspace.catalogCropSlug}
             workspace={workspace}
+            overview={workspaceOverview}
             selectedPublishedCrop={selectedPublishedCrop}
             selectedCropDetail={selectedCropDetail}
             isLoadingStages={isLoadingStages}
             onOpenCropPicker={() => setIsCropPickerOpen(true)}
             onNavigateTool={(tool) => handleSelectTool(tool)}
+            onUpdateSeasonDraft={handleUpdateSeasonDraft}
             isFarmer={isFarmer}
             isBuyer={isBuyer}
             farmerAreas={visibleFarmerAreas}
             selectedFarmerAreaId={selectedFarmerAreaId}
-            onSelectFarmerAreaId={setSelectedFarmerAreaId}
+            onSelectFarmerAreaId={(areaId) => handleSelectFarmerArea(areaId, false)}
           />
         )}
       </div>

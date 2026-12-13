@@ -8,9 +8,11 @@ import {
   MapPin,
   Minus,
   Plus,
+  Sparkles,
   X,
 } from 'lucide-react'
 import { useToast } from '../../../components/ui'
+import { useMekaAiChat } from '../../meka-ai/MekaAiChatContext'
 import type { ApiPublicCrop } from '../../farming/types/apiContract'
 import type { ProductionArea } from '../../../types/productionArea'
 import {
@@ -30,8 +32,14 @@ import {
   evaluateGardenLayout,
   type PlantingPattern,
 } from '../gardenLayoutEngine'
-import type { DesignSubMode, FarmingToolsWorkspaceState } from '../workspaceState'
+import {
+  buildWorkspaceMekaAiPrompt,
+  type DerivedWorkspaceOverview,
+  type DesignSubMode,
+  type FarmingToolsWorkspaceState,
+} from '../workspaceState'
 import type { FarmingToolKey } from './FarmingToolsBanner'
+import { CrossToolConditionNotice } from './CrossToolConditionNotice'
 import { PlantingDesign2DCanvas } from './PlantingDesign2DCanvas'
 import { PlantingInputsGuideSvg } from './PlantingInputsGuideSvg'
 import {
@@ -48,6 +56,7 @@ import {
 
 interface PlantingDesignModuleProps {
   workspace: FarmingToolsWorkspaceState
+  overview: DerivedWorkspaceOverview
   selectedPublishedCrop: ApiPublicCrop | null
   cropDirectory: ReadonlyArray<UnifiedCropDirectoryItem>
   onOpenCropPicker: () => void
@@ -90,6 +99,7 @@ interface PlantingDesignModuleProps {
  */
 export function PlantingDesignModule({
   workspace,
+  overview,
   selectedPublishedCrop,
   onOpenCropPicker,
   onUpdateArea,
@@ -105,7 +115,17 @@ export function PlantingDesignModule({
 }: PlantingDesignModuleProps) {
   const navigate = useNavigate()
   const toast = useToast()
+  const { openChatWithPrompt } = useMekaAiChat()
   const [isGuideOpen, setIsGuideOpen] = useState(false)
+
+  const handleAskMekaAi = () => {
+    openChatWithPrompt({
+      cropName: workspace.cropName,
+      cropSlug: workspace.publishedCropSlug,
+      productionAreaId: selectedFarmerAreaId ? Number(selectedFarmerAreaId) : null,
+      prompt: buildWorkspaceMekaAiPrompt(workspace, 'design'),
+    })
+  }
 
   useEffect(() => {
     if (!isGuideOpen) return
@@ -119,11 +139,9 @@ export function PlantingDesignModule({
   const handleLoadFarmerArea = (areaIdStr: string) => {
     onSelectFarmerAreaId(areaIdStr)
     const found = farmerAreas.find((a) => String(a.id) === areaIdStr)
-    if (!found) return
-    const val = String(found.area_value)
-    const unit: SouthernAreaUnit = found.area_unit === 'm2' ? 'm2' : 'ha'
-    onUpdateArea(val, unit)
-    toast.success(`Đã nạp diện tích từ "${found.name}".`)
+    if (found) {
+      toast.success(`Đã chọn khu vườn "${found.name}" và nạp diện tích.`)
+    }
   }
 
   const areaOutcome = useMemo(
@@ -285,6 +303,13 @@ export function PlantingDesignModule({
           <span>Hướng dẫn</span>
         </button>
       </div>
+
+      {/* Cross-tool Soil & Water Alert (non-blocking) */}
+      <CrossToolConditionNotice
+        notice={overview.condition}
+        onGoToCondition={() => onNavigateTool('condition')}
+        onAskMekaAi={handleAskMekaAi}
+      />
 
       {/* 2 Clean Side-by-Side White Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -894,6 +919,17 @@ export function PlantingDesignModule({
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           <span>Kiểm tra đất và nước</span>
         </button>
+
+        <button
+          type="button"
+          id="ask-meka-design-btn"
+          onClick={handleAskMekaAi}
+          className="hover:underline inline-flex items-center gap-1.5 text-[#087F5B] cursor-pointer"
+        >
+          <Sparkles className="w-4 h-4" aria-hidden="true" />
+          <span>Hỏi Meka AI</span>
+        </button>
+
         <button
           type="button"
           onClick={() => onNavigateTool('season')}

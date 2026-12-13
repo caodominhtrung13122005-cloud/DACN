@@ -16,12 +16,19 @@ import {
 } from '../../src/data/farming/cropCatalog.ts'
 import { evaluateGardenLayout } from '../../src/features/farming-tools/gardenLayoutEngine.ts'
 import {
+  buildWorkspaceMekaAiPrompt,
   createInitialWorkspaceState,
+  deriveWorkspaceOverview,
+  reevaluateWorkspaceCondition,
   selectWorkspaceCrop,
   switchWorkspaceAreaUnit,
+  switchWorkspaceProductionArea,
   updateWorkspaceArea,
+  updateWorkspaceCondition,
   updateWorkspaceDimensions,
+  updateWorkspaceSeasonDraft,
   updateWorkspaceSpacing,
+  type WorkspaceConditionAreaSnapshot,
 } from '../../src/features/farming-tools/workspaceState.ts'
 
 test('GĐ7.3b Directory: Reuses exact 52 Southern crops, splits 10 verified vs 42 reference, supports Vietnamese search with & without diacritics', () => {
@@ -476,4 +483,87 @@ test('Farming Solutions & Tools Unified 52-Crop Merge: Zero 52/53 Pomelo duplica
   const buyerCard = resolveFarmingPortalCard(true, 'BUYER')
   assert.equal(buyerCard.roleKey, 'BUYER')
   assert.equal(buyerCard.targetPath, '/buyer/demands')
+})
+
+test('Cross-Tool Workspace Linking: persists inputs, invalidates stale evaluations on crop/area change, keeps EC honest, and gates Meka AI context', () => {
+  const dir = buildUnifiedCropDirectory()
+  let state = createInitialWorkspaceState(dir)
+  let cache: Record<string, WorkspaceConditionAreaSnapshot> = {}
+
+  // 1. Measure high salinity (2.5‰) on Bưởi da xanh -> danger alert across tools + valid for Meka AI
+  state = updateWorkspaceCondition(state, { salinityInput: '2.5', salinityUnit: 'ppt', soilPhInput: '6.0' })
+  assert.equal(state.conditionNeedsRecheck, false)
+  let overview = deriveWorkspaceOverview(state)
+  assert.equal(overview.condition.tone, 'danger')
+  assert.equal(overview.condition.isValidForAi, true)
+  assert.ok(overview.condition.bannerTitle?.includes('Bưởi da xanh'))
+  const promptWithDanger = buildWorkspaceMekaAiPrompt(state, 'design')
+  assert.ok(promptWithDanger.includes('2.5 ‰'))
+  assert.ok(promptWithDanger.includes('126 cây'))
+
+  // 2. Switch crop (Bưởi -> Sầu riêng) within SAME orchard:
+  //    MUST keep raw measurements (2.5 & 6.0), MUST clear old evaluation, MUST flag recheck, MUST NOT send stale evaluation to Meka AI
+  state = selectWorkspaceCrop(state, 'sau-rieng', dir)
+  assert.equal(state.conditionInput.salinityInput, '2.5')
+  assert.equal(state.conditionInput.soilPhInput, '6.0')
+  assert.equal(state.conditionSummary, null)
+  assert.equal(state.conditionNeedsRecheck, true)
+  overview = deriveWorkspaceOverview(state)
+  assert.equal(overview.condition.tone, 'recheck')
+  assert.equal(overview.condition.isValidForAi, false)
+  const stalePrompt = buildWorkspaceMekaAiPrompt(state, 'season')
+  assert.equal(stalePrompt.includes('2.5 ‰'), false, 'Meka AI MUST NOT receive stale condition evaluation')
+
+  // 3. Explicitly re-evaluate for Sầu riêng -> fresh conclusion & recheck cleared
+  state = reevaluateWorkspaceCondition(state)
+  assert.equal(state.conditionNeedsRecheck, false)
+  assert.equal(state.conditionSummary?.cropSlug, 'sau-rieng')
+  overview = deriveWorkspaceOverview(state)
+  assert.equal(overview.condition.tone, 'danger')
+  assert.equal(overview.condition.isValidForAi, true)
+
+  // 4. Switch Farmer production area (Area 1 -> Area 2 -> back to Area 1):
+  //    Area 2 MUST NOT inherit Area 1's soil/water readings; switching back to Area 1 restores Area 1's own readings!
+  const stepA1 = switchWorkspaceProductionArea(state, '101', 'Vườn A', cache, { areaInput: '1', areaUnit: 'ha' })
+  state = stepA1.nextState
+  cache = stepA1.nextCache
+  assert.equal(state.conditionInput.salinityInput, '', 'New area 101 must start clean, never inherit unattached readings')
+  state = updateWorkspaceCondition(state, { salinityInput: '0.4', salinityUnit: 'ppt', soilPhInput: '6.2' })
+  state = updateWorkspaceSeasonDraft(state, {
+    startDateIso: '2026-12-15',
+    expectedHarvestStartIso: '2027-04-01',
+  })
+
+  // Switch to Area 202 -> Area 202 must NOT inherit Area 101's 0.4‰!
+  const stepA2 = switchWorkspaceProductionArea(state, '202', 'Vườn B', cache, { areaInput: '2', areaUnit: 'ha' })
+  state = stepA2.nextState
+  cache = stepA2.nextCache
+  assert.equal(state.conditionInput.salinityInput, '', 'Area 202 must never inherit Area 101 measurements')
+  assert.equal(state.conditionSummary, null)
+  // Changing area dimensions preserves seasonDraft!
+  assert.equal(state.seasonDraft.startDateIso, '2026-12-15')
+  assert.equal(state.seasonDraft.expectedHarvestStartIso, '2027-04-01')
+
+  // Switch back to Area 101 -> restores Area 101's 0.4‰ & 6.2 pH!
+  const stepBackA1 = switchWorkspaceProductionArea(state, '101', 'Vườn A', cache)
+  state = stepBackA1.nextState
+  cache = stepBackA1.nextCache
+  assert.equal(state.conditionInput.salinityInput, '0.4')
+  assert.equal(state.conditionInput.soilPhInput, '6.2')
+  assert.equal(state.conditionNeedsRecheck, false)
+
+  // 5. EC (mS/cm) MUST remain honest insufficient_data (never safe, never danger)
+  state = updateWorkspaceCondition(state, { salinityInput: '12', salinityUnit: 'ec_ms_cm', soilPhInput: '' })
+  overview = deriveWorkspaceOverview(state)
+  assert.equal(overview.condition.tone, 'insufficient')
+  assert.ok(overview.condition.bannerMessage?.includes('mS/cm (EC)'))
+
+  // 6. Changing area size recalculates planting count while preserving seasonDraft
+  state = updateWorkspaceSpacing(state, { rowSpacingM: '8', plantSpacingM: '8' })
+  const beforeTrees = deriveWorkspaceOverview(state).planting.shortLabel
+  state = updateWorkspaceArea(state, '4800', 'm2')
+  const afterTrees = deriveWorkspaceOverview(state).planting.shortLabel
+  assert.notEqual(beforeTrees, 'Chưa tính')
+  assert.notEqual(beforeTrees, afterTrees)
+  assert.equal(state.seasonDraft.startDateIso, '2026-12-15')
 })
