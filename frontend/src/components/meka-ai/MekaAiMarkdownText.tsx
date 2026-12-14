@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { Check, Copy } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ArrowUpRight, Check, Copy } from 'lucide-react'
 import {
   collapseSingleSourceParagraph,
   extractLeadingCitationGroup,
@@ -7,6 +8,10 @@ import {
   splitTrailingWord,
   type CitationSourceLike,
 } from '../../features/meka-ai/citationParser'
+import {
+  resolveWhitelistedInlineCodeRoute,
+  splitTextWithInternalRoutes,
+} from '../../features/meka-ai/internalRouteWhitelist'
 import { CitationBadgeGroup, CitationInlineText } from './CitationBadge'
 
 interface MekaAiMarkdownTextProps {
@@ -17,6 +22,8 @@ interface MekaAiMarkdownTextProps {
   onCitationClick?: (sourceId: string) => void
   /** True when the message cites only 1 unique source (consolidates repeated badges per paragraph/list). */
   singleSourceMode?: boolean
+  /** Callback fired when the user clicks a whitelisted internal MEKAGREEN route link. */
+  onInternalRouteNavigate?: (path: string) => void
 }
 
 interface InlineCitationOptions {
@@ -24,6 +31,7 @@ interface InlineCitationOptions {
   badgeNumberBySourceId?: Record<string, number>
   onCitationClick?: (sourceId: string) => void
   singleSourceMode?: boolean
+  onInternalRouteNavigate?: (path: string) => void
 }
 
 type Block =
@@ -99,16 +107,53 @@ function renderInlineMarkdown(
   const sources = citationOptions?.sources ?? []
   const badgeMap = citationOptions?.badgeNumberBySourceId
 
-  const renderPlain = (raw: string, subKey: string) => (
-    <CitationInlineText
-      key={subKey}
-      text={raw}
-      sources={citationOptions?.sources}
-      badgeNumberBySourceId={badgeMap}
-      onCitationClick={citationOptions?.onCitationClick}
-      keyPrefix={subKey}
-    />
+  const renderInternalLink = (path: string, label: string, linkKey: string) => (
+    <Link
+      key={linkKey}
+      to={path}
+      onClick={() => citationOptions?.onInternalRouteNavigate?.(path)}
+      data-testid={`meka-internal-link-${path.replace(/^\//, '')}`}
+      className="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-md bg-[#E8F5E9] hover:bg-[#D1FAE5] text-[#1B5E20] border border-[#86EFAC] text-[0.9em] font-semibold no-underline transition-colors align-baseline"
+    >
+      <span>{label}</span>
+      <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+    </Link>
   )
+
+  const renderPlain = (raw: string, subKey: string): ReactNode => {
+    const routeSegments = splitTextWithInternalRoutes(raw)
+    if (routeSegments.length === 1 && routeSegments[0].type === 'text') {
+      return (
+        <CitationInlineText
+          key={subKey}
+          text={raw}
+          sources={citationOptions?.sources}
+          badgeNumberBySourceId={badgeMap}
+          onCitationClick={citationOptions?.onCitationClick}
+          keyPrefix={subKey}
+        />
+      )
+    }
+
+    return (
+      <span key={subKey}>
+        {routeSegments.map((seg, sIdx) =>
+          seg.type === 'route' ? (
+            renderInternalLink(seg.path, seg.label, `${subKey}_rt_${sIdx}`)
+          ) : (
+            <CitationInlineText
+              key={`${subKey}_tx_${sIdx}`}
+              text={seg.value}
+              sources={citationOptions?.sources}
+              badgeNumberBySourceId={badgeMap}
+              onCitationClick={citationOptions?.onCitationClick}
+              keyPrefix={`${subKey}_tx_${sIdx}`}
+            />
+          )
+        )}
+      </span>
+    )
+  }
 
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i]
@@ -131,7 +176,10 @@ function renderInlineMarkdown(
       : []
 
     if (tok.type === 'code') {
-      const codeNode = (
+      const whitelistedRoute = resolveWhitelistedInlineCodeRoute(tok.value)
+      const inlineNode = whitelistedRoute ? (
+        renderInternalLink(whitelistedRoute.path, whitelistedRoute.label, `${keyPrefix}_ic_${i}`)
+      ) : (
         <code
           key={`${keyPrefix}_c_${i}`}
           className="px-1.5 py-0.5 rounded bg-[#EEF2F0] text-[#063D2C] font-mono text-[0.88em]"
@@ -140,8 +188,8 @@ function renderInlineMarkdown(
         </code>
       )
 
-      // Short inline code (<= 24 chars) + immediate badge(s) + punctuation stay together in nowrap
-      if (leadingCite && validLeadingIds.length > 0 && tok.value.length <= 24) {
+      // Short inline code (<= 24 chars) or whitelisted route pill + immediate badge(s) + punctuation stay together in nowrap
+      if (leadingCite && validLeadingIds.length > 0 && (whitelistedRoute !== null || tok.value.length <= 24)) {
         tokens[i + 1] = { type: 'plain', value: leadingCite.rest }
         nodes.push(
           <span
@@ -149,7 +197,7 @@ function renderInlineMarkdown(
             data-testid="meka-citation-nowrap"
             className="whitespace-nowrap"
           >
-            {codeNode}
+            {inlineNode}
             <CitationBadgeGroup
               sourceIds={validLeadingIds}
               sources={sources}
@@ -161,7 +209,7 @@ function renderInlineMarkdown(
           </span>
         )
       } else {
-        nodes.push(codeNode)
+        nodes.push(inlineNode)
       }
       continue
     }
@@ -461,6 +509,7 @@ export function MekaAiMarkdownText({
   badgeNumberBySourceId,
   onCitationClick,
   singleSourceMode = false,
+  onInternalRouteNavigate,
 }: MekaAiMarkdownTextProps) {
   const blocks = splitCodeBlocks(text)
   const citationOptions: InlineCitationOptions = {
@@ -468,6 +517,7 @@ export function MekaAiMarkdownText({
     badgeNumberBySourceId,
     onCitationClick,
     singleSourceMode,
+    onInternalRouteNavigate,
   }
 
   return (

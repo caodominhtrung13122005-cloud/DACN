@@ -19,6 +19,8 @@ export interface FloatingChatMessage {
   role: 'user' | 'assistant'
   text: string
   imageName?: string | null
+  /** Ephemeral in-memory image preview URL for user uploads in the active session (never persisted to storage). */
+  imagePreviewUrl?: string | null
   careRecommendations?: string[]
   preventionMeasures?: string[]
   observedContext?: string[]
@@ -26,6 +28,18 @@ export interface FloatingChatMessage {
   sources?: AiReferenceSource[]
   cropName?: string
   createdAt: string
+}
+
+function revokeBlobUrlIfNeeded(url?: string | null): void {
+  if (typeof url === 'string' && url.startsWith('blob:') && typeof URL !== 'undefined') {
+    URL.revokeObjectURL(url)
+  }
+}
+
+function revokeMessageBlobUrls(list: readonly FloatingChatMessage[]): void {
+  for (const msg of list) {
+    revokeBlobUrlIfNeeded(msg.imagePreviewUrl)
+  }
 }
 
 export interface OpenChatPromptOptions {
@@ -146,10 +160,16 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
       setSelectedAreaId(null)
       setSelectedSeasonId(null)
       setSelectedDemandId(null)
-      setMessages([])
+      setMessages((prev) => {
+        revokeMessageBlobUrls(prev)
+        return []
+      })
       setRecentConversations([])
       setDraft('')
-      setPendingImageDataUrl(null)
+      setPendingImageDataUrl((prev) => {
+        revokeBlobUrlIfNeeded(prev)
+        return null
+      })
       setPendingImageName(null)
       setDeletingConversationId(null)
       setError(null)
@@ -206,7 +226,10 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
         setActiveConversationTitle(detail.conversation.title)
         setCropName(detail.conversation.cropName || DEFAULT_CROP_NAME)
         setCropSlug(detail.conversation.cropSlug || '')
-        setMessages(hydrated)
+        setMessages((prev) => {
+          revokeMessageBlobUrls(prev)
+          return hydrated
+        })
         setPendingRetry(null)
       } catch (err) {
         setError(
@@ -231,7 +254,10 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
         if (activeConversationId === conversationId) {
           setActiveConversationId(null)
           setActiveConversationTitle(null)
-          setMessages([])
+          setMessages((prev) => {
+            revokeMessageBlobUrls(prev)
+            return []
+          })
           setPendingRetry(null)
           setError(null)
           setErrorTone('notice')
@@ -289,6 +315,7 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
           role: 'user',
           text: displayQuestion,
           imageName,
+          imagePreviewUrl: imageDataUrl || undefined,
           createdAt: new Date().toISOString(),
         }
         setMessages((prev) => [...prev, userBubble])
@@ -413,7 +440,12 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
   const toggleChat = useCallback(() => setIsOpen((prev) => !prev), [])
 
   const setPendingImage = useCallback((dataUrl: string | null, name: string | null) => {
-    setPendingImageDataUrl(dataUrl)
+    setPendingImageDataUrl((prev) => {
+      if (prev && prev !== dataUrl) {
+        revokeBlobUrlIfNeeded(prev)
+      }
+      return dataUrl
+    })
     setPendingImageName(name)
   }, [])
 
@@ -425,14 +457,20 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
   const startNewChat = useCallback(() => {
     setActiveConversationId(null)
     setActiveConversationTitle(null)
-    setMessages([])
+    setMessages((prev) => {
+      revokeMessageBlobUrls(prev)
+      return []
+    })
     setError(null)
     setErrorTone('notice')
     setRetryAllowed(true)
     setRetryCooldownSeconds(0)
     setPendingRetry(null)
     setDraft('')
-    setPendingImageDataUrl(null)
+    setPendingImageDataUrl((prev) => {
+      revokeBlobUrlIfNeeded(prev)
+      return null
+    })
     setPendingImageName(null)
   }, [])
 

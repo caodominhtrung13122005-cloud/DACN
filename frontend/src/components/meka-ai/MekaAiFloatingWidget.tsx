@@ -6,6 +6,7 @@ import {
   ChevronUp,
   ExternalLink,
   History,
+  Image as ImageIcon,
   ImagePlus,
   Info,
   Loader2,
@@ -16,6 +17,7 @@ import {
   Send,
   Trash2,
   X,
+  ZoomIn,
 } from 'lucide-react'
 import { useAuth } from '../../features/auth'
 import { useMekaAiChat } from '../../features/meka-ai/MekaAiChatContext'
@@ -104,6 +106,7 @@ export function MekaAiFloatingWidget({
   const [highlightedSourceKey, setHighlightedSourceKey] = useState<string | null>(null)
   const [sendingElapsedSec, setSendingElapsedSec] = useState(0)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [lightboxImage, setLightboxImage] = useState<{ src: string; name: string } | null>(null)
 
   // Lazy role context lists (loaded only when widget opens for Farmer / Buyer)
   const [farmerAreas, setFarmerAreas] = useState<ProductionArea[]>([])
@@ -119,6 +122,8 @@ export function MekaAiFloatingWidget({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const sourceItemRefs = useRef<Record<string, HTMLLIElement | null>>({})
   const highlightTimerRef = useRef<number | null>(null)
+  const lightboxCloseBtnRef = useRef<HTMLButtonElement | null>(null)
+  const lightboxTriggerRef = useRef<HTMLButtonElement | null>(null)
 
   const isAdminRoute = location.pathname.startsWith('/admin')
   const effectiveFullscreen = isOpen && isFullscreen
@@ -216,21 +221,39 @@ export function MekaAiFloatingWidget({
     }
   }, [isSending])
 
-  // Escape key: minimize from Fullscreen -> Floating first; close chat if already Floating
+  // Escape key priority: Lightbox FIRST -> Fullscreen -> Floating Widget
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen && !lightboxImage) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (lightboxImage) {
+          e.preventDefault()
+          setLightboxImage(null)
+          window.requestAnimationFrame(() => {
+            lightboxTriggerRef.current?.focus()
+          })
+          return
+        }
         if (isFullscreen) {
           setIsFullscreen(false)
         } else {
           closeChat()
         }
+      } else if (e.key === 'Tab' && lightboxImage) {
+        // Basic focus trap: keep keyboard focus on Lightbox close button while open
+        e.preventDefault()
+        lightboxCloseBtnRef.current?.focus()
       }
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [isOpen, isFullscreen, closeChat])
+  }, [isOpen, isFullscreen, lightboxImage, closeChat])
+
+  // Move focus into Lightbox when opened
+  useEffect(() => {
+    if (!lightboxImage) return
+    lightboxCloseBtnRef.current?.focus()
+  }, [lightboxImage])
 
   useEffect(() => {
     return () => {
@@ -312,6 +335,34 @@ export function MekaAiFloatingWidget({
     await sendMessage(textToSend, imgData, imgName)
   }
 
+  const handleCloseLightbox = () => {
+    setLightboxImage(null)
+    window.requestAnimationFrame(() => {
+      lightboxTriggerRef.current?.focus()
+    })
+  }
+
+  const handleOpenLightbox = (
+    src: string,
+    name: string,
+    triggerEl: HTMLButtonElement | null
+  ) => {
+    lightboxTriggerRef.current = triggerEl
+    setLightboxImage({ src, name })
+  }
+
+  const handleInternalRouteNavigate = () => {
+    setLightboxImage(null)
+    if (typeof window !== 'undefined' && window.innerWidth < 640) {
+      // On Mobile, close widget so user immediately sees destination page (conversation stays in Context)
+      setIsFullscreen(false)
+      closeChat()
+    } else if (isFullscreen) {
+      // On Desktop Fullscreen, minimize to Floating so destination page is visible while chat stays open
+      setIsFullscreen(false)
+    }
+  }
+
   const toggleSources = (msgId: string) => {
     setExpandedSourceIds((prev) => ({ ...prev, [msgId]: !prev[msgId] }))
   }
@@ -357,7 +408,7 @@ export function MekaAiFloatingWidget({
           className={
             effectiveFullscreen
               ? 'w-full h-full flex flex-col bg-white overflow-hidden rounded-none border-0 shadow-none'
-              : 'fixed sm:static inset-x-2 bottom-2 top-[76px] sm:inset-auto sm:mb-3 sm:w-[min(520px,calc(100vw-32px))] sm:h-[min(720px,calc(100dvh-110px))] flex flex-col bg-white border border-[#DFE7E2] rounded-2xl shadow-[0_20px_32px_-8px_rgba(6,61,44,0.18),0_8px_12px_-6px_rgba(6,61,44,0.08)] overflow-hidden transition-[width,height,border-radius] duration-200'
+              : 'fixed sm:static inset-x-2 bottom-2 top-[76px] sm:inset-auto sm:mb-3 sm:w-[min(520px,calc(100vw-32px))] lg:w-[min(640px,calc(100vw-48px))] sm:h-[min(720px,calc(100dvh-110px))] flex flex-col bg-white border border-[#DFE7E2] rounded-2xl shadow-[0_20px_32px_-8px_rgba(6,61,44,0.18),0_8px_12px_-6px_rgba(6,61,44,0.08)] overflow-hidden transition-[width,height,border-radius] duration-200'
           }
         >
           {/* Header (uses scoped --color-brand-dark: #1B5E20 on Public, #063D2C in Portals) */}
@@ -727,19 +778,60 @@ export function MekaAiFloatingWidget({
                     className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
                   >
                     <div
+                      data-testid={isUser ? 'meka-user-bubble' : 'meka-bot-bubble'}
                       className={`${
-                        effectiveFullscreen ? 'max-w-[88%] sm:max-w-[82%]' : 'max-w-[92%]'
+                        isUser
+                          ? 'max-w-[80%]'
+                          : effectiveFullscreen
+                            ? 'w-full max-w-full'
+                            : 'w-full max-w-[97%]'
                       } min-w-0 break-words rounded-xl px-4 py-3 text-[14.5px] sm:text-[15px] leading-[1.65] ${
                         isUser
                           ? 'bg-[#E8F5E9] text-[#0F172A] border border-[#BBF7D0]'
                           : 'bg-[#FAFAF7] text-[#0F172A] border border-[#E2E8F0]'
                       }`}
                     >
-                      {msg.imageName && (
-                        <div className="text-[12.5px] text-[#1B5E20] font-medium mb-1.5">
-                          Ảnh đính kèm: {msg.imageName}
+                      {isUser && msg.imagePreviewUrl ? (
+                        <div className="mb-2 space-y-1">
+                          <button
+                            type="button"
+                            data-testid="meka-user-image-thumb"
+                            onClick={(e) =>
+                              handleOpenLightbox(
+                                msg.imagePreviewUrl!,
+                                msg.imageName || 'Ảnh đã gửi',
+                                e.currentTarget
+                              )
+                            }
+                            aria-label={`Xem phóng to ảnh: ${msg.imageName || 'Ảnh đã gửi'}`}
+                            className="group relative block w-full max-w-[240px] aspect-[4/3] rounded-lg overflow-hidden border border-[#86EFAC] bg-white cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E7D32]"
+                          >
+                            <img
+                              src={msg.imagePreviewUrl}
+                              alt={msg.imageName || 'Ảnh cây trồng đã gửi'}
+                              loading="lazy"
+                              className="w-full h-full object-contain"
+                            />
+                            <span className="absolute right-1.5 bottom-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/60 text-white text-[11px] font-medium opacity-90 group-hover:opacity-100">
+                              <ZoomIn className="w-3 h-3" aria-hidden="true" />
+                              Phóng to
+                            </span>
+                          </button>
+                          {msg.imageName && (
+                            <p className="text-[12px] text-[#166534] font-medium truncate max-w-[240px]">
+                              {msg.imageName}
+                            </p>
+                          )}
                         </div>
-                      )}
+                      ) : msg.imageName ? (
+                        <div
+                          data-testid="meka-db-image-badge"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 mb-2 rounded-lg bg-white/80 border border-[#BBF7D0] text-[12.5px] text-[#1B5E20] font-medium max-w-full"
+                        >
+                          <ImageIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate">Ảnh đã gửi: {msg.imageName}</span>
+                        </div>
+                      ) : null}
 
                       {isUser ? (
                         <p className="whitespace-pre-line">{msg.text}</p>
@@ -750,6 +842,7 @@ export function MekaAiFloatingWidget({
                           badgeNumberBySourceId={badgeNumberBySourceId}
                           onCitationClick={(sourceId) => handleCitationClick(msg.id, sourceId)}
                           singleSourceMode={isSingleSource}
+                          onInternalRouteNavigate={handleInternalRouteNavigate}
                         />
                       )}
 
@@ -987,15 +1080,38 @@ export function MekaAiFloatingWidget({
               }`}
             >
             {pendingImageName && (
-              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#E8F5E9] border border-[#86EFAC] text-[13px] text-[#166534]">
-                <span className="truncate">Ảnh đính kèm: {pendingImageName}</span>
+              <div
+                data-testid="meka-composer-image-preview"
+                className="flex items-center justify-between gap-2.5 p-2 rounded-xl bg-[#E8F5E9] border border-[#86EFAC] text-[13px] text-[#166534]"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {pendingImageDataUrl ? (
+                    <div className="w-12 h-12 rounded-lg overflow-hidden border border-[#86EFAC] bg-white shrink-0">
+                      <img
+                        src={pendingImageDataUrl}
+                        alt={pendingImageName}
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                  ) : (
+                    <div className="w-10 h-10 rounded-lg bg-white border border-[#86EFAC] flex items-center justify-center shrink-0">
+                      <ImageIcon className="w-4 h-4 text-[#166534]" aria-hidden="true" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-[12.5px] font-semibold text-[#166534] truncate">
+                      {pendingImageName}
+                    </p>
+                    <p className="text-[11px] text-[#15803D]">Sẵn sàng gửi kèm câu hỏi</p>
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
                     setPendingImage(null, null)
                   }}
                   aria-label="Xóa ảnh đính kèm"
-                  className="text-[#166534] hover:text-[#0F172A] cursor-pointer"
+                  className="w-8 h-8 rounded-lg hover:bg-white/70 text-[#166534] hover:text-[#0F172A] flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -1095,6 +1211,47 @@ export function MekaAiFloatingWidget({
           </>
         )}
       </button>
+      )}
+
+      {/* Accessible Lightbox for user-uploaded image previews (Esc closes Lightbox before Fullscreen/Widget) */}
+      {lightboxImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Xem phóng to ảnh: ${lightboxImage.name}`}
+          data-testid="meka-image-lightbox"
+          onClick={handleCloseLightbox}
+          className="fixed inset-0 z-[90] bg-black/75 flex items-center justify-center p-4 sm:p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-[min(92vw,960px)] max-h-[90dvh] flex flex-col items-center gap-2.5"
+          >
+            <button
+              ref={lightboxCloseBtnRef}
+              type="button"
+              onClick={handleCloseLightbox}
+              aria-label="Đóng xem phóng to ảnh"
+              data-testid="meka-image-lightbox-close"
+              className="self-end inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/95 hover:bg-white text-[#0F172A] text-[13px] font-semibold shadow cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E7D32]"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+              Đóng
+            </button>
+            <div className="bg-white/95 p-2 rounded-xl shadow-2xl max-w-full overflow-hidden">
+              <img
+                src={lightboxImage.src}
+                alt={lightboxImage.name}
+                className="max-w-full max-h-[76dvh] w-auto h-auto object-contain rounded-lg"
+              />
+            </div>
+            {lightboxImage.name && (
+              <p className="text-[13px] text-white/90 font-medium text-center max-w-full truncate px-2">
+                {lightboxImage.name}
+              </p>
+            )}
+          </div>
+        </div>
       )}
     </aside>
   )
