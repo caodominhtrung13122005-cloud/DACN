@@ -1,7 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
-import type { CitationSourceLike } from '../../features/meka-ai/citationParser'
-import { CitationInlineText } from './CitationBadge'
+import {
+  collapseSingleSourceParagraph,
+  extractLeadingCitationGroup,
+  planListBlockCitations,
+  splitTrailingWord,
+  type CitationSourceLike,
+} from '../../features/meka-ai/citationParser'
+import { CitationBadgeGroup, CitationInlineText } from './CitationBadge'
 
 interface MekaAiMarkdownTextProps {
   text: string
@@ -9,12 +15,15 @@ interface MekaAiMarkdownTextProps {
   sources?: readonly CitationSourceLike[]
   badgeNumberBySourceId?: Record<string, number>
   onCitationClick?: (sourceId: string) => void
+  /** True when the message cites only 1 unique source (consolidates repeated badges per paragraph/list). */
+  singleSourceMode?: boolean
 }
 
 interface InlineCitationOptions {
   sources?: readonly CitationSourceLike[]
   badgeNumberBySourceId?: Record<string, number>
   onCitationClick?: (sourceId: string) => void
+  singleSourceMode?: boolean
 }
 
 type Block =
@@ -46,57 +55,155 @@ function splitCodeBlocks(input: string): Block[] {
   return blocks
 }
 
+type InlineToken =
+  | { type: 'plain'; value: string }
+  | { type: 'code'; value: string }
+  | { type: 'bold'; value: string }
+
+function tokenizeInlineMarkdown(line: string): InlineToken[] {
+  const tokens: InlineToken[] = []
+  // Match inline code (`...`) or bold (**...**) safely without HTML injection
+  const tokenRegex = /(`[^`\n]+`|\*\*[^*\n]+\*\*)/g
+  let lastIndex = 0
+  let match: RegExpExecArray | null
+
+  while ((match = tokenRegex.exec(line)) !== null) {
+    if (match.index > lastIndex) {
+      tokens.push({ type: 'plain', value: line.slice(lastIndex, match.index) })
+    }
+    const raw = match[0]
+    if (raw.startsWith('`') && raw.endsWith('`')) {
+      tokens.push({ type: 'code', value: raw.slice(1, -1) })
+    } else if (raw.startsWith('**') && raw.endsWith('**')) {
+      tokens.push({ type: 'bold', value: raw.slice(2, -2) })
+    } else {
+      tokens.push({ type: 'plain', value: raw })
+    }
+    lastIndex = tokenRegex.lastIndex
+  }
+
+  if (lastIndex < line.length) {
+    tokens.push({ type: 'plain', value: line.slice(lastIndex) })
+  }
+
+  return tokens
+}
+
 function renderInlineMarkdown(
   line: string,
   keyPrefix: string,
   citationOptions?: InlineCitationOptions
 ): ReactNode[] {
+  const tokens = tokenizeInlineMarkdown(line)
   const nodes: ReactNode[] = []
-  // Match inline code (`...`) or bold (**...**) safely without HTML injection
-  const tokenRegex = /(`[^`\n]+`|\*\*[^*\n]+\*\*)/g
-  let lastIndex = 0
-  let match: RegExpExecArray | null
-  let idx = 0
+  const sources = citationOptions?.sources ?? []
+  const badgeMap = citationOptions?.badgeNumberBySourceId
 
   const renderPlain = (raw: string, subKey: string) => (
     <CitationInlineText
       key={subKey}
       text={raw}
       sources={citationOptions?.sources}
-      badgeNumberBySourceId={citationOptions?.badgeNumberBySourceId}
+      badgeNumberBySourceId={badgeMap}
       onCitationClick={citationOptions?.onCitationClick}
       keyPrefix={subKey}
     />
   )
 
-  while ((match = tokenRegex.exec(line)) !== null) {
-    if (match.index > lastIndex) {
-      nodes.push(renderPlain(line.slice(lastIndex, match.index), `${keyPrefix}_p_${idx++}`))
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i]
+
+    if (tok.type === 'plain') {
+      if (tok.value) {
+        nodes.push(renderPlain(tok.value, `${keyPrefix}_p_${i}`))
+      }
+      continue
     }
-    const token = match[0]
-    if (token.startsWith('`') && token.endsWith('`')) {
-      nodes.push(
+
+    // Check if the immediately following plain slice starts with a citation group (e.g. `**bold** [E1].` or `` `code` [E1] ``)
+    const nextTok = tokens[i + 1]
+    const leadingCite =
+      nextTok && nextTok.type === 'plain' && sources.length > 0
+        ? extractLeadingCitationGroup(nextTok.value, sources)
+        : null
+    const validLeadingIds = leadingCite
+      ? leadingCite.ids.filter((id) => Boolean(badgeMap?.[id]))
+      : []
+
+    if (tok.type === 'code') {
+      const codeNode = (
         <code
-          key={`${keyPrefix}_c_${idx++}`}
+          key={`${keyPrefix}_c_${i}`}
           className="px-1.5 py-0.5 rounded bg-[#EEF2F0] text-[#063D2C] font-mono text-[0.88em]"
         >
-          {token.slice(1, -1)}
+          {tok.value}
         </code>
       )
-    } else if (token.startsWith('**') && token.endsWith('**')) {
+
+      // Short inline code (<= 24 chars) + immediate badge(s) + punctuation stay together in nowrap
+      if (leadingCite && validLeadingIds.length > 0 && tok.value.length <= 24) {
+        tokens[i + 1] = { type: 'plain', value: leadingCite.rest }
+        nodes.push(
+          <span
+            key={`${keyPrefix}_cg_${i}`}
+            data-testid="meka-citation-nowrap"
+            className="whitespace-nowrap"
+          >
+            {codeNode}
+            <CitationBadgeGroup
+              sourceIds={validLeadingIds}
+              sources={sources}
+              badgeNumberBySourceId={badgeMap}
+              onCitationClick={citationOptions?.onCitationClick}
+              keyPrefix={`${keyPrefix}_cb_${i}`}
+            />
+            {leadingCite.trailingPunctuation}
+          </span>
+        )
+      } else {
+        nodes.push(codeNode)
+      }
+      continue
+    }
+
+    // tok.type === 'bold': if followed directly by citation group, split ONLY the last word inside <strong>
+    // into a whitespace-nowrap span with the badge(s) + punctuation so long bold phrases still wrap naturally!
+    if (leadingCite && validLeadingIds.length > 0) {
+      tokens[i + 1] = { type: 'plain', value: leadingCite.rest }
+      const { prefix, lastWord } = splitTrailingWord(tok.value)
+      if (prefix) {
+        nodes.push(
+          <strong key={`${keyPrefix}_bp_${i}`} className="font-semibold text-[#0F172A]">
+            {renderPlain(prefix, `${keyPrefix}_bpi_${i}`)}
+          </strong>
+        )
+      }
       nodes.push(
-        <strong key={`${keyPrefix}_b_${idx++}`} className="font-semibold text-[#0F172A]">
-          {renderPlain(token.slice(2, -2), `${keyPrefix}_bp_${idx++}`)}
-        </strong>
+        <span
+          key={`${keyPrefix}_bg_${i}`}
+          data-testid="meka-citation-nowrap"
+          className="whitespace-nowrap"
+        >
+          <strong className="font-semibold text-[#0F172A]">
+            {renderPlain(lastWord || tok.value, `${keyPrefix}_blw_${i}`)}
+          </strong>
+          <CitationBadgeGroup
+            sourceIds={validLeadingIds}
+            sources={sources}
+            badgeNumberBySourceId={badgeMap}
+            onCitationClick={citationOptions?.onCitationClick}
+            keyPrefix={`${keyPrefix}_bb_${i}`}
+          />
+          {leadingCite.trailingPunctuation}
+        </span>
       )
     } else {
-      nodes.push(renderPlain(token, `${keyPrefix}_o_${idx++}`))
+      nodes.push(
+        <strong key={`${keyPrefix}_b_${i}`} className="font-semibold text-[#0F172A]">
+          {renderPlain(tok.value, `${keyPrefix}_bi_${i}`)}
+        </strong>
+      )
     }
-    lastIndex = tokenRegex.lastIndex
-  }
-
-  if (lastIndex < line.length) {
-    nodes.push(renderPlain(line.slice(lastIndex), `${keyPrefix}_e_${idx++}`))
   }
 
   return nodes
@@ -165,15 +272,21 @@ function renderTextSegment(
   const lines = segment.replace(/\r\n/g, '\n').split('\n')
   const elements: ReactNode[] = []
   let listType: 'ul' | 'ol' | null = null
-  let listItems: ReactNode[] = []
+  let listIndent = 0
+  let listRawItems: string[] = []
   let paraLines: string[] = []
 
   const flushParagraph = (key: string) => {
     if (paraLines.length === 0) return
-    const text = paraLines.join('\n').trim()
+    const rawText = paraLines.join('\n').trim()
     paraLines = []
-    if (!text) return
-    const subLines = text.split('\n')
+    if (!rawText) return
+    const normalizedText = collapseSingleSourceParagraph(
+      rawText,
+      citationOptions?.sources,
+      Boolean(citationOptions?.singleSourceMode)
+    )
+    const subLines = normalizedText.split('\n')
     elements.push(
       <p key={key} className="leading-[1.68]">
         {subLines.map((ln, i) => (
@@ -187,22 +300,35 @@ function renderTextSegment(
   }
 
   const flushList = (key: string) => {
-    if (!listType || listItems.length === 0) return
+    if (!listType || listRawItems.length === 0) return
+    const listPlan = planListBlockCitations(
+      listRawItems,
+      citationOptions?.sources,
+      Boolean(citationOptions?.singleSourceMode),
+      'last-item'
+    )
+    const renderedItems = listPlan.itemTexts.map((itemText, idx) => (
+      <li key={`${key}_li_${idx}`}>
+        {renderInlineMarkdown(itemText, `${key}_lii_${idx}`, citationOptions)}
+      </li>
+    ))
+    const indentClass = listIndent >= 2 ? 'pl-9' : 'pl-5'
     if (listType === 'ul') {
       elements.push(
-        <ul key={key} className="list-disc pl-5 space-y-1.5 leading-[1.65]">
-          {listItems}
+        <ul key={key} className={`list-disc ${indentClass} space-y-1.5 leading-[1.65]`}>
+          {renderedItems}
         </ul>
       )
     } else {
       elements.push(
-        <ol key={key} className="list-decimal pl-5 space-y-1.5 leading-[1.65]">
-          {listItems}
+        <ol key={key} className={`list-decimal ${indentClass} space-y-1.5 leading-[1.65]`}>
+          {renderedItems}
         </ol>
       )
     }
     listType = null
-    listItems = []
+    listIndent = 0
+    listRawItems = []
   }
 
   for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
@@ -287,25 +413,29 @@ function renderTextSegment(
       continue
     }
 
-    const bulletMatch = /^[-*•]\s+(.+)$/.exec(trimmed)
+    const bulletMatch = /^(\s*)[-*•]\s+(.+)$/.exec(rawLine)
     if (bulletMatch) {
+      const nextIndent = bulletMatch[1].replace(/\t/g, '  ').length
       flushParagraph(`${keyBase}_bp`)
-      if (listType === 'ol') flushList(`${keyBase}_bol`)
+      if (listType === 'ol' || (listType === 'ul' && nextIndent !== listIndent)) {
+        flushList(`${keyBase}_bol`)
+      }
       listType = 'ul'
-      listItems.push(
-        <li key={`${keyBase}_li`}>{renderInlineMarkdown(bulletMatch[1], `${keyBase}_bi`, citationOptions)}</li>
-      )
+      listIndent = nextIndent
+      listRawItems.push(bulletMatch[2].trim())
       continue
     }
 
-    const orderedMatch = /^\d+[.)]\s+(.+)$/.exec(trimmed)
+    const orderedMatch = /^(\s*)\d+[.)]\s+(.+)$/.exec(rawLine)
     if (orderedMatch) {
+      const nextIndent = orderedMatch[1].replace(/\t/g, '  ').length
       flushParagraph(`${keyBase}_op`)
-      if (listType === 'ul') flushList(`${keyBase}_oul`)
+      if (listType === 'ul' || (listType === 'ol' && nextIndent !== listIndent)) {
+        flushList(`${keyBase}_oul`)
+      }
       listType = 'ol'
-      listItems.push(
-        <li key={`${keyBase}_li`}>{renderInlineMarkdown(orderedMatch[1], `${keyBase}_oi`, citationOptions)}</li>
-      )
+      listIndent = nextIndent
+      listRawItems.push(orderedMatch[2].trim())
       continue
     }
 
@@ -330,12 +460,14 @@ export function MekaAiMarkdownText({
   sources,
   badgeNumberBySourceId,
   onCitationClick,
+  singleSourceMode = false,
 }: MekaAiMarkdownTextProps) {
   const blocks = splitCodeBlocks(text)
   const citationOptions: InlineCitationOptions = {
     sources,
     badgeNumberBySourceId,
     onCitationClick,
+    singleSourceMode,
   }
 
   return (

@@ -2,7 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   buildMessageCitationPlan,
+  collapseSingleSourceParagraph,
+  extractLeadingCitationGroup,
   parseCitations,
+  planListBlockCitations,
+  splitTrailingWord,
   stripRawCitationTokens,
   type CitationSourceLike,
 } from '../src/features/meka-ai/citationParser.ts'
@@ -183,4 +187,112 @@ test('buildMessageCitationPlan hides source block for modern evidenceIds respons
   assert.equal(citedModern.hasInlineCitations, true)
   assert.equal(citedModern.displayedSources.length, 1)
   assert.equal(citedModern.badgeNumberBySourceId['src-sofri-thanh-long-304'], 1)
+})
+
+test('GĐ8.4c: collapseSingleSourceParagraph collapses repeated badges in 1-source mode and keeps multi-source intact', () => {
+  const oneSource: CitationSourceLike[] = [
+    { id: 'src-tl', title: 'SOFRI Thanh long', evidenceIds: ['E1', 'E2'] },
+  ]
+  const twoSources: CitationSourceLike[] = [
+    { id: 'src-tl', title: 'SOFRI Thanh long', evidenceIds: ['E1'] },
+    { id: 'src-man', title: 'SOFRI Hạn mặn', evidenceIds: ['E2'] },
+  ]
+
+  const para = 'Thu hoạch ở 28–35 ngày [E1]. Cắt gọn cuống sát cành [E2] vào sáng sớm.'
+  const collapsed = collapseSingleSourceParagraph(para, oneSource, true)
+  assert.equal(collapsed, 'Thu hoạch ở 28–35 ngày. Cắt gọn cuống sát cành vào sáng sớm [E1].')
+
+  // Multi-source mode keeps inline tokens untouched
+  const untouched = collapseSingleSourceParagraph(
+    'Thu hoạch 28–35 ngày [E1]. Không tưới nước mặn [E2].',
+    twoSources,
+    false
+  )
+  assert.equal(untouched, 'Thu hoạch 28–35 ngày [E1]. Không tưới nước mặn [E2].')
+
+  // Inline code `[E1]` is preserved verbatim
+  const withCode = collapseSingleSourceParagraph(
+    'Giữ nguyên `[E1]` trong mã và trích dẫn thật [E1].',
+    oneSource,
+    true
+  )
+  assert.equal(withCode, 'Giữ nguyên `[E1]` trong mã và trích dẫn thật [E1].')
+})
+
+test('GĐ8.4c: planListBlockCitations collapses to heading/last-item ONLY when ALL items cite the single source', () => {
+  const oneSource: CitationSourceLike[] = [
+    { id: 'src-tl', title: 'SOFRI Thanh long', evidenceIds: ['E1'] },
+  ]
+  const twoSources: CitationSourceLike[] = [
+    { id: 'src-tl', title: 'SOFRI Thanh long', evidenceIds: ['E1'] },
+    { id: 'src-man', title: 'SOFRI Hạn mặn', evidenceIds: ['E2'] },
+  ]
+
+  // 1. ALL items cite the single source -> heading mode strips item tokens and reports sharedSourceId
+  const allCitedHeading = planListBlockCitations(
+    ['Thu hoạch sáng sớm [E1].', 'Đặt trái vào sọt lót mềm [E1].'],
+    oneSource,
+    true,
+    'heading'
+  )
+  assert.equal(allCitedHeading.allItemsCiteSingleSource, true)
+  assert.equal(allCitedHeading.sharedSourceId, 'src-tl')
+  assert.deepEqual(allCitedHeading.itemTexts, ['Thu hoạch sáng sớm.', 'Đặt trái vào sọt lót mềm.'])
+
+  // 2. ALL items cite the single source -> last-item mode puts 1 badge at end of last <li>
+  const allCitedLast = planListBlockCitations(
+    ['Tỉa cành già [E1].', 'Thu gom cành bệnh [E1].'],
+    oneSource,
+    true,
+    'last-item'
+  )
+  assert.equal(allCitedLast.allItemsCiteSingleSource, true)
+  assert.deepEqual(allCitedLast.itemTexts, ['Tỉa cành già.', 'Thu gom cành bệnh [E1].'])
+
+  // 3. ONLY SOME items cite -> MUST NOT collapse to heading or last item!
+  const partialCited = planListBlockCitations(
+    ['Thu hoạch sáng sớm [E1].', 'Chuẩn bị nhân công trước 1 ngày.'],
+    oneSource,
+    true,
+    'heading'
+  )
+  assert.equal(partialCited.allItemsCiteSingleSource, false)
+  assert.equal(partialCited.sharedSourceId, null)
+  assert.deepEqual(partialCited.itemTexts, ['Thu hoạch sáng sớm [E1].', 'Chuẩn bị nhân công trước 1 ngày.'])
+
+  // 4. Multi-source message (singleSourceMode=false) -> NEVER collapses
+  const multi = planListBlockCitations(
+    ['Thu hoạch sáng sớm [E1].', 'Kiểm tra độ mặn [E2].'],
+    twoSources,
+    false,
+    'heading'
+  )
+  assert.equal(multi.allItemsCiteSingleSource, false)
+  assert.equal(multi.sharedSourceId, null)
+})
+
+test('GĐ8.4c: splitTrailingWord and extractLeadingCitationGroup preserve whitespace around bold and glue last word + punctuation', () => {
+  const twoSources: CitationSourceLike[] = [
+    { id: 'src-tl', title: 'SOFRI Thanh long', evidenceIds: ['E1'] },
+    { id: 'src-man', title: 'SOFRI Hạn mặn', evidenceIds: ['E2'] },
+  ]
+
+  // Bold string split keeps leading words wrappable and isolates ONLY last word
+  assert.deepEqual(
+    splitTrailingWord('Thu hoạch vào sáng sớm, cắt gọn phần cuống sát cành'),
+    { prefix: 'Thu hoạch vào sáng sớm, cắt gọn phần cuống sát ', lastWord: 'cành' }
+  )
+  assert.deepEqual(splitTrailingWord('cành mẹ '), { prefix: 'cành ', lastWord: 'mẹ' })
+  assert.deepEqual(splitTrailingWord('một'), { prefix: '', lastWord: 'một' })
+
+  // Leading citation right after **bold** preserves the trailing space before the next sentence!
+  const lead = extractLeadingCitationGroup(' [E1][E2]. Lưu ý tiếp theo', twoSources)
+  assert.deepEqual(lead, {
+    ids: ['src-tl', 'src-man'],
+    trailingPunctuation: '.',
+    rest: ' Lưu ý tiếp theo',
+  })
+
+  // Plain space after **bold** with NO citation returns null and does not eat spaces
+  assert.equal(extractLeadingCitationGroup(' với tổng diện tích là ', twoSources), null)
 })

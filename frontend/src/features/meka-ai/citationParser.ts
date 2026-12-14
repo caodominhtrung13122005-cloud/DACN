@@ -330,3 +330,256 @@ export function buildMessageCitationPlan<T extends CitationSourceLike>(
     citedSourceIds: [],
   }
 }
+
+/**
+ * Split the final non-whitespace word off a text fragment so it can be wrapped together
+ * with inline citation badge(s) in a `whitespace-nowrap` span (preventing orphan badges).
+ * Preserves all leading and internal whitespace faithfully.
+ */
+export function splitTrailingWord(text: string): { prefix: string; lastWord: string } {
+  if (!text) {
+    return { prefix: '', lastWord: '' }
+  }
+
+  // Strip trailing horizontal spaces only when finding the final word; if text is whitespace-only, return no word.
+  const withoutTrailingSpaces = text.replace(/[ \t]+$/, '')
+  if (!withoutTrailingSpaces) {
+    return { prefix: text, lastWord: '' }
+  }
+
+  const match = /^(.*?)(\S+)$/s.exec(withoutTrailingSpaces)
+  if (!match) {
+    return { prefix: text, lastWord: '' }
+  }
+
+  return {
+    prefix: match[1],
+    lastWord: match[2],
+  }
+}
+
+export interface LeadingCitationExtraction {
+  ids: string[]
+  trailingPunctuation: string
+  rest: string
+}
+
+const LEADING_CITATION_GROUP_REGEX =
+  /^[ \t]*((?:\[\s*[Ee]\d+(?:\s*[,;]\s*[Ee]\d+)*\s*\](?:\s*(?=\[\s*[Ee]\d+)))*\[\s*[Ee]\d+(?:\s*[,;]\s*[Ee]\d+)*\s*\])([.,;:!?)\]]*)([\s\S]*)$/
+
+/**
+ * Check if a text slice immediately following `**bold**` or `` `code` `` begins with a citation group
+ * (e.g. `" [E1]. Next..."` or `"[E1][E2], next..."`).
+ * Returns resolved source IDs, immediate trailing punctuation, and the untouched remainder (preserving spaces).
+ */
+export function extractLeadingCitationGroup(
+  text: string,
+  sources: readonly CitationSourceLike[]
+): LeadingCitationExtraction | null {
+  if (!text || sources.length === 0) {
+    return null
+  }
+
+  const match = LEADING_CITATION_GROUP_REGEX.exec(text)
+  if (!match) {
+    return null
+  }
+
+  const rawGroup = match[1]
+  const trailingPunctuation = match[2] ?? ''
+  const rest = match[3] ?? ''
+
+  const rawTokens = rawGroup.match(/[Ee]\d+/g) ?? []
+  const ids: string[] = []
+  for (const tok of rawTokens) {
+    const sid = resolveEvidenceTokenToSourceId(tok, sources)
+    if (sid && !ids.includes(sid)) {
+      ids.push(sid)
+    }
+  }
+
+  if (ids.length === 0) {
+    return null
+  }
+
+  return { ids, trailingPunctuation, rest }
+}
+
+/**
+ * Pick a canonical `[E#]` token that resolves back to `targetSourceId` for single-source consolidation.
+ */
+function pickCanonicalTokenForSource(
+  targetSourceId: string,
+  sources: readonly CitationSourceLike[]
+): string {
+  const src = sources.find((s) => s.id === targetSourceId)
+  if (src?.evidenceIds && src.evidenceIds.length > 0) {
+    return `[${src.evidenceIds[0].trim().toUpperCase()}]`
+  }
+  const idx = sources.findIndex((s) => s.id === targetSourceId)
+  return `[E${idx >= 0 ? idx + 1 : 1}]`
+}
+
+/**
+ * Strip `[E#]` tokens from plain text while leaving inline backticked `` `code` `` untouched.
+ */
+function stripCitationsPreservingInlineCode(text: string): string {
+  if (!text.includes('`')) {
+    return stripRawCitationTokens(text)
+  }
+
+  const parts: string[] = []
+  const codeRegex = /`[^`\n]+`/g
+  let lastIndex = 0
+  let match: RegExpExecArray | null
+
+  while ((match = codeRegex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(stripRawCitationTokens(text.slice(lastIndex, match.index)))
+    }
+    parts.push(match[0])
+    lastIndex = codeRegex.lastIndex
+  }
+  if (lastIndex < text.length) {
+    parts.push(stripRawCitationTokens(text.slice(lastIndex)))
+  }
+
+  return parts.join('')
+}
+
+/**
+ * Extract resolved cited source IDs from text while ignoring inline backticked `` `code` ``.
+ */
+function collectCitedIdsOutsideInlineCode(
+  text: string,
+  sources: readonly CitationSourceLike[]
+): string[] {
+  if (!text || sources.length === 0) return []
+  const nonCodeText = text.includes('`') ? text.replace(/`[^`\n]+`/g, ' ') : text
+  return parseCitations(nonCodeText, sources).citedIds
+}
+
+/**
+ * Append a canonical `[E#]` token cleanly right before any final sentence punctuation (`.,;:!?)`).
+ */
+function appendCitationBeforeFinalPunctuation(text: string, token: string): string {
+  const trimmedEnd = text.replace(/[ \t]+$/, '')
+  if (!trimmedEnd) return trimmedEnd
+
+  const punctMatch = /^(.*?)([.,;:!?)\]]+)$/s.exec(trimmedEnd)
+  if (punctMatch && punctMatch[1].trim() !== '') {
+    return `${punctMatch[1]} ${token}${punctMatch[2]}`
+  }
+
+  return `${trimmedEnd} ${token}`
+}
+
+/**
+ * GĐ8.4c single-source paragraph consolidation:
+ * When the entire message cites only 1 source (`singleSourceMode === true`), collapse repeated
+ * inline `[E#]` tokens inside a paragraph into ONE badge at the end of that paragraph.
+ * Preserves inline backticked code and leaves multi-source paragraphs untouched.
+ */
+export function collapseSingleSourceParagraph(
+  text: string,
+  sources: readonly CitationSourceLike[] | undefined,
+  singleSourceMode: boolean
+): string {
+  if (!text || !singleSourceMode || !sources || sources.length === 0) {
+    return text
+  }
+
+  const citedIds = collectCitedIdsOutsideInlineCode(text, sources)
+  if (citedIds.length !== 1) {
+    return text
+  }
+
+  const cleaned = stripCitationsPreservingInlineCode(text)
+  const token = pickCanonicalTokenForSource(citedIds[0], sources)
+  return appendCitationBeforeFinalPunctuation(cleaned, token)
+}
+
+export interface ListBlockCitationPlan {
+  /**
+   * True ONLY when `singleSourceMode === true`, `items.length > 0`, AND EVERY item in this list
+   * explicitly cites the exact same single source.
+   */
+  allItemsCiteSingleSource: boolean
+  /** The shared source.id when `allItemsCiteSingleSource === true`, otherwise null. */
+  sharedSourceId: string | null
+  /**
+   * Item strings ready to render:
+   * - If `allItemsCiteSingleSource` and `placement === 'heading'`: every item has `[E#]` stripped
+   *   so the caller places 1 single badge on the section heading.
+   * - If `allItemsCiteSingleSource` and `placement === 'last-item'`: items 0..n-2 have `[E#]` stripped,
+   *   and item n-1 carries 1 canonical `[E#]` at its end.
+   * - Otherwise: original items preserved (only items that cited keep their badges).
+   */
+  itemTexts: string[]
+}
+
+/**
+ * GĐ8.4c single-source list consolidation (pure, per-list):
+ * - For `careRecommendations[]` / `preventionMeasures[]`: use `placement = 'heading'`
+ *   (places 1 badge beside the block title ONLY when ALL items cite that single source).
+ * - For Markdown `<ul>` / `<ol>` in `msg.text`: use `placement = 'last-item'`
+ *   (places 1 badge at the end of the final `<li>` ONLY when ALL `<li>` in that list cite that single source).
+ * - When only a subset of items cite, or when the message has >= 2 sources: preserves per-item citations.
+ */
+export function planListBlockCitations(
+  items: readonly string[],
+  sources: readonly CitationSourceLike[] | undefined,
+  singleSourceMode: boolean,
+  placement: 'heading' | 'last-item' = 'heading'
+): ListBlockCitationPlan {
+  if (items.length === 0 || !singleSourceMode || !sources || sources.length === 0) {
+    return {
+      allItemsCiteSingleSource: false,
+      sharedSourceId: null,
+      itemTexts: [...items],
+    }
+  }
+
+  let sharedSourceId: string | null = null
+  for (const item of items) {
+    const citedIds = collectCitedIdsOutsideInlineCode(item, sources)
+    if (citedIds.length !== 1) {
+      return {
+        allItemsCiteSingleSource: false,
+        sharedSourceId: null,
+        itemTexts: [...items],
+      }
+    }
+    if (sharedSourceId === null) {
+      sharedSourceId = citedIds[0]
+    } else if (sharedSourceId !== citedIds[0]) {
+      return {
+        allItemsCiteSingleSource: false,
+        sharedSourceId: null,
+        itemTexts: [...items],
+      }
+    }
+  }
+
+  if (!sharedSourceId) {
+    return {
+      allItemsCiteSingleSource: false,
+      sharedSourceId: null,
+      itemTexts: [...items],
+    }
+  }
+
+  const strippedItems = items.map((item) => stripCitationsPreservingInlineCode(item))
+
+  if (placement === 'last-item') {
+    const token = pickCanonicalTokenForSource(sharedSourceId, sources)
+    const lastIdx = strippedItems.length - 1
+    strippedItems[lastIdx] = appendCitationBeforeFinalPunctuation(strippedItems[lastIdx], token)
+  }
+
+  return {
+    allItemsCiteSingleSource: true,
+    sharedSourceId,
+    itemTexts: strippedItems,
+  }
+}

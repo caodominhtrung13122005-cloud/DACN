@@ -19,7 +19,10 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../features/auth'
 import { useMekaAiChat } from '../../features/meka-ai/MekaAiChatContext'
-import { buildMessageCitationPlan } from '../../features/meka-ai/citationParser'
+import {
+  buildMessageCitationPlan,
+  planListBlockCitations,
+} from '../../features/meka-ai/citationParser'
 import {
   encodeCropImageToDataUrl,
   MEKA_AI_MAX_QUESTION_CHARS,
@@ -30,7 +33,7 @@ import { cropSeasonService } from '../../services/api/cropSeasonService'
 import { buyerDemandService } from '../../services/api/buyerDemandService'
 import type { ProductionArea } from '../../types/productionArea'
 import type { ApiBuyerDemand, ApiCropSeason } from '../../features/farming/types/apiContract'
-import { CitationInlineText } from './CitationBadge'
+import { CitationBadgeGroup, CitationInlineText } from './CitationBadge'
 import { MekaAiMarkdownText } from './MekaAiMarkdownText'
 
 const GUEST_SUGGESTIONS = [
@@ -696,7 +699,27 @@ export function MekaAiFloatingWidget({
                 const displayedSources = citationPlan?.displayedSources ?? []
                 const badgeNumberBySourceId = citationPlan?.badgeNumberBySourceId ?? {}
                 const hasSources = displayedSources.length > 0
+                const isSingleSource = displayedSources.length === 1
                 const sourcesOpen = Boolean(expandedSourceIds[msg.id])
+
+                const carePlan =
+                  !isUser && msg.careRecommendations && msg.careRecommendations.length > 0
+                    ? planListBlockCitations(
+                        msg.careRecommendations,
+                        msg.sources,
+                        isSingleSource,
+                        'heading'
+                      )
+                    : null
+                const preventionPlan =
+                  !isUser && msg.preventionMeasures && msg.preventionMeasures.length > 0
+                    ? planListBlockCitations(
+                        msg.preventionMeasures,
+                        msg.sources,
+                        isSingleSource,
+                        'heading'
+                      )
+                    : null
 
                 return (
                   <div
@@ -726,20 +749,33 @@ export function MekaAiFloatingWidget({
                           sources={msg.sources}
                           badgeNumberBySourceId={badgeNumberBySourceId}
                           onCitationClick={(sourceId) => handleCitationClick(msg.id, sourceId)}
+                          singleSourceMode={isSingleSource}
                         />
                       )}
 
-                      {!isUser && msg.careRecommendations && msg.careRecommendations.length > 0 && (
+                      {carePlan && (
                         <div className="mt-3 pt-2.5 border-t border-[#E2E8F0]">
                           <p className="text-[13px] font-semibold text-[#1B5E20] mb-1.5">
-                            Hướng xử lý khuyến nghị:
+                            Hướng xử lý khuyến{' '}
+                            <span className="whitespace-nowrap">
+                              nghị:
+                              {carePlan.allItemsCiteSingleSource && carePlan.sharedSourceId && (
+                                <CitationBadgeGroup
+                                  sourceIds={[carePlan.sharedSourceId]}
+                                  sources={msg.sources}
+                                  badgeNumberBySourceId={badgeNumberBySourceId}
+                                  onCitationClick={(sourceId) => handleCitationClick(msg.id, sourceId)}
+                                  keyPrefix={`care_h_${msg.id}`}
+                                />
+                              )}
+                            </span>
                           </p>
                           <ul className="list-disc pl-5 space-y-1.5 text-[14px] leading-[1.6] text-[#334155]">
-                            {msg.careRecommendations.map((item, idx) => (
+                            {carePlan.itemTexts.map((item, idx) => (
                               <li key={idx}>
                                 <CitationInlineText
                                   text={item}
-                                  sources={msg.sources}
+                                  sources={carePlan.allItemsCiteSingleSource ? undefined : msg.sources}
                                   badgeNumberBySourceId={badgeNumberBySourceId}
                                   onCitationClick={(sourceId) => handleCitationClick(msg.id, sourceId)}
                                   keyPrefix={`care_${msg.id}_${idx}`}
@@ -750,17 +786,29 @@ export function MekaAiFloatingWidget({
                         </div>
                       )}
 
-                      {!isUser && msg.preventionMeasures && msg.preventionMeasures.length > 0 && (
+                      {preventionPlan && (
                         <div className="mt-3 pt-2.5 border-t border-[#E2E8F0]">
                           <p className="text-[13px] font-semibold text-[#334155] mb-1.5">
-                            Biện pháp phòng ngừa:
+                            Biện pháp phòng{' '}
+                            <span className="whitespace-nowrap">
+                              ngừa:
+                              {preventionPlan.allItemsCiteSingleSource && preventionPlan.sharedSourceId && (
+                                <CitationBadgeGroup
+                                  sourceIds={[preventionPlan.sharedSourceId]}
+                                  sources={msg.sources}
+                                  badgeNumberBySourceId={badgeNumberBySourceId}
+                                  onCitationClick={(sourceId) => handleCitationClick(msg.id, sourceId)}
+                                  keyPrefix={`prev_h_${msg.id}`}
+                                />
+                              )}
+                            </span>
                           </p>
                           <ul className="list-disc pl-5 space-y-1.5 text-[14px] leading-[1.6] text-[#334155]">
-                            {msg.preventionMeasures.map((item, idx) => (
+                            {preventionPlan.itemTexts.map((item, idx) => (
                               <li key={idx}>
                                 <CitationInlineText
                                   text={item}
-                                  sources={msg.sources}
+                                  sources={preventionPlan.allItemsCiteSingleSource ? undefined : msg.sources}
                                   badgeNumberBySourceId={badgeNumberBySourceId}
                                   onCitationClick={(sourceId) => handleCitationClick(msg.id, sourceId)}
                                   keyPrefix={`prev_${msg.id}_${idx}`}
