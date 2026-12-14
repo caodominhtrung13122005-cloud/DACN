@@ -79,6 +79,10 @@ class EvaluateMekaRagCommand extends Command
             'total_grounding_chars' => 0,
             'max_grounding_chars' => 0,
             'agronomy_cases_count' => 0,
+            'rag_retrieved_cases' => 0,
+            'tier1_verified_cases' => 0,
+            'tier2_fallback_cases' => 0,
+            'chunk_truncated_total' => 0,
         ];
 
         $perGroup = [];
@@ -141,6 +145,16 @@ class EvaluateMekaRagCommand extends Command
                 if ($groundingLen > $totals['max_grounding_chars']) {
                     $totals['max_grounding_chars'] = $groundingLen;
                 }
+                if ((bool) ($result['ragRetrieved'] ?? ($groundingLen > 0))) {
+                    $totals['rag_retrieved_cases']++;
+                }
+                $tier = (string) ($result['coverageTier'] ?? '');
+                if ($tier === 'tier1_verified') {
+                    $totals['tier1_verified_cases']++;
+                } elseif ($tier === 'tier2_unverified_fallback') {
+                    $totals['tier2_fallback_cases']++;
+                }
+                $totals['chunk_truncated_total'] += (int) ($result['truncatedChunks'] ?? 0);
             }
 
             $caseIssues = [];
@@ -264,7 +278,8 @@ class EvaluateMekaRagCommand extends Command
             }
 
             // 6. Truncation & Hazard preservation check
-            $isTruncated = $usedRagActual && $groundingLen >= 3400 && str_ends_with($groundingText, '...');
+            $isTruncated = ($usedRagActual && $groundingLen >= 3400 && str_ends_with($groundingText, '...'))
+                || ((int) ($result['truncatedChunks'] ?? 0) > 0);
             if ($isTruncated) {
                 $totals['grounding_truncated_count']++;
                 $perGroup[$group]['truncated_count']++;
@@ -355,6 +370,10 @@ class EvaluateMekaRagCommand extends Command
                 'content_recall_pct' => self::pct($totals['content_recall_pass'], $totals['content_recall_checked']),
                 'hazard_intact_rate_pct' => self::pct($totals['hazard_intact_pass'], $totals['hazard_checked']),
                 'grounding_truncated_cases' => $totals['grounding_truncated_count'],
+                'chunk_truncation_rate_pct' => self::pct($totals['grounding_truncated_count'], $totals['agronomy_cases_count']),
+                'actual_rag_retrieved_cases' => $totals['rag_retrieved_cases'],
+                'tier1_verified_cases' => $totals['tier1_verified_cases'],
+                'tier2_fallback_cases' => $totals['tier2_fallback_cases'],
                 'irrelevant_source_leak_rate_pct' => self::pct($totals['irrelevant_source_leaked_count'], $totals['irrelevant_source_checked']),
                 'irrelevant_source_leaked_cases' => $totals['irrelevant_source_leaked_count'],
                 'irrelevant_source_checked_cases' => $totals['irrelevant_source_checked'],
@@ -391,7 +410,8 @@ class EvaluateMekaRagCommand extends Command
             ['Intent Detection Accuracy', "{$totals['intent_pass']}/{$totals['intent_checked']}", $summary['metrics']['intent_detection_accuracy_pct'] . '%'],
             ['Content Recall (must_contain)', "{$totals['content_recall_pass']}/{$totals['content_recall_checked']}", $summary['metrics']['content_recall_pct'] . '%'],
             ['Hazard Intact Rate (No Truncation)', "{$totals['hazard_intact_pass']}/{$totals['hazard_checked']}", $summary['metrics']['hazard_intact_rate_pct'] . '%'],
-            ['Grounding Truncated (>=3400 chars)', (string) $totals['grounding_truncated_count'], "max {$totals['max_grounding_chars']} chars"],
+            ['Chunk Truncation Rate', "{$totals['grounding_truncated_count']}/{$totals['agronomy_cases_count']}", $summary['metrics']['chunk_truncation_rate_pct'] . "% (max {$totals['max_grounding_chars']} chars)"],
+            ['Actual Verified RAG Retrieved', "{$totals['rag_retrieved_cases']}/{$totals['agronomy_cases_count']}", "Tier1: {$totals['tier1_verified_cases']} | Tier2 Fallback: {$totals['tier2_fallback_cases']}"],
             ['Irrelevant Source Leak Rate', "{$totals['irrelevant_source_leaked_count']}/{$totals['irrelevant_source_checked']}", $summary['metrics']['irrelevant_source_leak_rate_pct'] . '%'],
             ['Zero-Fake-Source Honesty', "{$totals['zero_source_honesty_pass']}/{$totals['zero_source_honesty_checked']}", $summary['metrics']['zero_source_honesty_pct'] . '%'],
         ];

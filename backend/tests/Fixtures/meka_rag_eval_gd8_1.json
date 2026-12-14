@@ -1,0 +1,468 @@
+{
+    "suite": "golden200",
+    "fixture_version": "gd8.0-v1",
+    "evaluated_at": "2026-12-13T10:43:19+00:00",
+    "published_mysql_crops": 10,
+    "total_cases": 200,
+    "metrics": {
+        "domain_routing_accuracy_pct": 100,
+        "greeting_fast_path_accuracy_pct": 100,
+        "ten_crops_entity_accuracy_pct": 100,
+        "wave1_mysql_coverage_pct": 0,
+        "wave23_mysql_coverage_pct": 0,
+        "overall_required_crop_entity_pct": 83.78,
+        "intent_detection_accuracy_pct": 100,
+        "content_recall_pct": 100,
+        "hazard_intact_rate_pct": 100,
+        "grounding_truncated_cases": 0,
+        "chunk_truncation_rate_pct": 0,
+        "actual_rag_retrieved_cases": 134,
+        "tier1_verified_cases": 134,
+        "tier2_fallback_cases": 47,
+        "irrelevant_source_leak_rate_pct": 0,
+        "irrelevant_source_leaked_cases": 0,
+        "irrelevant_source_checked_cases": 8,
+        "zero_source_honesty_pct": 100,
+        "avg_rag_ms": 5.37,
+        "avg_agronomy_grounding_chars": 3888,
+        "max_grounding_chars": 6451
+    },
+    "counts": {
+        "total_cases": 200,
+        "domain_routing_pass": 200,
+        "greeting_checked": 15,
+        "greeting_pass": 15,
+        "crop_entity_checked": 148,
+        "crop_entity_pass": 124,
+        "ten_crops_entity_checked": 124,
+        "ten_crops_entity_pass": 124,
+        "wave1_mysql_checked": 24,
+        "wave1_mysql_pass": 0,
+        "wave23_mysql_checked": 16,
+        "wave23_mysql_pass": 0,
+        "content_recall_checked": 100,
+        "content_recall_pass": 100,
+        "hazard_checked": 20,
+        "hazard_intact_pass": 20,
+        "grounding_truncated_count": 0,
+        "irrelevant_source_checked": 8,
+        "irrelevant_source_leaked_count": 0,
+        "zero_source_honesty_checked": 25,
+        "zero_source_honesty_pass": 25,
+        "intent_checked": 120,
+        "intent_pass": 120,
+        "total_rag_ms": 1074.1318000000006,
+        "total_grounding_chars": 703664,
+        "max_grounding_chars": 6451,
+        "agronomy_cases_count": 181,
+        "rag_retrieved_cases": 134,
+        "tier1_verified_cases": 134,
+        "tier2_fallback_cases": 47,
+        "chunk_truncated_total": 0
+    },
+    "per_group": {
+        "ten_crops_12_topics": {
+            "cases": 80,
+            "domain_routing_pass": 80,
+            "crop_entity_checked": 80,
+            "crop_entity_pass": 80,
+            "content_recall_checked": 80,
+            "content_recall_pass": 80,
+            "hazard_checked": 9,
+            "hazard_intact_pass": 9,
+            "truncated_count": 0,
+            "irrelevant_source_leaks": 0,
+            "zero_source_honesty_checked": 0,
+            "zero_source_honesty_pass": 0
+        },
+        "multi_factor_and_truncation": {
+            "cases": 20,
+            "domain_routing_pass": 20,
+            "crop_entity_checked": 20,
+            "crop_entity_pass": 20,
+            "content_recall_checked": 20,
+            "content_recall_pass": 20,
+            "hazard_checked": 11,
+            "hazard_intact_pass": 11,
+            "truncated_count": 0,
+            "irrelevant_source_leaks": 0,
+            "zero_source_honesty_checked": 0,
+            "zero_source_honesty_pass": 0
+        },
+        "lexicon_symptoms_and_soil_distinction": {
+            "cases": 20,
+            "domain_routing_pass": 20,
+            "crop_entity_checked": 18,
+            "crop_entity_pass": 18,
+            "content_recall_checked": 0,
+            "content_recall_pass": 0,
+            "hazard_checked": 0,
+            "hazard_intact_pass": 0,
+            "truncated_count": 0,
+            "irrelevant_source_leaks": 0,
+            "zero_source_honesty_checked": 0,
+            "zero_source_honesty_pass": 0
+        },
+        "wave1_expansion_12_crops": {
+            "cases": 24,
+            "domain_routing_pass": 24,
+            "crop_entity_checked": 24,
+            "crop_entity_pass": 0,
+            "content_recall_checked": 0,
+            "content_recall_pass": 0,
+            "hazard_checked": 0,
+            "hazard_intact_pass": 0,
+            "truncated_count": 0,
+            "irrelevant_source_leaks": 0,
+            "zero_source_honesty_checked": 0,
+            "zero_source_honesty_pass": 0
+        },
+        "wave2_wave3_30_crops": {
+            "cases": 16,
+            "domain_routing_pass": 16,
+            "crop_entity_checked": 0,
+            "crop_entity_pass": 0,
+            "content_recall_checked": 0,
+            "content_recall_pass": 0,
+            "hazard_checked": 0,
+            "hazard_intact_pass": 0,
+            "truncated_count": 0,
+            "irrelevant_source_leaks": 0,
+            "zero_source_honesty_checked": 0,
+            "zero_source_honesty_pass": 0
+        },
+        "numeric_traps_and_unit_safety": {
+            "cases": 15,
+            "domain_routing_pass": 15,
+            "crop_entity_checked": 0,
+            "crop_entity_pass": 0,
+            "content_recall_checked": 0,
+            "content_recall_pass": 0,
+            "hazard_checked": 0,
+            "hazard_intact_pass": 0,
+            "truncated_count": 0,
+            "irrelevant_source_leaks": 0,
+            "zero_source_honesty_checked": 6,
+            "zero_source_honesty_pass": 6
+        },
+        "multi_turn_followups_and_topic_switch": {
+            "cases": 10,
+            "domain_routing_pass": 10,
+            "crop_entity_checked": 6,
+            "crop_entity_pass": 6,
+            "content_recall_checked": 0,
+            "content_recall_pass": 0,
+            "hazard_checked": 0,
+            "hazard_intact_pass": 0,
+            "truncated_count": 0,
+            "irrelevant_source_leaks": 0,
+            "zero_source_honesty_checked": 4,
+            "zero_source_honesty_pass": 4
+        },
+        "non_agronomy_general_and_greetings": {
+            "cases": 15,
+            "domain_routing_pass": 15,
+            "crop_entity_checked": 0,
+            "crop_entity_pass": 0,
+            "content_recall_checked": 0,
+            "content_recall_pass": 0,
+            "hazard_checked": 0,
+            "hazard_intact_pass": 0,
+            "truncated_count": 0,
+            "irrelevant_source_leaks": 0,
+            "zero_source_honesty_checked": 15,
+            "zero_source_honesty_pass": 15
+        }
+    },
+    "failure_count": 24,
+    "failures": [
+        {
+            "id": "RAG-121",
+            "group": "wave1_expansion_12_crops",
+            "question": "Ngưỡng chịu mặn và kỹ thuật lên liếp trồng vú sữa Lò Rèn ở Tiền Giang?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=vu-sua got=null"
+            ]
+        },
+        {
+            "id": "RAG-122",
+            "group": "wave1_expansion_12_crops",
+            "question": "Cách phòng sâu đục trái và bệnh thán thư trên cây vú sữa theo IPM?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=vu-sua got=null"
+            ]
+        },
+        {
+            "id": "RAG-123",
+            "group": "wave1_expansion_12_crops",
+            "question": "Cây măng cụt chịu mặn kém ra sao và cách quản lý bóng che cho cây con?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=mang-cut got=null"
+            ]
+        },
+        {
+            "id": "RAG-124",
+            "group": "wave1_expansion_12_crops",
+            "question": "Hiện tượng xì mủ vàng trên trái măng cụt nguyên nhân do đâu và cách giảm thiểu?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=mang-cut got=null"
+            ]
+        },
+        {
+            "id": "RAG-125",
+            "group": "wave1_expansion_12_crops",
+            "question": "Kỹ thuật tỉa cành tạo tán và bao trái ổi nữ hoàng, ổi lê ở ĐBSCL?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=oi got=null"
+            ]
+        },
+        {
+            "id": "RAG-126",
+            "group": "wave1_expansion_12_crops",
+            "question": "Phòng trừ tuyến trùng rễ và ruồi đục quả trên vườn ổi an toàn?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=oi got=null"
+            ]
+        },
+        {
+            "id": "RAG-127",
+            "group": "wave1_expansion_12_crops",
+            "question": "Yêu cầu đất trồng, thoát nước và mật độ trồng chuối già Nam Mỹ ở Đông Nam Bộ?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=chuoi got=null"
+            ]
+        },
+        {
+            "id": "RAG-128",
+            "group": "wave1_expansion_12_crops",
+            "question": "Phòng ngừa bệnh héo vàng Panama và đốm lá Sigatoka trên cây chuối?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=chuoi got=null"
+            ]
+        },
+        {
+            "id": "RAG-129",
+            "group": "wave1_expansion_12_crops",
+            "question": "Kỹ thuật lên luống, phủ màng nông nghiệp và bón phân trồng dưa hấu vụ Tết Nam Bộ?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=dua-hau got=null"
+            ]
+        },
+        {
+            "id": "RAG-130",
+            "group": "wave1_expansion_12_crops",
+            "question": "Phòng trừ bệnh nứt thân chảy nhựa và bọ trĩ hại dưa hấu an toàn?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=dua-hau got=null"
+            ]
+        },
+        {
+            "id": "RAG-131",
+            "group": "wave1_expansion_12_crops",
+            "question": "Mật độ gieo trồng và quản lý nước tưới cho bắp lai, bắp nếp vùng Đông Nam Bộ?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=bap got=null"
+            ]
+        },
+        {
+            "id": "RAG-132",
+            "group": "wave1_expansion_12_crops",
+            "question": "Phòng trừ sâu keo mùa thu hại bắp theo hướng dẫn khuyến nông IPM?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=bap got=null"
+            ]
+        },
+        {
+            "id": "RAG-133",
+            "group": "wave1_expansion_12_crops",
+            "question": "Kỹ thuật lên luống và chọn dây giống khoai lang tím Nhật tại Vĩnh Long?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=khoai-lang got=null"
+            ]
+        },
+        {
+            "id": "RAG-134",
+            "group": "wave1_expansion_12_crops",
+            "question": "Cách phòng trừ sùng khoai lang (bọ hà) không để tồn dư thuốc hóa học?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=khoai-lang got=null"
+            ]
+        },
+        {
+            "id": "RAG-135",
+            "group": "wave1_expansion_12_crops",
+            "question": "Chuẩn bị đất trồng và mật độ trồng khoai mì tại Tây Ninh, Đồng Nai?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=khoai-mi got=null"
+            ]
+        },
+        {
+            "id": "RAG-136",
+            "group": "wave1_expansion_12_crops",
+            "question": "Phòng chống bệnh khảm lá khoai mì do virus và rệp sáp bột hồng?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=khoai-mi got=null"
+            ]
+        },
+        {
+            "id": "RAG-137",
+            "group": "wave1_expansion_12_crops",
+            "question": "Yêu cầu đất thoát nước, trụ trồng và pH đất cho vườn hồ tiêu Đông Nam Bộ?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=ho-tieu got=null"
+            ]
+        },
+        {
+            "id": "RAG-138",
+            "group": "wave1_expansion_12_crops",
+            "question": "Phòng trừ bệnh chết nhanh, chết chậm trên cây hồ tiêu theo hướng sinh học?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=ho-tieu got=null"
+            ]
+        },
+        {
+            "id": "RAG-139",
+            "group": "wave1_expansion_12_crops",
+            "question": "Kỹ thuật tỉa cành tạo tán và chăm sóc cây điều giai đoạn ra hoa tại Bình Phước?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=dieu got=null"
+            ]
+        },
+        {
+            "id": "RAG-140",
+            "group": "wave1_expansion_12_crops",
+            "question": "Phòng trừ bọ xít muỗi và bệnh thán thư khô bông trên cây điều?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=dieu got=null"
+            ]
+        },
+        {
+            "id": "RAG-141",
+            "group": "wave1_expansion_12_crops",
+            "question": "Chăm sóc vườn cây cao su kiến thiết cơ bản và kỹ thuật khai thác mủ bền vững?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=cao-su got=null"
+            ]
+        },
+        {
+            "id": "RAG-142",
+            "group": "wave1_expansion_12_crops",
+            "question": "Phòng trừ bệnh phấn trắng rụng lá và nấm hồng trên cây cao su mùa mưa?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=cao-su got=null"
+            ]
+        },
+        {
+            "id": "RAG-143",
+            "group": "wave1_expansion_12_crops",
+            "question": "Kỹ thuật tưới nước kích thích ra hoa đồng loạt và bón phân cho cà phê?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=ca-phe got=null"
+            ]
+        },
+        {
+            "id": "RAG-144",
+            "group": "wave1_expansion_12_crops",
+            "question": "Phòng trừ rệp sáp hại chùm quả và bệnh rỉ sắt trên cây cà phê?",
+            "matched_crop_slug": null,
+            "used_rag": true,
+            "grounding_chars": 227,
+            "source_ids": [],
+            "issues": [
+                "crop_entity: expected=ca-phe got=null"
+            ]
+        }
+    ]
+}
