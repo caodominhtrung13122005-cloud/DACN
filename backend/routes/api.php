@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AdminAiKnowledgeController;
 use App\Http\Controllers\Api\AdminConnectionController;
 use App\Http\Controllers\Api\AdminCropController;
 use App\Http\Controllers\Api\AdminDashboardController;
@@ -256,5 +257,25 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::put('/crops/{id}', [AdminCropController::class, 'update'])->whereNumber('id');
         Route::post('/crops/{id}/publish', [AdminCropController::class, 'publish'])->whereNumber('id');
         Route::post('/crops/{id}/unpublish', [AdminCropController::class, 'unpublish'])->whereNumber('id');
+
+        // GĐ8.2 Admin AI Knowledge Center (Sources, Chunks, 4-State Review, Versioning, 0-Quota Dry-Run)
+        Route::prefix('ai-knowledge')->group(function () {
+            Route::get('/dashboard', [AdminAiKnowledgeController::class, 'dashboard']);
+
+            Route::get('/sources', [AdminAiKnowledgeController::class, 'sources']);
+            Route::get('/sources/{id}', [AdminAiKnowledgeController::class, 'showSource'])->whereNumber('id');
+            Route::post('/sources/{id}/review', [AdminAiKnowledgeController::class, 'reviewSource'])->whereNumber('id');
+
+            Route::get('/chunks', [AdminAiKnowledgeController::class, 'chunks']);
+            Route::post('/chunks', [AdminAiKnowledgeController::class, 'storeChunk']);
+            Route::post('/chunks/check-duplicates', [AdminAiKnowledgeController::class, 'checkDuplicates']);
+            Route::get('/chunks/{id}', [AdminAiKnowledgeController::class, 'showChunk'])->whereNumber('id');
+            Route::put('/chunks/{id}', [AdminAiKnowledgeController::class, 'updateChunk'])->whereNumber('id');
+            Route::post('/chunks/{id}/review', [AdminAiKnowledgeController::class, 'reviewChunk'])->whereNumber('id');
+            Route::get('/chunks/{id}/versions', [AdminAiKnowledgeController::class, 'chunkVersions'])->whereNumber('id');
+            Route::post('/chunks/{id}/restore', [AdminAiKnowledgeController::class, 'restoreChunkVersion'])->whereNumber('id');
+
+            Route::post('/dry-run', [AdminAiKnowledgeController::class, 'dryRun']);
+        });
     });
 });

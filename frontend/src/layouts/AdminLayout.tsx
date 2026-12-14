@@ -7,6 +7,7 @@ import {
   BookOpen,
   ChevronDown,
   ClipboardList,
+  Database,
   FileCheck2,
   Globe,
   History,
@@ -113,6 +114,13 @@ const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
         isActive: (pathname, params) =>
           pathname.startsWith('/admin/crops') && params.get('tab') === 'sources',
       },
+      {
+        id: 'ai-knowledge',
+        label: 'Tri thức Meka AI',
+        to: '/admin/ai-knowledge',
+        icon: Database,
+        isActive: (pathname) => pathname.startsWith('/admin/ai-knowledge'),
+      },
     ],
   },
   {
@@ -163,6 +171,7 @@ function getAdminPageTitle(pathname: string, search: string): string {
   if (pathname.startsWith('/admin/crops')) {
     return params.get('tab') === 'sources' ? 'Nguồn tài liệu' : 'Hồ sơ cây trồng'
   }
+  if (pathname.startsWith('/admin/ai-knowledge')) return 'Tri thức Meka AI'
   if (pathname.startsWith('/admin/connections')) {
     return params.get('tab') === 'agreements' ? 'Thỏa thuận cam kết' : 'Đề nghị thu mua'
   }

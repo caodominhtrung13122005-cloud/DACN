@@ -55,6 +55,7 @@ const AdminReportsPage = lazy(() => import('../pages/admin/AdminReportsPage'))
 const AdminUsersPage = lazy(() => import('../pages/admin/AdminUsersPage'))
 const AdminModerationPage = lazy(() => import('../pages/admin/AdminModerationPage'))
 const AdminCropsPage = lazy(() => import('../pages/admin/AdminCropsPage'))
+const AdminAiKnowledgePage = lazy(() => import('../pages/admin/AdminAiKnowledgePage'))
 const AdminConnectionsPage = lazy(() => import('../pages/admin/AdminConnectionsPage'))
 const AdminModerationLogsPage = lazy(() => import('../pages/admin/AdminModerationLogsPage'))
 const DevPrimitivesPreviewPage = import.meta.env.DEV
@@ -183,6 +184,7 @@ export const router = createBrowserRouter([
       { path: 'users', element: <AdminUsersPage /> },
       { path: 'moderation', element: <AdminModerationPage /> },
       { path: 'crops', element: <AdminCropsPage /> },
+      { path: 'ai-knowledge', element: <AdminAiKnowledgePage /> },
       { path: 'connections', element: <AdminConnectionsPage /> },
       { path: 'logs', element: <AdminModerationLogsPage /> },
       {
