@@ -61,15 +61,44 @@ class MekaRagRetriever
      * @var array<int, string>
      */
     private const GENERAL_AGRONOMY_TERMS = [
-        'nong nghiep', 'nong san', 'nong dan', 'nha vuon', 'canh tac', 'vuon', 'ruong',
+        'nong nghiep', 'nong san', 'canh tac', 'vuon', 'ruong',
         'cay trong', 'cay an trai', 'giong cay', 'cay giong', 'phan bon', 'bon phan',
         'thuoc bvtv', 'bvtv', 'sau hai', 'benh hai', 'nang suat', 'mua vu', 'vu mua',
-        'thu mua', 'vung trong', 'cong cu nong vu', 'mekagreen', 'trong cay', 'cham soc cay',
+        'thu mua', 'vung trong', 'trong cay', 'cham soc cay',
         'hoa mau', 'rau mau', 'thuy loi', 'ngan man', 'rua man', 'bo re', 'tan la',
         'la vang', 'chay la', 'rung trai', 'rung bong', 'nuoi trai', 'nhap man', 'nuoc tuoi',
         'dat chua', 'dat phen', 'bon voi', 'huu co', 'vi sinh', 'thien dich', 'vietgap',
         'globalgap', 'san luong', 'nguon cung', 'de nghi thu mua', 'hop tac xa',
         'len luong', 'day giong', 'sung khoai', 'bo ha', 'thuoc hoa hoc', 'ton du',
+    ];
+
+    /**
+     * Casual self-introduction / social remarks and MEKAGREEN platform UI questions
+     * that should NOT trigger agricultural crop-document RAG unless paired with actual crop/technical cues.
+     *
+     * @var array<int, string>
+     */
+    private const CASUAL_OR_PLATFORM_PHRASES = [
+        'toi la nong dan', 'minh la nong dan', 'em la nong dan', 'anh la nong dan',
+        'toi la thuong nhan', 'minh la thuong nhan', 'toi la khach', 'minh la khach',
+        'cong cu nong vu', 'ho tro dau ra', 'ban do nong nghiep', 'cong nong dan',
+        'cong thuong nhan', 'mekagreen la gi', 'mekagreen co gi', 'trang web nay',
+        'nen tang nay', 'dang ky tai khoan', 'quen mat khau', 'doi mat khau',
+        'cam on', 'thank you', 'thanks', 'hieu roi', 'duoc roi', 'ok bro', 'tam biet',
+    ];
+
+    /**
+     * Technical cultivation / pest / soil-water cues that override casual/platform guards
+     * (e.g. "tôi là nông dân, thanh long bị sâu thì làm sao" MUST still run agronomy RAG).
+     *
+     * @var array<int, string>
+     */
+    private const TECHNICAL_AGRONOMY_OVERRIDE_TERMS = [
+        'sau', 'benh', 'phan bon', 'bon phan', 'thuoc', 'do man', 'nhap man', 'ngan man',
+        'rua man', 'ph dat', 'dat phen', 'dat chua', 'nuoc tuoi', 'tuoi nuoc', 'thu hoach',
+        'ra hoa', 'dau trai', 'nuoi trai', 'bao trai', 'tia canh', 'cat tia', 'xi mu',
+        'thoi re', 'than thu', 'dom nau', 'vang la', 'chay la', 'rung trai', 'rung bong',
+        'bon voi', 'tu goc', 'kich bong', 'chong den', 'mua keo dai', 'han man',
     ];
 
     /**
@@ -165,6 +194,18 @@ class MekaRagRetriever
             return self::emptyGeneralResult('', true);
         }
 
+        // 2c. Casual self-introduction / social acknowledgements & MEKAGREEN platform UI questions (GĐ8.4b):
+        // Never trigger crop-document RAG or inherit prior-turn crop PDFs when no real crop/technical cue is present.
+        if (self::isCasualOrPlatformOnlyQuery(
+            $questionAscii,
+            $matchedFromQuestion,
+            $staticCropMentionedInQuestion,
+            $mentionsUnverifiedSpecificCrop,
+            $preAnalysis
+        )) {
+            return self::emptyGeneralResult('');
+        }
+
         $hasExplicitAgronomy = $matchedFromQuestion instanceof Crop
             || $staticCropMentionedInQuestion !== null
             || $mentionsUnverifiedSpecificCrop
@@ -187,7 +228,7 @@ class MekaRagRetriever
         $isAgronomyFollowUp = false;
 
         if (! $hasStrongNonAgronomy && count($history) > 0) {
-            $followUp = self::inspectAgronomyFollowUp($questionAscii, $history);
+            $followUp = self::inspectAgronomyFollowUp($questionAscii, $history, $cleanQuestion);
             if ($followUp['isAgronomy']) {
                 $inheritedCropFromHistory = $followUp['matchedMySqlCrop'];
                 if (! $hasExplicitAgronomy) {
@@ -800,7 +841,7 @@ class MekaRagRetriever
      * @param array<int, array{question?: string, summary?: string}> $history
      * @return array{isAgronomy: bool, matchedMySqlCrop: ?Crop, staticCropText: ?string, intents: array<int, string>}
      */
-    private static function inspectAgronomyFollowUp(string $questionAscii, array $history): array
+    private static function inspectAgronomyFollowUp(string $questionAscii, array $history, string $rawQuestion = ''): array
     {
         $lastTurn = end($history);
         if (! is_array($lastTurn)) {
@@ -837,15 +878,20 @@ class MekaRagRetriever
             return ['isAgronomy' => false, 'matchedMySqlCrop' => null, 'staticCropText' => null, 'intents' => []];
         }
 
-        $wordCount = count(array_filter(explode(' ', trim($questionAscii))));
         $hasContinuationCue = self::containsAnyKeyword($questionAscii, [
-            'thi sao', 'con neu', 'neu', 'vay thi', 'tiep theo', 'con gi', 'them gi',
-            'co nen', 'xu ly', 'phong', 'tri', 'khi nao', 'bao lau', 'bao nhieu',
-            'keo dai', 'troi nang', 'nang nong', 'gio lon', 'suong muoi', 'cach lam',
-            'cu the', 'chi tiet', 'giai thich them', 'luu y', 'khac phuc',
+            'thi sao', 'con neu', 'neu', 'vay thi', 'vay bon', 'vay phun', 'vay tuoi', 'vay cat',
+            'tiep theo', 'dot tiep', 'con gi', 'them gi', 'co nen', 'xu ly', 'phong', 'tri',
+            'khi nao', 'luc nao', 'bao gio', 'bao lau', 'con bao lau', 'bao nhieu',
+            'keo dai', 'troi nang', 'troi mua', 'nang nong', 'gio lon', 'suong muoi',
+            'cach lam', 'cu the', 'chi tiet', 'giai thich them', 'luu y', 'khac phuc',
+            'the nao', 'ra sao', 'giai doan sau', 'ngoai ra', 'benh nao', 'sau nao',
         ]);
 
-        if (! $hasContinuationCue && $wordCount > 14) {
+        $followUpLexicon = VietnamAgronomyLexicon::analyze($rawQuestion !== '' ? $rawQuestion : $questionAscii);
+        $hasAgronomySignal = $followUpLexicon['hasAgronomySignal']
+            || self::containsAnyKeyword($questionAscii, self::TECHNICAL_AGRONOMY_OVERRIDE_TERMS);
+
+        if (! $hasContinuationCue && ! $hasAgronomySignal) {
             return ['isAgronomy' => false, 'matchedMySqlCrop' => null, 'staticCropText' => null, 'intents' => []];
         }
 
@@ -855,6 +901,31 @@ class MekaRagRetriever
             'staticCropText' => $lastStaticKey !== null ? $lastQuestion : null,
             'intents' => $lastIntents,
         ];
+    }
+
+    /**
+     * Detect casual self-intro/social turns or MEKAGREEN platform UI questions that contain NO crop or technical cues.
+     *
+     * @param array<string, mixed> $preAnalysis
+     */
+    private static function isCasualOrPlatformOnlyQuery(
+        string $questionAscii,
+        ?Crop $matchedFromQuestion,
+        ?string $staticCropMentionedInQuestion,
+        bool $mentionsUnverifiedSpecificCrop,
+        array $preAnalysis
+    ): bool {
+        if (
+            $matchedFromQuestion instanceof Crop
+            || $staticCropMentionedInQuestion !== null
+            || $mentionsUnverifiedSpecificCrop
+            || (bool) ($preAnalysis['hasAgronomySignal'] ?? false)
+            || self::containsAnyKeyword($questionAscii, self::TECHNICAL_AGRONOMY_OVERRIDE_TERMS)
+        ) {
+            return false;
+        }
+
+        return self::containsAnyKeyword($questionAscii, self::CASUAL_OR_PLATFORM_PHRASES);
     }
 
     /**

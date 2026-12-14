@@ -1459,9 +1459,28 @@ PROMPT;
 
         if (is_array($parsed)) {
             $rawDomain = strtolower(trim((string) ($parsed['domain'] ?? '')));
+            $rawSummaryText = is_string($parsed['summary'] ?? null) ? trim($parsed['summary']) : '';
+            $rawCareList = $this->cleanStringList($parsed['careRecommendations'] ?? null);
+            $rawPreventionList = $this->cleanStringList($parsed['preventionMeasures'] ?? null);
+            $rawUsedEvidenceIds = is_array($parsed['usedEvidenceIds'] ?? null) ? array_filter($parsed['usedEvidenceIds']) : [];
+            $rawClaimCitations = is_array($parsed['claimCitations'] ?? null) ? array_filter($parsed['claimCitations']) : [];
+            $hasInlineEvidenceTag = (bool) preg_match('/\[\s*E\d+(?:\s*[,;]\s*E\d+)*\s*\]/i', $rawSummaryText);
+
             if ($isPersonalLookup) {
                 $isAgronomyDomain = false;
-            } elseif ($rawDomain === 'general' && ! $usedRag) {
+            } elseif (
+                $rawDomain === 'general'
+                && (
+                    ! $usedRag
+                    || (
+                        count($rawCareList) === 0
+                        && count($rawPreventionList) === 0
+                        && count($rawUsedEvidenceIds) === 0
+                        && count($rawClaimCitations) === 0
+                        && ! $hasInlineEvidenceTag
+                    )
+                )
+            ) {
                 $isAgronomyDomain = false;
             } elseif ($rawDomain === 'agronomy') {
                 $isAgronomyDomain = true;
@@ -1471,10 +1490,10 @@ PROMPT;
             if (! in_array($preferredStyle, ['short', 'detailed'], true) && in_array($rawStyle, ['short', 'medium', 'detailed'], true)) {
                 $style = $rawStyle;
             }
-            $summary = is_string($parsed['summary'] ?? null) ? trim($parsed['summary']) : '';
+            $summary = $rawSummaryText;
             $observed = $this->cleanStringList($parsed['observedContext'] ?? null);
-            $care = $this->cleanStringList($parsed['careRecommendations'] ?? null);
-            $prevention = $this->cleanStringList($parsed['preventionMeasures'] ?? null);
+            $care = $rawCareList;
+            $prevention = $rawPreventionList;
             $rawDisclaimer = is_string($parsed['safetyDisclaimer'] ?? null) ? trim($parsed['safetyDisclaimer']) : '';
             $includeRefs = (bool) ($parsed['includeReferences'] ?? ($isAgronomyDomain && $style === 'detailed'));
 

@@ -155,3 +155,32 @@ test('buildMessageCitationPlan handles legacy single-source DB message without e
   assert.equal(stripRawCitationTokens(' với tổng diện tích là '), ' với tổng diện tích là ')
   assert.equal(stripRawCitationTokens('Nội dung tham khảo [E9]'), 'Nội dung tham khảo')
 })
+
+test('buildMessageCitationPlan hides source block for modern evidenceIds responses with zero inline [E#]', () => {
+  const modernWithEvidenceIds: CitationSourceLike[] = [
+    {
+      id: 'src-sofri-thanh-long-304',
+      title: 'Quy trình kỹ thuật canh tác thanh long kiểu giàn chữ T',
+      organization: 'SOFRI',
+      evidenceIds: ['E1'],
+    },
+  ]
+
+  // Modern response carrying evidenceIds but NO [E#] in text -> hide source block (GĐ8.4b)
+  const uncitedModern = buildMessageCitationPlan(
+    { text: 'Chào bạn, rất vui được hỗ trợ bạn hôm nay!' },
+    modernWithEvidenceIds
+  )
+  assert.equal(uncitedModern.hasInlineCitations, false)
+  assert.equal(uncitedModern.displayedSources.length, 0)
+  assert.deepEqual(uncitedModern.badgeNumberBySourceId, {})
+
+  // Same source when [E1] IS cited inline -> shows source numbered 1
+  const citedModern = buildMessageCitationPlan(
+    { text: 'Thanh long thu hoạch sau 28–35 ngày kể từ khi nở hoa [E1].' },
+    modernWithEvidenceIds
+  )
+  assert.equal(citedModern.hasInlineCitations, true)
+  assert.equal(citedModern.displayedSources.length, 1)
+  assert.equal(citedModern.badgeNumberBySourceId['src-sofri-thanh-long-304'], 1)
+})

@@ -302,7 +302,22 @@ export function buildMessageCitationPlan<T extends CitationSourceLike>(
     }
   }
 
-  // Fallback for valid verified responses without inline [E#] tokens (e.g., older DB turns)
+  // GĐ8.4b: modern backend responses attach `evidenceIds` to verified sources.
+  // If `evidenceIds` metadata exists yet ZERO inline [E#] mapped anywhere in the message,
+  // hide the source block so unrelated sources never appear on non-cited answers.
+  const hasModernEvidenceMetadata = safeSources.some(
+    (s) => Array.isArray(s.evidenceIds) && s.evidenceIds.length > 0
+  )
+  if (hasModernEvidenceMetadata) {
+    return {
+      displayedSources: [],
+      badgeNumberBySourceId: {},
+      hasInlineCitations: false,
+      citedSourceIds: [],
+    }
+  }
+
+  // Fallback for legacy persisted DB responses (pre-GĐ8.4 without `evidenceIds`) that lack inline [E#]
   const badgeNumberBySourceId: Record<string, number> = {}
   safeSources.forEach((s, idx) => {
     badgeNumberBySourceId[s.id] = idx + 1

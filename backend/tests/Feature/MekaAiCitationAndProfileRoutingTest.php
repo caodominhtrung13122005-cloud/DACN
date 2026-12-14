@@ -9,6 +9,7 @@ use App\Models\AiMessage;
 use App\Models\Crop;
 use App\Models\ProductionArea;
 use App\Models\User;
+use App\Services\MekaAi\CitationSupportVerifier;
 use App\Services\MekaAi\MekaAiService;
 use App\Services\MekaAi\MekaRagRetriever;
 use Database\Seeders\BaselineChunksBootstrapSeeder;
@@ -232,5 +233,127 @@ class MekaAiCitationAndProfileRoutingTest extends TestCase
         $messageId = (int) $resp->json('data.messageId');
         $saved = AiMessage::findOrFail($messageId);
         $this->assertSame(['E1'], $saved->response_json['sources'][0]['evidenceIds'] ?? null);
+    }
+
+    public function test_followup_inheritance_two_way_and_casual_platform_separation(): void
+    {
+        $this->seedBaselineRag();
+
+        $dragonFruitHistory = [
+            [
+                'question' => 'Thanh long khi thu hoạch cần lưu ý kỹ thuật cắt trái gì?',
+                'summary' => 'Thu hoạch thanh long ở 28-35 ngày sau nở hoa, cắt gọn cuống sát cành vào sáng sớm.',
+            ],
+        ];
+
+        // 1. Genuine short follow-ups MUST STILL inherit Thanh long RAG
+        $shouldInherit = [
+            'còn bao lâu nữa',
+            'vậy bón lúc nào',
+            'thì sao',
+            'xử lý thế nào',
+        ];
+
+        foreach ($shouldInherit as $q) {
+            $rag = MekaRagRetriever::retrieve('Cây trồng Nam Bộ', $q, 'other', [
+                'history' => $dragonFruitHistory,
+            ]);
+            $this->assertTrue($rag['usedRag'], "Genuine follow-up '{$q}' MUST still inherit Thanh long RAG.");
+            $this->assertSame('thanh-long', $rag['matchedMySqlCrop']?->slug, "Follow-up '{$q}' must resolve thanh-long.");
+        }
+
+        // 2. Casual remarks & MEKAGREEN platform questions MUST NOT inherit Thanh long or trigger crop RAG
+        $shouldNotInherit = [
+            'tôi là nông dân',
+            'cảm ơn',
+            'cái công cụ nông vụ là gì',
+        ];
+
+        foreach ($shouldNotInherit as $q) {
+            $rag = MekaRagRetriever::retrieve('Thanh long', $q, 'fruit', [
+                'history' => $dragonFruitHistory,
+            ]);
+            $this->assertFalse($rag['usedRag'], "Casual/platform query '{$q}' must NOT trigger agronomy RAG.");
+            $this->assertSame([], $rag['sources'], "Casual/platform query '{$q}' must return empty sources.");
+        }
+
+        // 3. Casual self-intro paired with real technical crop question MUST STILL trigger RAG
+        $mixedTech = MekaRagRetriever::retrieve(
+            'Cây trồng Nam Bộ',
+            'tôi là nông dân, thanh long bị sâu thì làm sao',
+            'other',
+            ['history' => $dragonFruitHistory]
+        );
+        $this->assertTrue($mixedTech['usedRag']);
+        $this->assertSame('thanh-long', $mixedTech['matchedMySqlCrop']?->slug);
+        $this->assertNotEmpty($mixedTech['evidenceItems']);
+    }
+
+    public function test_citation_verifier_phrase_filtering_preserves_agronomy_terms_and_rejects_generic_chat(): void
+    {
+        $rainTerms = CitationSupportVerifier::extractSubstantiveDomainTerms('mưa kéo dài nhiều ngày');
+        $sluiceTerms = CitationSupportVerifier::extractSubstantiveDomainTerms('đóng cống ngăn mặn kịp thời');
+        $harvestTerms = CitationSupportVerifier::extractSubstantiveDomainTerms('thu hoạch vào sáng sớm');
+        $genericChatTerms = CitationSupportVerifier::extractSubstantiveDomainTerms('kế hoạch mùa vụ hôm nay');
+
+        $this->assertContains('mua keo dai', $rainTerms);
+        $this->assertContains('dong cong', $sluiceTerms);
+        $this->assertContains('thu hoach', $harvestTerms);
+        $this->assertSame([], $genericChatTerms);
+
+        // Generic farmer greeting must NOT be validated against a Thanh long harvest chunk via substring/generic overlap
+        $evidenceItems = [[
+            'evidenceId' => 'E1',
+            'content' => 'Giai đoạn thu hoạch thanh long 28-35 ngày sau nở hoa: cắt gọn cuống sát cành, đặt vào sọt lót mềm tránh gãy tai. Hạn chế tưới thừa nước để tránh nứt trái.',
+            'source' => [
+                'id' => 'src-sofri-thanh-long-304',
+                'title' => 'Quy trình kỹ thuật canh tác thanh long kiểu giàn chữ T (T-Bar)',
+                'organization' => 'SOFRI',
+                'legalDecisionNo' => 'Quyết định số 304/QĐ-TT-CCN',
+            ],
+        ]];
+
+        $verification = CitationSupportVerifier::verify([
+            'summary' => 'Chào bạn. Rất vui được đồng hành cùng bạn. Với tư cách là nông dân, bạn cần tôi hỗ trợ vấn đề gì về kỹ thuật canh tác, quản lý vườn trồng hay cập nhật kế hoạch mùa vụ hôm nay?',
+            'usedEvidenceIds' => [],
+            'claimCitations' => [],
+        ], $evidenceItems, 'tier1_verified');
+
+        $this->assertSame([], $verification['sources']);
+    }
+
+    public function test_meka_ai_service_clears_sources_when_model_returns_general_without_citations(): void
+    {
+        $this->seedBaselineRag();
+
+        $capturedPrompts = [];
+        $stubGeneralJson = (string) json_encode([
+            'domain' => 'general',
+            'responseStyle' => 'short',
+            'includeReferences' => false,
+            'summary' => 'Chào bạn, rất vui hỗ trợ bạn hôm nay. Bạn muốn trao đổi về nội dung nào?',
+            'observedContext' => [],
+            'careRecommendations' => [],
+            'preventionMeasures' => [],
+            'safetyDisclaimer' => '',
+            'usedEvidenceIds' => [],
+            'claimCitations' => [],
+        ], JSON_UNESCAPED_UNICODE);
+
+        $service = $this->makeStubAiService($stubGeneralJson, $capturedPrompts);
+
+        // Even if a prompt entered agronomy RAG (mentions "vườn"), when Gemini explicitly classifies as
+        // pure general chat with zero care/prevention/citations/[E#], sources MUST stay empty.
+        $res = $service->handleChat([
+            'crop_name' => 'Thanh long',
+            'question' => 'Mình mới ra thăm vườn xong, chào bạn nhé',
+            'history' => [
+                ['question' => 'Thanh long khi thu hoạch cần lưu ý gì?', 'summary' => 'Thu hoạch ở 28-35 ngày sau nở hoa.'],
+            ],
+        ]);
+
+        $this->assertSame([], $res['sources']);
+        $this->assertSame([], $res['careRecommendations']);
+        $this->assertSame([], $res['preventionMeasures']);
     }
 }

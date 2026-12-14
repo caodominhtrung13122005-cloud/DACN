@@ -28,6 +28,77 @@ class CitationSupportVerifier
     ];
 
     /**
+     * Multi-word generic conversational / platform phrases stripped BEFORE token matching (GĐ8.4b).
+     * Uses full phrases instead of bare ASCII syllables so diacritic collisions are avoided:
+     *   - strips "ke hoach" while preserving "thu hoach"
+     *   - strips "mua vu" while preserving "mua keo dai"
+     *   - strips "dong hanh" while preserving "dong cong"
+     *   - strips "nong dan", "hom nay", "cong cu" without touching genuine agronomic terms.
+     *
+     * @var array<int, string>
+     */
+    private const GENERIC_CHAT_PHRASES = [
+        'ke hoach',
+        'nong dan',
+        'nha vuon',
+        'mua vu',
+        'hom nay',
+        'cong cu nong vu',
+        'cong cu',
+        'quan ly',
+        'dong hanh',
+        'ho tro',
+        'tu cach',
+        'chao ban',
+        'xin chao',
+        'rat vui',
+        'van de',
+        'cap nhat',
+        'nen tang',
+        'he thong',
+        'ky thuat canh tac',
+    ];
+
+    /**
+     * Canonical multi-word agronomy phrases recognized directly as substantive domain terms
+     * (including phrases with 3-letter syllables such as "mua keo dai", "do man", "xi mu").
+     *
+     * @var array<int, string>
+     */
+    private const SUBSTANTIVE_AGRONOMY_PHRASES = [
+        'mua keo dai',
+        'dong cong',
+        'thu hoach',
+        'ngan man',
+        'rua man',
+        'nhap man',
+        'han man',
+        'do man',
+        'ph dat',
+        'dat phen',
+        'dat chua',
+        'bon voi',
+        'bon phan',
+        'phan bon',
+        'bao trai',
+        'nuoi trai',
+        'dau trai',
+        'ra hoa',
+        'tia canh',
+        'cat tia',
+        'tu goc',
+        'xi mu',
+        'thoi re',
+        'than thu',
+        'dom nau',
+        'thoat nuoc',
+        'nuoc tuoi',
+        'tuoi uot kho xen ke',
+        'chong den',
+        'cham soc',
+    ];
+
+    /**
      * @param array<string, mixed> $parsedPayload
      * @param array<int, array<string, mixed>> $evidenceItems
      * @return array{
@@ -199,7 +270,7 @@ class CitationSupportVerifier
         string $text,
         bool $declaredByModel
     ): bool {
-        $textAscii = self::normalizeAscii($text);
+        $textAscii = self::stripGenericChatPhrases(self::normalizeAscii($text));
         if ($textAscii === '') {
             return false;
         }
@@ -209,18 +280,18 @@ class CitationSupportVerifier
             (string) ($evidenceItem['content'] ?? ''),
             (string) ($evidenceItem['source']['legalDecisionNo'] ?? ''),
         ]));
-        $chunkAscii = self::normalizeAscii($chunkContentBlob);
+        $chunkAscii = self::stripGenericChatPhrases(self::normalizeAscii($chunkContentBlob));
 
         // Check numeric+unit signature matches (e.g. "0.8", "15", "20", "145", "5.5", "6.5")
         $textNums = self::extractNumericUnitSignatures($text);
         $chunkNums = self::extractNumericUnitSignatures($chunkContentBlob);
         $matchedNums = array_intersect($textNums, $chunkNums);
 
-        // Check meaningful agronomic keyword overlap from chunk content
+        // Check meaningful agronomic keyword + phrase overlap using whole-word boundaries (\b...\b)
         $chunkTokens = self::extractDomainTokens($chunkAscii);
         $matchedTokens = 0;
         foreach ($chunkTokens as $tok) {
-            if (str_contains($textAscii, $tok)) {
+            if (self::matchesWholePhrase($textAscii, $tok)) {
                 $matchedTokens++;
             }
         }
@@ -230,8 +301,8 @@ class CitationSupportVerifier
             return count($matchedNums) >= 1 || $matchedTokens >= 2;
         }
 
-        // Undeclared fallback: require stronger corroboration (>=1 numeric + >=1 token, OR >=3 domain terms)
-        return (count($matchedNums) >= 1 && $matchedTokens >= 1) || $matchedTokens >= 3;
+        // Undeclared fallback: require stronger corroboration (>=1 numeric + >=1 token, OR >=4 whole-word domain terms)
+        return (count($matchedNums) >= 1 && $matchedTokens >= 1) || $matchedTokens >= 4;
     }
 
     /**
@@ -303,17 +374,63 @@ class CitationSupportVerifier
     }
 
     /**
+     * Extract substantive domain terms & canonical agronomy phrases after removing generic chat phrases.
+     *
+     * @return array<int, string>
+     */
+    public static function extractSubstantiveDomainTerms(string $text): array
+    {
+        $cleanAscii = self::stripGenericChatPhrases(self::normalizeAscii($text));
+        if ($cleanAscii === '') {
+            return [];
+        }
+
+        return self::extractDomainTokens($cleanAscii);
+    }
+
+    private static function stripGenericChatPhrases(string $ascii): string
+    {
+        if ($ascii === '') {
+            return '';
+        }
+
+        $cleaned = $ascii;
+        foreach (self::GENERIC_CHAT_PHRASES as $phrase) {
+            $cleaned = preg_replace('/(?<![a-z0-9])' . preg_quote($phrase, '/') . '(?![a-z0-9])/', ' ', $cleaned) ?? $cleaned;
+        }
+
+        return trim((string) preg_replace('/\s+/', ' ', $cleaned));
+    }
+
+    private static function matchesWholePhrase(string $haystackAscii, string $needle): bool
+    {
+        if ($haystackAscii === '' || $needle === '') {
+            return false;
+        }
+
+        return (bool) preg_match('/(?<![a-z0-9])' . preg_quote($needle, '/') . '(?![a-z0-9])/', $haystackAscii);
+    }
+
+    /**
      * @return array<int, string>
      */
     private static function extractDomainTokens(string $ascii): array
     {
-        $words = preg_split('/[^a-z0-9]+/', $ascii) ?: [];
-        $filtered = array_values(array_filter(
-            $words,
-            static fn (string $w): bool => strlen($w) >= 4 && ! in_array($w, self::STOPWORDS, true) && ! ctype_digit($w)
-        ));
+        $terms = [];
+        foreach (self::SUBSTANTIVE_AGRONOMY_PHRASES as $phrase) {
+            if (self::matchesWholePhrase($ascii, $phrase)) {
+                $terms[] = $phrase;
+            }
+        }
 
-        return array_values(array_unique($filtered));
+        $words = preg_split('/[^a-z0-9]+/', $ascii) ?: [];
+        foreach ($words as $w) {
+            if (strlen($w) >= 4 && ! in_array($w, self::STOPWORDS, true) && ! ctype_digit($w)) {
+                $terms[] = $w;
+            }
+        }
+
+        return array_values(array_unique($terms));
     }
 
     private static function normalizeAscii(string $value): string
