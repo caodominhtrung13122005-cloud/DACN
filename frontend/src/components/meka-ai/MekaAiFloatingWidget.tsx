@@ -9,12 +9,12 @@ import {
   Image as ImageIcon,
   ImagePlus,
   Info,
-  Loader2,
   Maximize2,
   Minimize2,
   Plus,
   RefreshCw,
   Send,
+  Square,
   Trash2,
   X,
   ZoomIn,
@@ -25,6 +25,7 @@ import {
   buildMessageCitationPlan,
   planListBlockCitations,
 } from '../../features/meka-ai/citationParser'
+import { buildSuggestedPrompts } from '../../features/meka-ai/mekaAiUxHelpers'
 import {
   encodeCropImageToDataUrl,
   MEKA_AI_MAX_QUESTION_CHARS,
@@ -37,24 +38,6 @@ import type { ProductionArea } from '../../types/productionArea'
 import type { ApiBuyerDemand, ApiCropSeason } from '../../features/farming/types/apiContract'
 import { CitationBadgeGroup, CitationInlineText } from './CitationBadge'
 import { MekaAiMarkdownText } from './MekaAiMarkdownText'
-
-const GUEST_SUGGESTIONS = [
-  'Xoài bị thán thư vào mùa mưa phòng trừ thế nào?',
-  'Ngưỡng chịu mặn nước tưới của sầu riêng và bưởi da xanh là bao nhiêu?',
-  'Lúa nước ĐBSCL áp dụng tưới ướt khô xen kẽ AWD ở giai đoạn nào?',
-]
-
-const FARMER_SUGGESTIONS = [
-  'Kiểm tra lại kỹ thuật chăm sóc phù hợp với vùng trồng của tôi.',
-  'Mùa mưa nên phòng thối rễ, xì mủ cho vườn cây ăn trái như thế nào?',
-  'Cần chuẩn bị gì trước khi đăng tin nguồn cung 15–30 ngày?',
-]
-
-const BUYER_SUGGESTIONS = [
-  'Đối chiếu các tin nguồn cung đã kiểm duyệt phù hợp với nhu cầu thu mua đang mở của tôi.',
-  'Tiêu chuẩn độ già thu hoạch và đóng gói xoài, bưởi da xanh cần lưu ý gì?',
-  'Mùa vụ thu hoạch cây ăn trái chủ lực Nam Bộ thường tập trung vào thời điểm nào?',
-]
 
 export interface MekaAiFloatingWidgetProps {
   /** In Farmer/Buyer Portals, Desktop uses the dedicated Sidebar Meka AI card instead of a floating pill. */
@@ -75,6 +58,7 @@ export function MekaAiFloatingWidget({
     draft,
     pendingImageDataUrl,
     pendingImageName,
+    cropName,
     activeConversationId,
     selectedAreaId,
     selectedSeasonId,
@@ -92,11 +76,15 @@ export function MekaAiFloatingWidget({
     toggleChat,
     startNewChat,
     sendMessage,
+    stopSending,
     retryLastMessage,
+    retryStoppedMessage,
     loadSavedConversation,
     deleteSavedConversation,
     refreshRecentConversations,
     canRetry,
+    retryAllowed,
+    hasPendingRetry,
   } = useMekaAiChat()
 
   const [imageError, setImageError] = useState<string | null>(null)
@@ -268,19 +256,44 @@ export function MekaAiFloatingWidget({
     return null
   }
 
-  const roleSubtitle =
+  const activeUserRole =
     isAuthenticated && user?.role === 'FARMER'
-      ? 'Chế độ Nông dân · Ngữ cảnh vườn trồng'
+      ? 'FARMER'
       : isAuthenticated && user?.role === 'BUYER'
+        ? 'BUYER'
+        : 'GUEST'
+
+  const roleSubtitle =
+    activeUserRole === 'FARMER'
+      ? 'Chế độ Nông dân · Ngữ cảnh vườn trồng'
+      : activeUserRole === 'BUYER'
         ? 'Chế độ Thương nhân · Hỗ trợ thu mua'
         : 'Trợ lý kỹ thuật canh tác Nam Bộ'
 
-  const suggestions =
-    isAuthenticated && user?.role === 'FARMER'
-      ? FARMER_SUGGESTIONS
-      : isAuthenticated && user?.role === 'BUYER'
-        ? BUYER_SUGGESTIONS
-        : GUEST_SUGGESTIONS
+  const activeSelectedSeason =
+    selectedSeasonId !== null
+      ? farmerSeasons.find((s) => s.id === selectedSeasonId)
+      : undefined
+  const activeSelectedArea =
+    selectedAreaId !== null ? farmerAreas.find((a) => a.id === selectedAreaId) : undefined
+  const activeSelectedDemand =
+    selectedDemandId !== null ? buyerDemands.find((d) => d.id === selectedDemandId) : undefined
+
+  const contextualCropName =
+    activeSelectedSeason?.crop?.common_name ||
+    activeSelectedSeason?.crop_name ||
+    activeSelectedSeason?.season_name ||
+    activeSelectedArea?.crop_name ||
+    activeSelectedArea?.current_season?.crop_name ||
+    activeSelectedArea?.name ||
+    activeSelectedDemand?.crop_name ||
+    activeSelectedDemand?.title ||
+    cropName
+
+  const suggestions = buildSuggestedPrompts({
+    role: activeUserRole,
+    selectedCropName: contextualCropName,
+  })
 
   const handleImageChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -681,6 +694,8 @@ export function MekaAiFloatingWidget({
           <div
             ref={scrollContainerRef}
             onScroll={handleMessagesScroll}
+            aria-live="polite"
+            aria-relevant="additions text"
             data-testid="meka-ai-messages-scroll"
             className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-white"
           >
@@ -715,22 +730,26 @@ export function MekaAiFloatingWidget({
                   </div>
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-2" data-testid="meka-suggested-prompts">
                   <p className="text-[12.5px] font-semibold text-[#52645C]">Gợi ý câu hỏi nhanh:</p>
-                  {suggestions.map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      disabled={isSending}
-                      onClick={() => {
-                        forceScrollToBottomRef.current = true
-                        void sendMessage(q)
-                      }}
-                      className="w-full text-left px-3.5 py-3 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F2FAF5] hover:border-[var(--color-brand-primary,#2E7D32)] text-[14px] leading-snug text-[#172B24] transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      {q}
-                    </button>
-                  ))}
+                  <div className="flex flex-wrap gap-2">
+                    {suggestions.map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        disabled={isSending}
+                        data-testid="meka-suggestion-chip"
+                        aria-label={`Gửi câu hỏi gợi ý: ${q}`}
+                        onClick={() => {
+                          forceScrollToBottomRef.current = true
+                          void sendMessage(q)
+                        }}
+                        className="w-full sm:w-auto sm:max-w-full min-h-[44px] text-left px-3.5 py-2.5 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F2FAF5] hover:border-[var(--color-brand-primary,#2E7D32)] text-[13.5px] sm:text-[14px] leading-snug text-[#172B24] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E7D32]"
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             ) : (
@@ -834,7 +853,33 @@ export function MekaAiFloatingWidget({
                       ) : null}
 
                       {isUser ? (
-                        <p className="whitespace-pre-line">{msg.text}</p>
+                        <div>
+                          <p className="whitespace-pre-line">{msg.text}</p>
+                          {msg.stopped && msg.stoppedRetry && (
+                            <div
+                              data-testid="meka-stopped-turn-bar"
+                              className="mt-2 pt-2 border-t border-[#86EFAC]/80 flex items-center justify-between gap-2 text-[12px]"
+                            >
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-white/90 border border-[#BBF7D0] text-[#475569] font-medium">
+                                Đã dừng
+                              </span>
+                              <button
+                                type="button"
+                                disabled={isSending}
+                                data-testid="meka-stopped-retry-btn"
+                                aria-label="Thử lại câu hỏi đã dừng"
+                                onClick={() => {
+                                  forceScrollToBottomRef.current = true
+                                  void retryStoppedMessage(msg.id)
+                                }}
+                                className="inline-flex items-center gap-1.5 min-h-[32px] px-2.5 py-1 rounded-lg bg-white border border-[#86EFAC] text-[#063D2C] font-semibold hover:bg-[#F2FAF5] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E7D32]"
+                              >
+                                <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                                Thử lại
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       ) : (
                         <MekaAiMarkdownText
                           text={msg.text}
@@ -1004,20 +1049,37 @@ export function MekaAiFloatingWidget({
             )}
 
             {isSending && (
-              <div className="flex items-start">
+              <div className="flex items-start" data-testid="meka-ai-loading-bubble">
                 <div
                   role="status"
-                  aria-live="polite"
-                  className="rounded-xl px-4 py-3 bg-[#F5F9F6] border border-[#D5E2DB] text-[13.5px] leading-relaxed text-[#334155] inline-flex items-center gap-2.5"
+                  className="rounded-xl px-4 py-3 bg-[#F5F9F6] border border-[#D5E2DB] text-[13.5px] leading-relaxed text-[#334155] flex flex-wrap items-center justify-between gap-3 max-w-full"
                 >
-                  <Loader2 className="w-4 h-4 text-[#087F5B] animate-spin shrink-0" aria-hidden="true" />
-                  <span>
-                    {sendingElapsedSec >= 8
-                      ? 'Phản hồi đang mất nhiều thời gian hơn bình thường, vui lòng chờ thêm giây lát...'
-                      : sendingElapsedSec >= 3
-                        ? 'Meka AI đang tổng hợp thông tin chi tiết...'
-                        : 'Meka AI đang soạn câu trả lời...'}
-                  </span>
+                  <div className="inline-flex items-center gap-2.5 min-w-0">
+                    <span
+                      className="inline-flex items-center gap-1 shrink-0"
+                      aria-hidden="true"
+                      data-testid="meka-loading-dots"
+                    >
+                      <span className="w-2 h-2 rounded-full bg-[#087F5B] animate-bounce motion-reduce:animate-none [animation-delay:0ms]" />
+                      <span className="w-2 h-2 rounded-full bg-[#087F5B] animate-bounce motion-reduce:animate-none [animation-delay:150ms]" />
+                      <span className="w-2 h-2 rounded-full bg-[#087F5B] animate-bounce motion-reduce:animate-none [animation-delay:300ms]" />
+                    </span>
+                    <span data-testid="meka-loading-text">
+                      {sendingElapsedSec >= 8
+                        ? 'Đang tra cứu tài liệu, vui lòng đợi thêm...'
+                        : 'Meka AI đang trả lời'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="meka-ai-stop-btn"
+                    aria-label="Dừng phản hồi đang tạo"
+                    onClick={stopSending}
+                    className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-lg bg-white border border-[#CBD5E1] hover:border-[#94A3B8] hover:bg-[#F8FAFC] text-[12.5px] font-semibold text-[#334155] shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E7D32]"
+                  >
+                    <Square className="w-3 h-3 fill-current" aria-hidden="true" />
+                    Dừng
+                  </button>
                 </div>
               </div>
             )}
@@ -1042,26 +1104,30 @@ export function MekaAiFloatingWidget({
                   />
                   <span>{error}</span>
                 </div>
-                {canRetry ? (
+                {retryAllowed && hasPendingRetry && (
                   <div className="flex justify-end">
                     <button
                       type="button"
-                      disabled={isSending}
+                      disabled={isSending || !canRetry}
+                      data-testid="meka-ai-retry-btn"
+                      aria-label={
+                        retryCooldownSeconds > 0
+                          ? `Chờ ${retryCooldownSeconds} giây để thử lại câu hỏi vừa lỗi`
+                          : 'Thử lại câu hỏi vừa lỗi'
+                      }
                       onClick={() => {
                         forceScrollToBottomRef.current = true
                         void retryLastMessage()
                       }}
-                      className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#063D2C] bg-white border border-[#CBD5E1] hover:bg-[#F8FAFC] px-3 py-1.5 rounded-lg shrink-0 cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 min-h-[38px] text-[13px] font-semibold text-[#063D2C] bg-white border border-[#CBD5E1] hover:bg-[#F8FAFC] px-3.5 py-1.5 rounded-lg shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E7D32]"
                     >
                       <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                      Thử lại
+                      {retryCooldownSeconds > 0
+                        ? `Thử lại (còn ${retryCooldownSeconds} giây)`
+                        : 'Thử lại'}
                     </button>
                   </div>
-                ) : retryCooldownSeconds > 0 ? (
-                  <div className="text-[12px] text-[#64748B] text-right">
-                    Có thể thử lại sau {retryCooldownSeconds} giây
-                  </div>
-                ) : null}
+                )}
               </div>
             )}
 

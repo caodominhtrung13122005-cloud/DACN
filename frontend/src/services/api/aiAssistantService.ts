@@ -33,6 +33,29 @@ export type AiServiceErrorCode =
   | 'NETWORK_ERROR'
   | 'UNAVAILABLE'
 
+export class AiRequestAbortedError extends Error {
+  constructor() {
+    super('Yêu cầu đã được người dùng dừng lại.')
+    this.name = 'AiRequestAbortedError'
+  }
+}
+
+export function isAbortError(err: unknown): boolean {
+  if (err instanceof AiRequestAbortedError) return true
+  if (axios.isCancel(err)) return true
+  if (typeof err === 'object' && err !== null) {
+    const candidate = err as { name?: string; code?: string }
+    if (
+      candidate.name === 'AbortError' ||
+      candidate.name === 'CanceledError' ||
+      candidate.code === 'ERR_CANCELED'
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 export class AiServiceUnavailableError extends Error {
   public readonly statusCode?: number
   public readonly errorCode: AiServiceErrorCode
@@ -130,27 +153,49 @@ export function encodeCropImageToDataUrl(file: File): Promise<string> {
   })
 }
 
-async function runWithCsrfRetry<T>(fn: () => Promise<T>): Promise<T> {
+async function runWithCsrfRetry<T>(
+  fn: () => Promise<T>,
+  signal?: AbortSignal
+): Promise<T> {
+  if (signal?.aborted) {
+    throw new AiRequestAbortedError()
+  }
   await ensureCsrfCookie(false)
+  if (signal?.aborted) {
+    throw new AiRequestAbortedError()
+  }
   try {
     return await fn()
   } catch (firstErr: unknown) {
+    if (signal?.aborted || isAbortError(firstErr)) {
+      throw new AiRequestAbortedError()
+    }
     if (axios.isAxiosError(firstErr) && firstErr.response?.status === 419) {
       await ensureCsrfCookie(true)
+      if (signal?.aborted) {
+        throw new AiRequestAbortedError()
+      }
       return await fn()
     }
     throw firstErr
   }
 }
 
+export interface AskCropQuestionOptions {
+  signal?: AbortSignal
+}
+
 export const aiAssistantService = {
   /**
    * Send a farmer's crop care / symptom question (with optional image, conversationId & deduplication ID)
    * to the Backend AI endpoint (`POST /api/farming/ai-assistant`).
-   * Ensures Sanctum CSRF cookie before stateful POST (retries once on 419).
+   * Ensures Sanctum CSRF cookie before stateful POST (retries once on 419, never on Abort).
    * Does NOT fabricate or mock AI responses in production.
    */
-  async askCropQuestion(payload: AiCropQuestionRequest): Promise<AiCropQuestionResponse> {
+  async askCropQuestion(
+    payload: AiCropQuestionRequest,
+    options?: AskCropQuestionOptions
+  ): Promise<AiCropQuestionResponse> {
     const trimmedCropName = payload.cropName?.trim() || 'Cây trồng Nam Bộ'
     const trimmedQuestion = payload.question.trim()
     const trimmedImage =
@@ -200,12 +245,14 @@ export const aiAssistantService = {
     }
 
     try {
-      const response = await runWithCsrfRetry(() =>
-        apiClient.post<{ data?: AiCropQuestionResponse } & AiCropQuestionResponse>(
-          '/farming/ai-assistant',
-          requestBody,
-          { timeout: MEKA_AI_REQUEST_TIMEOUT_MS }
-        )
+      const response = await runWithCsrfRetry(
+        () =>
+          apiClient.post<{ data?: AiCropQuestionResponse } & AiCropQuestionResponse>(
+            '/farming/ai-assistant',
+            requestBody,
+            { timeout: MEKA_AI_REQUEST_TIMEOUT_MS, signal: options?.signal }
+          ),
+        options?.signal
       )
 
       const data = response.data?.data ?? response.data
@@ -218,6 +265,10 @@ export const aiAssistantService = {
 
       return data
     } catch (err: unknown) {
+      if (options?.signal?.aborted || isAbortError(err)) {
+        throw new AiRequestAbortedError()
+      }
+
       if (err instanceof AiServiceUnavailableError) {
         throw err
       }
@@ -236,10 +287,17 @@ export const aiAssistantService = {
         const serverErrorCode = body?.error_code
         const serverRetryAllowed =
           typeof body?.retry_allowed === 'boolean' ? body.retry_allowed : undefined
+        const headerRetryRaw = err.response?.headers?.['retry-after']
+        const parsedHeaderRetry =
+          typeof headerRetryRaw === 'string' && /^\d+$/.test(headerRetryRaw.trim())
+            ? Number.parseInt(headerRetryRaw.trim(), 10)
+            : null
         const serverRetryAfter =
           typeof body?.retry_after_seconds === 'number' && body.retry_after_seconds > 0
             ? body.retry_after_seconds
-            : null
+            : parsedHeaderRetry && parsedHeaderRetry > 0
+              ? parsedHeaderRetry
+              : null
 
         if (status === 429) {
           const isDailyLimit =
@@ -255,7 +313,7 @@ export const aiAssistantService = {
             {
               errorCode: isDailyLimit ? 'DAILY_LIMIT_REACHED' : 'RATE_LIMITED',
               retryAllowed: serverRetryAllowed ?? !isDailyLimit,
-              retryAfterSeconds: isDailyLimit ? null : (serverRetryAfter ?? 30),
+              retryAfterSeconds: isDailyLimit ? null : serverRetryAfter,
             }
           )
         }
@@ -268,7 +326,7 @@ export const aiAssistantService = {
             {
               errorCode: serverErrorCode ?? 'OVERLOADED',
               retryAllowed: serverRetryAllowed ?? true,
-              retryAfterSeconds: serverRetryAfter ?? 30,
+              retryAfterSeconds: serverRetryAfter,
             }
           )
         }
@@ -280,7 +338,7 @@ export const aiAssistantService = {
             {
               errorCode: 'TIMEOUT',
               retryAllowed: serverRetryAllowed ?? true,
-              retryAfterSeconds: serverRetryAfter ?? 20,
+              retryAfterSeconds: serverRetryAfter,
             }
           )
         }
@@ -305,7 +363,7 @@ export const aiAssistantService = {
             {
               errorCode: 'NETWORK_ERROR',
               retryAllowed: true,
-              retryAfterSeconds: serverRetryAfter ?? 5,
+              retryAfterSeconds: serverRetryAfter,
             }
           )
         }

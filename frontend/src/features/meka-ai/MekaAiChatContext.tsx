@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useAuth } from '../auth'
 import {
   aiAssistantService,
+  AiRequestAbortedError,
   AiServiceUnavailableError,
   createClientRequestId,
   MEKA_AI_MAX_HISTORY_TURNS,
@@ -13,6 +14,7 @@ import type {
   AiSavedConversationSummary,
 } from '../../types/aiAssistant'
 import { normalizeAssistantResponse } from './mekaAiResponseNormalizer'
+import { classifyMekaAiError } from './mekaAiUxHelpers'
 
 export interface FloatingChatMessage {
   id: string
@@ -21,6 +23,9 @@ export interface FloatingChatMessage {
   imageName?: string | null
   /** Ephemeral in-memory image preview URL for user uploads in the active session (never persisted to storage). */
   imagePreviewUrl?: string | null
+  /** Marked true when user clicked "Dừng" while already drafting a new message in the composer. */
+  stopped?: boolean
+  stoppedRetry?: PendingRetryPayload | null
   careRecommendations?: string[]
   preventionMeasures?: string[]
   observedContext?: string[]
@@ -95,11 +100,15 @@ interface MekaAiChatContextValue {
     imageDataUrl?: string | null,
     imageName?: string | null
   ) => Promise<void>
+  stopSending: () => void
   retryLastMessage: () => Promise<void>
+  retryStoppedMessage: (messageId: string) => Promise<void>
   loadSavedConversation: (conversationId: number) => Promise<void>
   deleteSavedConversation: (conversationId: number) => Promise<boolean>
   refreshRecentConversations: () => Promise<void>
   canRetry: boolean
+  retryAllowed: boolean
+  hasPendingRetry: boolean
 }
 
 const DEFAULT_CROP_NAME = 'Cây trồng Nam Bộ'
@@ -150,11 +159,40 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
 
   const previousUserIdRef = useRef<number | null>(activeUserId)
   const sendingRef = useRef(false)
+  const activeAbortControllerRef = useRef<AbortController | null>(null)
+  const activePendingMetaRef = useRef<{
+    userMsgId: string
+    payload: PendingRetryPayload
+  } | null>(null)
+  const draftRef = useRef(draft)
+  const pendingImageDataUrlRef = useRef(pendingImageDataUrl)
+
+  useEffect(() => {
+    draftRef.current = draft
+  }, [draft])
+
+  useEffect(() => {
+    pendingImageDataUrlRef.current = pendingImageDataUrl
+  }, [pendingImageDataUrl])
+
+  // Abort any in-flight request if provider unmounts
+  useEffect(() => {
+    return () => {
+      activeAbortControllerRef.current?.abort()
+      activeAbortControllerRef.current = null
+      activePendingMetaRef.current = null
+    }
+  }, [])
 
   // Strictly reset conversation state whenever the signed-in account changes (zero cross-account leak)
   useEffect(() => {
     if (previousUserIdRef.current !== activeUserId) {
       previousUserIdRef.current = activeUserId
+      activeAbortControllerRef.current?.abort()
+      activeAbortControllerRef.current = null
+      activePendingMetaRef.current = null
+      sendingRef.current = false
+      setIsSending(false)
       setActiveConversationId(null)
       setActiveConversationTitle(null)
       setSelectedAreaId(null)
@@ -304,14 +342,29 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
       setRetryAllowed(true)
       setRetryCooldownSeconds(0)
 
+      const controller = new AbortController()
+      activeAbortControllerRef.current = controller
+
       const clientRequestId = existingRequestId || createClientRequestId()
+      const userMsgId = `u_${clientRequestId}`
       const displayQuestion =
         trimmed || 'Phân tích hình ảnh cây trồng đính kèm và gợi ý hướng xử lý an toàn.'
+
+      const retryPayload: PendingRetryPayload = {
+        question: displayQuestion,
+        imageDataUrl,
+        imageName,
+        clientRequestId,
+      }
+      activePendingMetaRef.current = {
+        userMsgId,
+        payload: retryPayload,
+      }
 
       // Append user message only on initial send (avoid duplicate bubble on retry)
       if (!existingRequestId) {
         const userBubble: FloatingChatMessage = {
-          id: `u_${clientRequestId}`,
+          id: userMsgId,
           role: 'user',
           text: displayQuestion,
           imageName,
@@ -319,14 +372,15 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
           createdAt: new Date().toISOString(),
         }
         setMessages((prev) => [...prev, userBubble])
+      } else {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === userMsgId ? { ...m, stopped: false, stoppedRetry: null } : m
+          )
+        )
       }
 
-      setPendingRetry({
-        question: displayQuestion,
-        imageDataUrl,
-        imageName,
-        clientRequestId,
-      })
+      setPendingRetry(retryPayload)
 
       // Build bounded guest history from prior turns (ignored server-side for saved DB conversations)
       const guestHistory: Array<{ question: string; summary: string }> = []
@@ -334,7 +388,7 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
         for (let i = 0; i < messages.length; i += 2) {
           const u = messages[i]
           const a = messages[i + 1]
-          if (u?.role === 'user' && a?.role === 'assistant') {
+          if (u?.role === 'user' && !u.stopped && a?.role === 'assistant') {
             guestHistory.push({ question: u.text, summary: a.text })
           }
         }
@@ -350,19 +404,26 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
         overrides?.buyerDemandId !== undefined ? overrides.buyerDemandId : selectedDemandId
 
       try {
-        const response = await aiAssistantService.askCropQuestion({
-          cropName: effectiveCropName || DEFAULT_CROP_NAME,
-          cropSlug: effectiveCropSlug || undefined,
-          question: displayQuestion,
-          imageDataUrl: imageDataUrl || undefined,
-          attachedImageName: imageName || undefined,
-          conversationId: activeConversationId,
-          clientRequestId,
-          conversationHistory: guestHistory.slice(-MEKA_AI_MAX_HISTORY_TURNS),
-          productionAreaId: user?.role === 'FARMER' ? effectiveAreaId : undefined,
-          cropSeasonId: user?.role === 'FARMER' ? effectiveSeasonId : undefined,
-          buyerDemandId: user?.role === 'BUYER' ? effectiveDemandId : undefined,
-        })
+        const response = await aiAssistantService.askCropQuestion(
+          {
+            cropName: effectiveCropName || DEFAULT_CROP_NAME,
+            cropSlug: effectiveCropSlug || undefined,
+            question: displayQuestion,
+            imageDataUrl: imageDataUrl || undefined,
+            attachedImageName: imageName || undefined,
+            conversationId: activeConversationId,
+            clientRequestId,
+            conversationHistory: guestHistory.slice(-MEKA_AI_MAX_HISTORY_TURNS),
+            productionAreaId: user?.role === 'FARMER' ? effectiveAreaId : undefined,
+            cropSeasonId: user?.role === 'FARMER' ? effectiveSeasonId : undefined,
+            buyerDemandId: user?.role === 'BUYER' ? effectiveDemandId : undefined,
+          },
+          { signal: controller.signal }
+        )
+
+        if (controller.signal.aborted) {
+          return
+        }
 
         const aiBubble = mapResponseToMessage(response, clientRequestId)
         setMessages((prev) => [...prev, aiBubble])
@@ -376,33 +437,35 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
           void refreshRecentConversations()
         }
       } catch (err) {
-        if (err instanceof AiServiceUnavailableError) {
-          const isNotice =
-            err.errorCode === 'DAILY_LIMIT_REACHED' ||
-            err.errorCode === 'RATE_LIMITED' ||
-            err.errorCode === 'OVERLOADED' ||
-            err.errorCode === 'TIMEOUT'
-          setErrorTone(isNotice ? 'notice' : 'error')
-          setRetryAllowed(err.retryAllowed)
-          setRetryCooldownSeconds(
-            err.retryAllowed && err.retryAfterSeconds && err.retryAfterSeconds > 0
-              ? Math.min(err.retryAfterSeconds, 60)
-              : 0
-          )
-          setError(err.message)
-        } else {
-          setErrorTone('error')
-          setRetryAllowed(true)
-          setRetryCooldownSeconds(0)
-          setError(
-            err instanceof Error
-              ? err.message
-              : 'Không thể kết nối tới Meka AI lúc này. Vui lòng kiểm tra đường truyền mạng và thử lại.'
-          )
+        // User-initiated Abort ("Dừng") must NOT show an error or trigger any cooldown
+        if (err instanceof AiRequestAbortedError || controller.signal.aborted) {
+          return
         }
+
+        const classified =
+          err instanceof AiServiceUnavailableError
+            ? classifyMekaAiError({
+                errorCode: err.errorCode,
+                statusCode: err.statusCode,
+                message: err.message,
+                retryAllowed: err.retryAllowed,
+                retryAfterSeconds: err.retryAfterSeconds,
+              })
+            : classifyMekaAiError({
+                message: err instanceof Error ? err.message : null,
+              })
+
+        setErrorTone(classified.tone)
+        setRetryAllowed(classified.retryAllowed)
+        setRetryCooldownSeconds(classified.retryAllowed ? classified.cooldownSeconds : 0)
+        setError(classified.message)
       } finally {
-        sendingRef.current = false
-        setIsSending(false)
+        if (activeAbortControllerRef.current === controller) {
+          activeAbortControllerRef.current = null
+          activePendingMetaRef.current = null
+          sendingRef.current = false
+          setIsSending(false)
+        }
       }
     },
     [
@@ -425,6 +488,49 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
     [executeSend]
   )
 
+  const stopSending = useCallback(() => {
+    const controller = activeAbortControllerRef.current
+    const pendingMeta = activePendingMetaRef.current
+    activeAbortControllerRef.current = null
+    activePendingMetaRef.current = null
+
+    if (controller) {
+      controller.abort()
+    }
+
+    sendingRef.current = false
+    setIsSending(false)
+    setError(null)
+    setErrorTone('notice')
+    setRetryAllowed(true)
+    setRetryCooldownSeconds(0)
+    setPendingRetry(null)
+
+    if (!pendingMeta) return
+
+    const composerHasContent =
+      draftRef.current.trim() !== '' || Boolean(pendingImageDataUrlRef.current)
+
+    if (!composerHasContent) {
+      // Composer is empty -> remove pending user bubble and restore question + image into composer
+      setMessages((prev) => prev.filter((m) => m.id !== pendingMeta.userMsgId))
+      setDraft(pendingMeta.payload.question)
+      if (pendingMeta.payload.imageDataUrl) {
+        setPendingImageDataUrl(pendingMeta.payload.imageDataUrl)
+        setPendingImageName(pendingMeta.payload.imageName ?? null)
+      }
+    } else {
+      // User already typed new draft -> preserve new draft and mark the stopped bubble with retry action
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === pendingMeta.userMsgId
+            ? { ...m, stopped: true, stoppedRetry: pendingMeta.payload }
+            : m
+        )
+      )
+    }
+  }, [])
+
   const retryLastMessage = useCallback(async () => {
     if (!pendingRetry || !retryAllowed || retryCooldownSeconds > 0 || sendingRef.current) return
     await executeSend(
@@ -434,6 +540,21 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
       pendingRetry.clientRequestId
     )
   }, [executeSend, pendingRetry, retryAllowed, retryCooldownSeconds])
+
+  const retryStoppedMessage = useCallback(
+    async (messageId: string) => {
+      if (sendingRef.current) return
+      const target = messages.find((m) => m.id === messageId && m.stopped && m.stoppedRetry)
+      if (!target?.stoppedRetry) return
+      await executeSend(
+        target.stoppedRetry.question,
+        target.stoppedRetry.imageDataUrl ?? null,
+        target.stoppedRetry.imageName ?? null,
+        target.stoppedRetry.clientRequestId
+      )
+    },
+    [executeSend, messages]
+  )
 
   const openChat = useCallback(() => setIsOpen(true), [])
   const closeChat = useCallback(() => setIsOpen(false), [])
@@ -455,6 +576,11 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
   }, [])
 
   const startNewChat = useCallback(() => {
+    activeAbortControllerRef.current?.abort()
+    activeAbortControllerRef.current = null
+    activePendingMetaRef.current = null
+    sendingRef.current = false
+    setIsSending(false)
     setActiveConversationId(null)
     setActiveConversationTitle(null)
     setMessages((prev) => {
@@ -529,11 +655,15 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
       startNewChat,
       openChatWithPrompt,
       sendMessage,
+      stopSending,
       retryLastMessage,
+      retryStoppedMessage,
       loadSavedConversation,
       deleteSavedConversation,
       refreshRecentConversations,
       canRetry: pendingRetry !== null && retryAllowed && retryCooldownSeconds === 0,
+      retryAllowed,
+      hasPendingRetry: pendingRetry !== null,
     }),
     [
       isOpen,
@@ -563,7 +693,9 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
       startNewChat,
       openChatWithPrompt,
       sendMessage,
+      stopSending,
       retryLastMessage,
+      retryStoppedMessage,
       loadSavedConversation,
       deleteSavedConversation,
       refreshRecentConversations,
