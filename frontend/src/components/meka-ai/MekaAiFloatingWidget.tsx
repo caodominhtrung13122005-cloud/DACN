@@ -9,6 +9,8 @@ import {
   ImagePlus,
   Info,
   Loader2,
+  Maximize2,
+  Minimize2,
   Plus,
   RefreshCw,
   Send,
@@ -95,6 +97,7 @@ export function MekaAiFloatingWidget({
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
   const [expandedSourceIds, setExpandedSourceIds] = useState<Record<string, boolean>>({})
   const [sendingElapsedSec, setSendingElapsedSec] = useState(0)
+  const [isFullscreen, setIsFullscreen] = useState(false)
 
   // Lazy role context lists (loaded only when widget opens for Farmer / Buyer)
   const [farmerAreas, setFarmerAreas] = useState<ProductionArea[]>([])
@@ -102,11 +105,15 @@ export function MekaAiFloatingWidget({
   const [buyerDemands, setBuyerDemands] = useState<ApiBuyerDemand[]>([])
   const [contextLoadedForUser, setContextLoadedForUser] = useState<number | null>(null)
 
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null)
+  const isNearBottomRef = useRef(true)
+  const forceScrollToBottomRef = useRef(true)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
 
   const isAdminRoute = location.pathname.startsWith('/admin')
+  const effectiveFullscreen = isOpen && isFullscreen
 
   // Pre-warm CSRF cookie once when widget opens so first Send never hits a 419 retry roundtrip
   useEffect(() => {
@@ -157,23 +164,37 @@ export function MekaAiFloatingWidget({
     }
   }, [isOpen, isAuthenticated, user, contextLoadedForUser])
 
-  // Auto-scroll to latest message
+  // Smart auto-scroll: only follow latest message if user is near bottom or just sent a message
+  // (never yank scroll down while user is reading older messages)
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return
+    if (forceScrollToBottomRef.current || isNearBottomRef.current) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+      forceScrollToBottomRef.current = false
+      isNearBottomRef.current = true
     }
   }, [isOpen, messages.length, isSending])
+
+  // Lock background page scroll while Fullscreen Chat is active
+  useEffect(() => {
+    if (!effectiveFullscreen) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previousOverflow
+    }
+  }, [effectiveFullscreen])
 
   // Auto-resize composer textarea cleanly when typing or receiving prefilled prompts
   useEffect(() => {
     const el = textareaRef.current
     if (!el || !isOpen) return
     el.style.height = 'auto'
-    const maxHeight = 144
+    const maxHeight = effectiveFullscreen ? 180 : 144
     const nextHeight = Math.min(el.scrollHeight, maxHeight)
     el.style.height = `${Math.max(46, nextHeight)}px`
     el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden'
-  }, [draft, isOpen])
+  }, [draft, isOpen, effectiveFullscreen])
 
   // Progressive loading status so users never think Meka AI froze during longer RAG/image turns
   useEffect(() => {
@@ -187,17 +208,21 @@ export function MekaAiFloatingWidget({
     }
   }, [isSending])
 
-  // Escape key collapses open chat widget
+  // Escape key: minimize from Fullscreen -> Floating first; close chat if already Floating
   useEffect(() => {
     if (!isOpen) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        closeChat()
+        if (isFullscreen) {
+          setIsFullscreen(false)
+        } else {
+          closeChat()
+        }
       }
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [isOpen, closeChat])
+  }, [isOpen, isFullscreen, closeChat])
 
   // Do not render floating widget in Admin portal
   if (isAdminRoute) {
@@ -232,6 +257,27 @@ export function MekaAiFloatingWidget({
     }
   }
 
+  const handleMessagesScroll = () => {
+    const el = scrollContainerRef.current
+    if (!el) return
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
+    isNearBottomRef.current = distanceFromBottom <= 96
+  }
+
+  const handleCloseChat = () => {
+    setIsFullscreen(false)
+    closeChat()
+  }
+
+  const handleToggleChat = () => {
+    if (isOpen) {
+      setIsFullscreen(false)
+    } else {
+      forceScrollToBottomRef.current = true
+    }
+    toggleChat()
+  }
+
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault()
     if ((!draft.trim() && !pendingImageDataUrl) || isSending) return
@@ -245,6 +291,7 @@ export function MekaAiFloatingWidget({
     setImageError(null)
     setShowHistoryDrawer(false)
     setConfirmDeleteId(null)
+    forceScrollToBottomRef.current = true
 
     await sendMessage(textToSend, imgData, imgName)
   }
@@ -256,239 +303,306 @@ export function MekaAiFloatingWidget({
   return (
     <aside
       aria-label="Trợ lý Meka AI"
-      className="fixed right-4 sm:right-6 bottom-4 sm:bottom-6 z-[45] flex flex-col items-end"
+      data-mode={effectiveFullscreen ? 'fullscreen' : 'floating'}
+      className={
+        effectiveFullscreen
+          ? 'fixed inset-0 z-[70] w-screen h-[100dvh] flex flex-col'
+          : 'fixed right-4 sm:right-6 bottom-4 sm:bottom-6 z-[45] flex flex-col items-end'
+      }
     >
       {isOpen && (
         <section
           role="dialog"
-          aria-modal="false"
+          aria-modal={effectiveFullscreen ? 'true' : 'false'}
           aria-label="Cửa sổ trò chuyện Meka AI"
-          className="fixed sm:static inset-x-2 bottom-2 top-16 sm:inset-auto sm:mb-3 sm:w-[min(520px,calc(100vw-32px))] sm:h-[min(720px,calc(100vh-110px))] flex flex-col bg-white border border-[#DFE7E2] rounded-2xl shadow-[0_20px_32px_-8px_rgba(6,61,44,0.18),0_8px_12px_-6px_rgba(6,61,44,0.08)] overflow-hidden"
+          data-testid="meka-ai-dialog"
+          data-mode={effectiveFullscreen ? 'fullscreen' : 'floating'}
+          className={
+            effectiveFullscreen
+              ? 'w-full h-full flex flex-col bg-white overflow-hidden rounded-none border-0 shadow-none'
+              : 'fixed sm:static inset-x-2 bottom-2 top-[76px] sm:inset-auto sm:mb-3 sm:w-[min(520px,calc(100vw-32px))] sm:h-[min(720px,calc(100dvh-110px))] flex flex-col bg-white border border-[#DFE7E2] rounded-2xl shadow-[0_20px_32px_-8px_rgba(6,61,44,0.18),0_8px_12px_-6px_rgba(6,61,44,0.08)] overflow-hidden transition-[width,height,border-radius] duration-200'
+          }
         >
           {/* Header (uses scoped --color-brand-dark: #1B5E20 on Public, #063D2C in Portals) */}
-          <header className="h-[64px] px-4 bg-[var(--color-brand-dark,#1B5E20)] text-white flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="relative w-10 h-10 rounded-full bg-white ring-2 ring-white/25 overflow-hidden flex items-center justify-center shrink-0">
-                <img
-                  src="/images/farming/ai-mascot-left.webp"
-                  alt=""
-                  aria-hidden="true"
-                  className="w-9 h-9 object-contain translate-y-0.5"
-                />
+          <header
+            className={`bg-[var(--color-brand-dark,#1B5E20)] text-white shrink-0 ${
+              effectiveFullscreen ? 'pt-[env(safe-area-inset-top)]' : ''
+            }`}
+          >
+            <div
+              className={`h-[64px] w-full flex items-center justify-between gap-2 ${
+                effectiveFullscreen ? 'max-w-4xl mx-auto px-4 sm:px-6' : 'px-4'
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="relative w-10 h-10 rounded-full bg-white ring-2 ring-white/25 overflow-hidden flex items-center justify-center shrink-0">
+                  <img
+                    src="/images/farming/ai-mascot-left.webp"
+                    alt=""
+                    aria-hidden="true"
+                    className="w-9 h-9 object-contain translate-y-0.5"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="font-heading font-bold text-[15.5px] !text-white leading-tight truncate">
+                    Meka AI
+                  </h2>
+                  <p className="text-[11.5px] !text-emerald-100 leading-tight truncate">
+                    {roleSubtitle}
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <h2 className="font-heading font-bold text-[15.5px] !text-white leading-tight truncate">
-                  Meka AI
-                </h2>
-                <p className="text-[11.5px] !text-emerald-100 leading-tight truncate">
-                  {roleSubtitle}
-                </p>
-              </div>
-            </div>
 
-            <div className="flex items-center gap-1 shrink-0">
-              {isAuthenticated && user?.status === 'ACTIVE' && (
+              <div className="flex items-center gap-1 shrink-0">
+                {isAuthenticated && user?.status === 'ACTIVE' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDeleteId(null)
+                      setShowHistoryDrawer((prev) => !prev)
+                    }}
+                    title="Lịch sử hội thoại đã lưu"
+                    aria-label="Lịch sử hội thoại đã lưu"
+                    className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                      showHistoryDrawer ? 'bg-white/25 text-white' : 'text-emerald-100 hover:bg-white/15 hover:text-white'
+                    }`}
+                  >
+                    <History className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
+                    setShowHistoryDrawer(false)
                     setConfirmDeleteId(null)
-                    setShowHistoryDrawer((prev) => !prev)
+                    forceScrollToBottomRef.current = true
+                    startNewChat()
                   }}
-                  title="Lịch sử hội thoại đã lưu"
-                  aria-label="Lịch sử hội thoại đã lưu"
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
-                    showHistoryDrawer ? 'bg-white/25 text-white' : 'text-emerald-100 hover:bg-white/15 hover:text-white'
-                  }`}
+                  title="Cuộc trò chuyện mới"
+                  aria-label="Bắt đầu cuộc trò chuyện mới"
+                  className="w-9 h-9 rounded-lg text-emerald-100 hover:bg-white/15 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
                 >
-                  <History className="w-4 h-4" aria-hidden="true" />
+                  <Plus className="w-4 h-4" aria-hidden="true" />
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setShowHistoryDrawer(false)
-                  setConfirmDeleteId(null)
-                  startNewChat()
-                }}
-                title="Cuộc trò chuyện mới"
-                aria-label="Bắt đầu cuộc trò chuyện mới"
-                className="w-8 h-8 rounded-lg text-emerald-100 hover:bg-white/15 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={closeChat}
-                title="Đóng Meka AI"
-                aria-label="Đóng Meka AI"
-                className="w-8 h-8 rounded-lg text-emerald-100 hover:bg-white/15 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
+                <button
+                  type="button"
+                  data-testid="meka-ai-fullscreen-toggle"
+                  onClick={() => setIsFullscreen((prev) => !prev)}
+                  title={effectiveFullscreen ? 'Thu nhỏ về khung nổi' : 'Mở rộng toàn màn hình'}
+                  aria-label={effectiveFullscreen ? 'Thu nhỏ về khung nổi' : 'Mở rộng toàn màn hình'}
+                  className="w-9 h-9 rounded-lg text-emerald-100 hover:bg-white/15 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  {effectiveFullscreen ? (
+                    <Minimize2 className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <Maximize2 className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCloseChat}
+                  title="Đóng Meka AI"
+                  aria-label="Đóng Meka AI"
+                  className="w-9 h-9 rounded-lg text-emerald-100 hover:bg-white/15 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
             </div>
           </header>
 
           {/* Compact 1-line Role Context Bar (Farmer Area/Season or Buyer Demand) */}
           {isAuthenticated && user?.role === 'FARMER' && (farmerAreas.length > 0 || farmerSeasons.length > 0) && (
-            <div className="px-3 py-2 bg-[#FAFAF7] border-b border-[#E2E8F0] flex flex-wrap items-center gap-2 shrink-0">
-              {farmerAreas.length > 0 && (
-                <select
-                  aria-label="Chọn vùng trồng làm ngữ cảnh"
-                  value={selectedAreaId ?? ''}
-                  onChange={(e) => setSelectedAreaId(e.target.value ? Number(e.target.value) : null)}
-                  className="flex-1 min-w-[140px] h-8 px-2.5 text-xs bg-white border border-[#CBD5E1] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#2E7D32]"
-                >
-                  <option value="">Tất cả vùng trồng</option>
-                  {farmerAreas.map((area) => (
-                    <option key={area.id} value={area.id}>
-                      Vùng: {area.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {farmerSeasons.length > 0 && (
-                <select
-                  aria-label="Chọn mùa vụ làm ngữ cảnh"
-                  value={selectedSeasonId ?? ''}
-                  onChange={(e) => setSelectedSeasonId(e.target.value ? Number(e.target.value) : null)}
-                  className="flex-1 min-w-[140px] h-8 px-2.5 text-xs bg-white border border-[#CBD5E1] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#2E7D32]"
-                >
-                  <option value="">Không gắn mùa vụ cụ thể</option>
-                  {farmerSeasons.map((season) => (
-                    <option key={season.id} value={season.id}>
-                      Vụ: {season.season_name}
-                    </option>
-                  ))}
-                </select>
-              )}
+            <div className="bg-[#FAFAF7] border-b border-[#E2E8F0] shrink-0">
+              <div
+                className={`py-2 flex flex-wrap items-center gap-2 ${
+                  effectiveFullscreen ? 'max-w-4xl mx-auto px-4 sm:px-6' : 'px-3'
+                }`}
+              >
+                {farmerAreas.length > 0 && (
+                  <select
+                    aria-label="Chọn vùng trồng làm ngữ cảnh"
+                    value={selectedAreaId ?? ''}
+                    onChange={(e) => setSelectedAreaId(e.target.value ? Number(e.target.value) : null)}
+                    className="flex-1 min-w-[140px] h-8 px-2.5 text-xs bg-white border border-[#CBD5E1] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#2E7D32]"
+                  >
+                    <option value="">Tất cả vùng trồng</option>
+                    {farmerAreas.map((area) => (
+                      <option key={area.id} value={area.id}>
+                        Vùng: {area.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {farmerSeasons.length > 0 && (
+                  <select
+                    aria-label="Chọn mùa vụ làm ngữ cảnh"
+                    value={selectedSeasonId ?? ''}
+                    onChange={(e) => setSelectedSeasonId(e.target.value ? Number(e.target.value) : null)}
+                    className="flex-1 min-w-[140px] h-8 px-2.5 text-xs bg-white border border-[#CBD5E1] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#2E7D32]"
+                  >
+                    <option value="">Không gắn mùa vụ cụ thể</option>
+                    {farmerSeasons.map((season) => (
+                      <option key={season.id} value={season.id}>
+                        Vụ: {season.season_name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
             </div>
           )}
 
           {isAuthenticated && user?.role === 'BUYER' && buyerDemands.length > 0 && (
-            <div className="px-3 py-2 bg-[#FAFAF7] border-b border-[#E2E8F0] flex items-center gap-2 shrink-0">
-              <select
-                aria-label="Chọn nhu cầu thu mua làm ngữ cảnh"
-                value={selectedDemandId ?? ''}
-                onChange={(e) => setSelectedDemandId(e.target.value ? Number(e.target.value) : null)}
-                className="w-full h-8 px-2.5 text-xs bg-white border border-[#CBD5E1] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#2E7D32]"
+            <div className="bg-[#FAFAF7] border-b border-[#E2E8F0] shrink-0">
+              <div
+                className={`py-2 flex items-center gap-2 ${
+                  effectiveFullscreen ? 'max-w-4xl mx-auto px-4 sm:px-6' : 'px-3'
+                }`}
               >
-                <option value="">Tất cả nhu cầu đang mở</option>
-                {buyerDemands.map((demand) => (
-                  <option key={demand.id} value={demand.id}>
-                    Nhu cầu: {demand.title}
-                  </option>
-                ))}
-              </select>
+                <select
+                  aria-label="Chọn nhu cầu thu mua làm ngữ cảnh"
+                  value={selectedDemandId ?? ''}
+                  onChange={(e) => setSelectedDemandId(e.target.value ? Number(e.target.value) : null)}
+                  className="w-full h-8 px-2.5 text-xs bg-white border border-[#CBD5E1] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#2E7D32]"
+                >
+                  <option value="">Tất cả nhu cầu đang mở</option>
+                  {buyerDemands.map((demand) => (
+                    <option key={demand.id} value={demand.id}>
+                      Nhu cầu: {demand.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           )}
 
           {/* Optional Saved History Picker Panel */}
           {showHistoryDrawer && (
-            <div className="px-3 py-2.5 bg-[#FAFAF7] border-b border-[#CBD5E1] max-h-48 overflow-y-auto shrink-0">
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-xs font-semibold text-[#334155]">
-                  Hội thoại gần đây ({recentConversations.length})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowHistoryDrawer(false)}
-                  className="text-xs text-[#2E7D32] hover:underline cursor-pointer"
-                >
-                  Đóng
-                </button>
-              </div>
-              {recentConversations.length === 0 ? (
-                <p className="text-xs text-[#475569] py-2">
-                  Chưa có hội thoại nào được lưu trên tài khoản này.
-                </p>
-              ) : (
-                <ul className="space-y-1.5">
-                  {recentConversations.map((conv) => {
-                    const isConfirmingDelete = confirmDeleteId === conv.id
-                    const isDeleting = deletingConversationId === conv.id
+            <div className="bg-[#FAFAF7] border-b border-[#CBD5E1] max-h-56 overflow-y-auto shrink-0">
+              <div
+                className={`py-2.5 ${
+                  effectiveFullscreen ? 'max-w-4xl mx-auto px-4 sm:px-6' : 'px-3'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs font-semibold text-[#334155]">
+                    Hội thoại gần đây ({recentConversations.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowHistoryDrawer(false)}
+                    className="text-xs text-[#2E7D32] hover:underline cursor-pointer"
+                  >
+                    Đóng
+                  </button>
+                </div>
+                {recentConversations.length === 0 ? (
+                  <p className="text-xs text-[#475569] py-2">
+                    Chưa có hội thoại nào được lưu trên tài khoản này.
+                  </p>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {recentConversations.map((conv) => {
+                      const isConfirmingDelete = confirmDeleteId === conv.id
+                      const isDeleting = deletingConversationId === conv.id
 
-                    return (
-                      <li
-                        key={conv.id}
-                        className={`rounded-lg border transition-colors ${
-                          activeConversationId === conv.id
-                            ? 'bg-[#E8F5E9] border-[#86EFAC]'
-                            : 'bg-white border-[#E2E8F0]'
-                        }`}
-                      >
-                        <div className="flex items-center gap-1 pr-1.5">
-                          <button
-                            type="button"
-                            disabled={isDeleting}
-                            onClick={() => {
-                              setConfirmDeleteId(null)
-                              setShowHistoryDrawer(false)
-                              void loadSavedConversation(conv.id)
-                            }}
-                            className={`flex-1 min-w-0 text-left px-2.5 py-2 text-xs cursor-pointer disabled:opacity-50 ${
-                              activeConversationId === conv.id
-                                ? 'text-[#1B5E20] font-semibold'
-                                : 'text-[#0F172A] hover:text-[#063D2C]'
-                            }`}
-                          >
-                            <div className="truncate">{conv.title || conv.cropName}</div>
-                            <div className="text-[11px] text-[#475569] mt-0.5 truncate">
-                              {conv.cropName} · {conv.messageCount} lượt
-                            </div>
-                          </button>
+                      return (
+                        <li
+                          key={conv.id}
+                          className={`rounded-lg border transition-colors ${
+                            activeConversationId === conv.id
+                              ? 'bg-[#E8F5E9] border-[#86EFAC]'
+                              : 'bg-white border-[#E2E8F0]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1 pr-1.5">
+                            <button
+                              type="button"
+                              disabled={isDeleting}
+                              onClick={() => {
+                                setConfirmDeleteId(null)
+                                setShowHistoryDrawer(false)
+                                forceScrollToBottomRef.current = true
+                                void loadSavedConversation(conv.id)
+                              }}
+                              className={`flex-1 min-w-0 text-left px-2.5 py-2 text-xs cursor-pointer disabled:opacity-50 ${
+                                activeConversationId === conv.id
+                                  ? 'text-[#1B5E20] font-semibold'
+                                  : 'text-[#0F172A] hover:text-[#063D2C]'
+                              }`}
+                            >
+                              <div className="truncate">{conv.title || conv.cropName}</div>
+                              <div className="text-[11px] text-[#475569] mt-0.5 truncate">
+                                {conv.cropName} · {conv.messageCount} lượt
+                              </div>
+                            </button>
 
-                          <button
-                            type="button"
-                            disabled={isDeleting}
-                            onClick={() =>
-                              setConfirmDeleteId((prev) => (prev === conv.id ? null : conv.id))
-                            }
-                            title="Xóa hội thoại"
-                            aria-label={`Xóa hội thoại ${conv.title || conv.cropName}`}
-                            className="w-7 h-7 rounded-md text-[#64748B] hover:text-[#B91C1C] hover:bg-red-50 flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          </button>
-                        </div>
-
-                        {isConfirmingDelete && (
-                          <div className="px-2.5 py-1.5 border-t border-[#E2E8F0] bg-[#FEF2F2]/70 rounded-b-lg flex items-center justify-between gap-2 text-[11px]">
-                            <span className="text-[#7F1D1D] font-medium">Xóa hội thoại này?</span>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <button
-                                type="button"
-                                disabled={isDeleting}
-                                onClick={() => setConfirmDeleteId(null)}
-                                className="px-2 py-0.5 rounded bg-white border border-[#CBD5E1] text-[#334155] hover:bg-slate-50 cursor-pointer disabled:opacity-50"
-                              >
-                                Hủy
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isDeleting}
-                                onClick={async () => {
-                                  const ok = await deleteSavedConversation(conv.id)
-                                  if (ok) {
-                                    setConfirmDeleteId(null)
-                                  }
-                                }}
-                                className="px-2 py-0.5 rounded bg-[#DC2626] hover:bg-[#B91C1C] text-white font-semibold cursor-pointer disabled:opacity-50"
-                              >
-                                {isDeleting ? 'Đang xóa...' : 'Xóa'}
-                              </button>
-                            </div>
+                            <button
+                              type="button"
+                              disabled={isDeleting}
+                              onClick={() =>
+                                setConfirmDeleteId((prev) => (prev === conv.id ? null : conv.id))
+                              }
+                              title="Xóa hội thoại"
+                              aria-label={`Xóa hội thoại ${conv.title || conv.cropName}`}
+                              className="w-7 h-7 rounded-md text-[#64748B] hover:text-[#B91C1C] hover:bg-red-50 flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
                           </div>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
+
+                          {isConfirmingDelete && (
+                            <div className="px-2.5 py-1.5 border-t border-[#E2E8F0] bg-[#FEF2F2]/70 rounded-b-lg flex items-center justify-between gap-2 text-[11px]">
+                              <span className="text-[#7F1D1D] font-medium">Xóa hội thoại này?</span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={isDeleting}
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="px-2 py-0.5 rounded bg-white border border-[#CBD5E1] text-[#334155] hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+                                >
+                                  Hủy
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isDeleting}
+                                  onClick={async () => {
+                                    const ok = await deleteSavedConversation(conv.id)
+                                    if (ok) {
+                                      setConfirmDeleteId(null)
+                                    }
+                                  }}
+                                  className="px-2 py-0.5 rounded bg-[#DC2626] hover:bg-[#B91C1C] text-white font-semibold cursor-pointer disabled:opacity-50"
+                                >
+                                  {isDeleting ? 'Đang xóa...' : 'Xóa'}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </div>
             </div>
           )}
 
-          {/* Message List */}
-          <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 sm:px-5 py-4 space-y-3.5 bg-white">
+          {/* Message List (independent scroll area; centered max-w-4xl in Fullscreen) */}
+          <div
+            ref={scrollContainerRef}
+            onScroll={handleMessagesScroll}
+            data-testid="meka-ai-messages-scroll"
+            className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-white"
+          >
+            <div
+              className={`w-full ${
+                effectiveFullscreen
+                  ? 'max-w-4xl mx-auto px-4 sm:px-6 py-5 space-y-4'
+                  : 'px-4 sm:px-5 py-4 space-y-3.5'
+              }`}
+            >
             {isLoadingHistory ? (
               <div className="py-10 text-center text-sm text-[#475569]">
                 Đang tải hội thoại...
@@ -520,7 +634,10 @@ export function MekaAiFloatingWidget({
                       key={q}
                       type="button"
                       disabled={isSending}
-                      onClick={() => void sendMessage(q)}
+                      onClick={() => {
+                        forceScrollToBottomRef.current = true
+                        void sendMessage(q)
+                      }}
                       className="w-full text-left px-3.5 py-3 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F2FAF5] hover:border-[var(--color-brand-primary,#2E7D32)] text-[14px] leading-snug text-[#172B24] transition-colors cursor-pointer disabled:opacity-50"
                     >
                       {q}
@@ -540,7 +657,9 @@ export function MekaAiFloatingWidget({
                     className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
                   >
                     <div
-                      className={`max-w-[92%] min-w-0 break-words rounded-xl px-4 py-3 text-[14.5px] sm:text-[15px] leading-[1.65] ${
+                      className={`${
+                        effectiveFullscreen ? 'max-w-[88%] sm:max-w-[82%]' : 'max-w-[92%]'
+                      } min-w-0 break-words rounded-xl px-4 py-3 text-[14.5px] sm:text-[15px] leading-[1.65] ${
                         isUser
                           ? 'bg-[#E8F5E9] text-[#0F172A] border border-[#BBF7D0]'
                           : 'bg-[#FAFAF7] text-[#0F172A] border border-[#E2E8F0]'
@@ -688,7 +807,10 @@ export function MekaAiFloatingWidget({
                     <button
                       type="button"
                       disabled={isSending}
-                      onClick={() => void retryLastMessage()}
+                      onClick={() => {
+                        forceScrollToBottomRef.current = true
+                        void retryLastMessage()
+                      }}
                       className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#063D2C] bg-white border border-[#CBD5E1] hover:bg-[#F8FAFC] px-3 py-1.5 rounded-lg shrink-0 cursor-pointer disabled:opacity-50"
                     >
                       <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -704,13 +826,19 @@ export function MekaAiFloatingWidget({
             )}
 
             <div ref={messagesEndRef} />
+            </div>
           </div>
 
           {/* Composer */}
           <form
             onSubmit={(e) => void handleSubmit(e)}
-            className="p-3.5 bg-[#FAFAF7] border-t border-[#CBD5E1] space-y-2 shrink-0"
+            className="bg-[#FAFAF7] border-t border-[#CBD5E1] pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] shrink-0"
           >
+            <div
+              className={`w-full space-y-2 ${
+                effectiveFullscreen ? 'max-w-4xl mx-auto px-4 sm:px-6' : 'px-3.5'
+              }`}
+            >
             {pendingImageName && (
               <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#E8F5E9] border border-[#86EFAC] text-[13px] text-[#166534]">
                 <span className="truncate">Ảnh đính kèm: {pendingImageName}</span>
@@ -777,14 +905,16 @@ export function MekaAiFloatingWidget({
                 <Send className="w-[18px] h-[18px]" aria-hidden="true" />
               </button>
             </div>
+            </div>
           </form>
         </section>
       )}
 
-      {/* Corner Meka AI Mascot Trigger (compact circular avatar on Mobile, clean mascot pill on Desktop; hidden on md+ when closed inside portals) */}
+      {/* Corner Meka AI Mascot Trigger (hidden in Fullscreen so nothing peeks behind; compact on Mobile, clean pill on Desktop) */}
+      {!effectiveFullscreen && (
       <button
         type="button"
-        onClick={toggleChat}
+        onClick={handleToggleChat}
         aria-expanded={isOpen}
         aria-label={isOpen ? 'Thu gọn trợ lý Meka AI' : 'Mở trợ lý Meka AI'}
         className={`${
@@ -818,6 +948,7 @@ export function MekaAiFloatingWidget({
           </>
         )}
       </button>
+      )}
     </aside>
   )
 }
