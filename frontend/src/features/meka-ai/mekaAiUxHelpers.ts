@@ -69,6 +69,114 @@ export function resolvePublishedCropName(raw?: string | null): PublishedCropName
   return null
 }
 
+export interface ContextualSeasonInput {
+  id: number
+  production_area_id: number
+  status?: string | null
+  crop_name?: string | null
+  crop?: { common_name?: string | null } | null
+}
+
+export interface ContextualAreaInput {
+  id: number
+  crop_name?: string | null
+  current_season?: { crop_name?: string | null } | null
+}
+
+export interface ContextualDemandInput {
+  id: number
+  crop_name?: string | null
+}
+
+export interface ResolveContextualCropOptions {
+  selectedSeasonId?: number | null
+  selectedAreaId?: number | null
+  selectedDemandId?: number | null
+  seasons?: readonly ContextualSeasonInput[]
+  areas?: readonly ContextualAreaInput[]
+  demands?: readonly ContextualDemandInput[]
+  pageCropName?: string | null
+}
+
+function resolveUniquePublishedCropFromSeasons(
+  candidates: readonly ContextualSeasonInput[]
+): PublishedCropName | null {
+  if (candidates.length === 0) return null
+  const uniquePublished = new Set<PublishedCropName>()
+
+  for (const season of candidates) {
+    const structuredCrop = season.crop?.common_name?.trim() || season.crop_name?.trim() || ''
+    const matched = resolvePublishedCropName(structuredCrop)
+    if (!matched) {
+      // An active/planning season in this area belongs to an unknown or unpublished crop -> do not auto-pick
+      return null
+    }
+    uniquePublished.add(matched)
+    if (uniquePublished.size > 1) {
+      // Multiple distinct crops in the same area -> keep generic role defaults
+      return null
+    }
+  }
+
+  return uniquePublished.size === 1 ? Array.from(uniquePublished)[0] : null
+}
+
+/**
+ * Resolve the single published crop for suggested prompts strictly from structured fields
+ * (NEVER guesses from display names like `area.name`, `season.season_name`, or `demand.title`).
+ * Priority: Selected Season > Selected Area (active/harvesting seasons first, then planning;
+ * strictly 1 unique published crop) > Selected Demand > Page Crop Context > null (role defaults).
+ */
+export function resolveContextualPublishedCropName({
+  selectedSeasonId = null,
+  selectedAreaId = null,
+  selectedDemandId = null,
+  seasons = [],
+  areas = [],
+  demands = [],
+  pageCropName = null,
+}: ResolveContextualCropOptions): PublishedCropName | null {
+  // 1. Selected Season (highest priority; never falls through to area if explicitly chosen)
+  if (selectedSeasonId !== null) {
+    const season = seasons.find((s) => s.id === selectedSeasonId)
+    if (!season) return null
+    const structuredCrop = season.crop?.common_name?.trim() || season.crop_name?.trim() || ''
+    return resolvePublishedCropName(structuredCrop)
+  }
+
+  // 2. Selected Area (infer strictly from active/harvesting -> planning seasons linked to this area)
+  if (selectedAreaId !== null) {
+    const areaSeasons = seasons.filter((s) => s.production_area_id === selectedAreaId)
+    const activeOrHarvesting = areaSeasons.filter((s) => {
+      const st = (s.status ?? '').toUpperCase()
+      return st === 'ACTIVE' || st === 'HARVESTING'
+    })
+    if (activeOrHarvesting.length > 0) {
+      return resolveUniquePublishedCropFromSeasons(activeOrHarvesting)
+    }
+
+    const planning = areaSeasons.filter((s) => (s.status ?? '').toUpperCase() === 'PLANNING')
+    if (planning.length > 0) {
+      return resolveUniquePublishedCropFromSeasons(planning)
+    }
+
+    // Only if API explicitly provides structured crop fields on the area object itself (never area.name)
+    const area = areas.find((a) => a.id === selectedAreaId)
+    const structuredAreaCrop =
+      area?.crop_name?.trim() || area?.current_season?.crop_name?.trim() || ''
+    return resolvePublishedCropName(structuredAreaCrop)
+  }
+
+  // 3. Selected Buyer Demand (structured crop_name only, never demand.title)
+  if (selectedDemandId !== null) {
+    const demand = demands.find((d) => d.id === selectedDemandId)
+    return resolvePublishedCropName(demand?.crop_name)
+  }
+
+  // 4. Active crop page context when no Farmer/Buyer entity is selected
+  return resolvePublishedCropName(pageCropName)
+}
+
 export interface SuggestedPromptOptions {
   role: MekaAiUserRole
   /** Crop name from selected Farmer season / active crop page context (if any). */
@@ -174,6 +282,9 @@ function clampCooldown(seconds: number | null | undefined, fallbackSeconds: numb
   return fallbackSeconds
 }
 
+export const DAILY_LIMIT_FRONTEND_MESSAGE =
+  'Meka AI hôm nay đã hết lượt hỏi. Bạn vui lòng quay lại vào ngày mai; trong lúc chờ vẫn có thể dùng Giải pháp canh tác và Công cụ nông vụ bình thường.'
+
 /**
  * Classify Meka AI request failures into 5 clear user-friendly Vietnamese groups
  * with GĐ8.2.2b cooldown discipline (503/429 RPM -> retry_after or 10s fallback;
@@ -184,15 +295,15 @@ export function classifyMekaAiError(input: ClassifyErrorInput): ClassifiedMekaAi
   const status = input.statusCode
   const rawMsg = input.message ?? ''
 
-  // 1. Daily quota limit exhausted -> lock retry completely
+  // 1. Daily quota limit exhausted -> lock retry completely (never surface backend "miễn phí" wording)
   if (
     code === 'DAILY_LIMIT_REACHED' ||
     (status === 429 && input.retryAllowed === false)
   ) {
-    const safeMsg = sanitizeClientMessage(
-      rawMsg,
-      'Meka AI hôm nay đã hết lượt hỏi miễn phí. Bạn vui lòng quay lại vào ngày mai; trong lúc chờ vẫn có thể dùng Giải pháp canh tác và Công cụ nông vụ bình thường.'
-    )
+    const hasFreeTierWording = /miễn phí/i.test(rawMsg)
+    const safeMsg = hasFreeTierWording
+      ? DAILY_LIMIT_FRONTEND_MESSAGE
+      : sanitizeClientMessage(rawMsg, DAILY_LIMIT_FRONTEND_MESSAGE)
     const finalMsg = /hết lượt/i.test(safeMsg)
       ? safeMsg
       : `Meka AI hôm nay đã hết lượt hỏi. ${safeMsg}`

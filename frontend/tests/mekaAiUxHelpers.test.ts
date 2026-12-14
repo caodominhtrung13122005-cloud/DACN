@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import {
   buildSuggestedPrompts,
   classifyMekaAiError,
+  DAILY_LIMIT_FRONTEND_MESSAGE,
   PUBLISHED_CROP_NAMES,
+  resolveContextualPublishedCropName,
   resolvePublishedCropName,
   shouldShowBotAvatarAt,
   shouldShowBotAvatarForTrailing,
@@ -135,4 +137,102 @@ test('shouldShowBotAvatarAt and shouldShowBotAvatarForTrailing enforce consecuti
   assert.equal(shouldShowBotAvatarForTrailing([]), true)
   assert.equal(shouldShowBotAvatarForTrailing([{ role: 'user' }, { role: 'assistant' }]), false)
   assert.equal(shouldShowBotAvatarForTrailing([{ role: 'user' }], true), false)
+})
+
+test('resolveContextualPublishedCropName enforces Season > Area > Role priority without guessing display names', () => {
+  const areas = [
+    { id: 10 }, // single active coconut season
+    { id: 20 }, // two active seasons with different crops (ambiguous)
+    { id: 30 }, // zero seasons (e.g. "Dừa Bến Tre" on DB with 0 seasons)
+    { id: 40 }, // unpublished crop only
+    { id: 50 }, // planning season only + completed season of another crop
+  ]
+  const seasons = [
+    { id: 101, production_area_id: 10, status: 'ACTIVE', crop_name: 'Dừa xiêm' },
+    { id: 102, production_area_id: 10, status: 'COMPLETED', crop_name: 'Xoài' },
+    { id: 201, production_area_id: 20, status: 'ACTIVE', crop_name: 'Dừa xiêm' },
+    { id: 202, production_area_id: 20, status: 'HARVESTING', crop_name: 'Sầu riêng' },
+    { id: 401, production_area_id: 40, status: 'ACTIVE', crop_name: 'Vú sữa' },
+    { id: 501, production_area_id: 50, status: 'PLANNING', crop_name: 'Thanh long' },
+    { id: 502, production_area_id: 50, status: 'COMPLETED', crop_name: 'Cam sành' },
+    { id: 503, production_area_id: 50, status: 'CANCELLED', crop_name: 'Nhãn' },
+  ]
+
+  // 1. Area with single active published crop -> resolves to that crop (ignores COMPLETED other crop)
+  assert.equal(
+    resolveContextualPublishedCropName({ selectedAreaId: 10, areas, seasons }),
+    'Dừa xiêm'
+  )
+
+  // 2. Area with only PLANNING (no ACTIVE/HARVESTING) -> resolves to PLANNING published crop
+  assert.equal(
+    resolveContextualPublishedCropName({ selectedAreaId: 50, areas, seasons }),
+    'Thanh long'
+  )
+
+  // 3. Area with MULTIPLE distinct active crops -> null (keeps generic role default chips)
+  assert.equal(
+    resolveContextualPublishedCropName({ selectedAreaId: 20, areas, seasons }),
+    null
+  )
+
+  // 4. Area with 0 seasons -> null (never guesses from area display name)
+  assert.equal(
+    resolveContextualPublishedCropName({ selectedAreaId: 30, areas, seasons }),
+    null
+  )
+
+  // 5. Area with unpublished crop -> null
+  assert.equal(
+    resolveContextualPublishedCropName({ selectedAreaId: 40, areas, seasons }),
+    null
+  )
+
+  // 6. Priority: Selected Season overrides Selected Area (even when area has multiple crops)
+  assert.equal(
+    resolveContextualPublishedCropName({
+      selectedAreaId: 20,
+      selectedSeasonId: 202,
+      areas,
+      seasons,
+    }),
+    'Sầu riêng'
+  )
+
+  // 7. Priority: Selected Season with unpublished crop returns null (does NOT fall back to Area's crop)
+  assert.equal(
+    resolveContextualPublishedCropName({
+      selectedAreaId: 10,
+      selectedSeasonId: 401,
+      areas,
+      seasons,
+    }),
+    null
+  )
+
+  // 8. Nothing selected -> falls back to null (role defaults) when pageCropName is generic
+  assert.equal(
+    resolveContextualPublishedCropName({
+      areas,
+      seasons,
+      pageCropName: 'Cây trồng Nam Bộ',
+    }),
+    null
+  )
+})
+
+test('classifyMekaAiError replaces backend DAILY_LIMIT message containing "miễn phí" with clean frontend copy', () => {
+  const res = classifyMekaAiError({
+    errorCode: 'DAILY_LIMIT_REACHED',
+    statusCode: 429,
+    retryAllowed: false,
+    message:
+      'Meka AI đã dùng hết lượt hỗ trợ miễn phí trong ngày hôm nay. Bạn có thể thử lại sau khoảng 30 phút.',
+  })
+
+  assert.equal(res.category, 'DAILY_LIMIT')
+  assert.equal(res.retryAllowed, false)
+  assert.equal(res.message, DAILY_LIMIT_FRONTEND_MESSAGE)
+  assert.doesNotMatch(res.message, /miễn phí/i)
+  assert.match(res.message, /Meka AI hôm nay đã hết lượt hỏi\./)
 })

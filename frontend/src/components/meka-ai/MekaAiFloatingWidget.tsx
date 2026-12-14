@@ -27,6 +27,7 @@ import {
 } from '../../features/meka-ai/citationParser'
 import {
   buildSuggestedPrompts,
+  resolveContextualPublishedCropName,
   shouldShowBotAvatarAt,
   shouldShowBotAvatarForTrailing,
 } from '../../features/meka-ai/mekaAiUxHelpers'
@@ -275,25 +276,15 @@ export function MekaAiFloatingWidget({
         ? 'Chế độ Thương nhân · Hỗ trợ thu mua'
         : 'Trợ lý kỹ thuật canh tác Nam Bộ'
 
-  const activeSelectedSeason =
-    selectedSeasonId !== null
-      ? farmerSeasons.find((s) => s.id === selectedSeasonId)
-      : undefined
-  const activeSelectedArea =
-    selectedAreaId !== null ? farmerAreas.find((a) => a.id === selectedAreaId) : undefined
-  const activeSelectedDemand =
-    selectedDemandId !== null ? buyerDemands.find((d) => d.id === selectedDemandId) : undefined
-
-  const contextualCropName =
-    activeSelectedSeason?.crop?.common_name ||
-    activeSelectedSeason?.crop_name ||
-    activeSelectedSeason?.season_name ||
-    activeSelectedArea?.crop_name ||
-    activeSelectedArea?.current_season?.crop_name ||
-    activeSelectedArea?.name ||
-    activeSelectedDemand?.crop_name ||
-    activeSelectedDemand?.title ||
-    cropName
+  const contextualCropName = resolveContextualPublishedCropName({
+    selectedSeasonId,
+    selectedAreaId,
+    selectedDemandId,
+    seasons: farmerSeasons,
+    areas: farmerAreas,
+    demands: buyerDemands,
+    pageCropName: cropName,
+  })
 
   const suggestions = buildSuggestedPrompts({
     role: activeUserRole,
@@ -730,7 +721,7 @@ export function MekaAiFloatingWidget({
                       Xin chào, tôi là Meka AI
                     </p>
                     <p className="text-[13.5px] text-[#52645C] leading-relaxed">
-                      Hỏi nhanh kỹ thuật canh tác, độ mặn, sâu bệnh hoặc gửi ảnh cây trồng để tra cứu theo dữ liệu MEKAGREEN.
+                      Hỏi nhanh về kỹ thuật canh tác, độ mặn, thu hoạch hoặc gửi ảnh cây trồng để tham khảo theo dữ liệu MEKAGREEN.
                     </p>
                   </div>
                 </div>

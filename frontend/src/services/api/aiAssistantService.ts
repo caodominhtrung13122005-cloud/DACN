@@ -307,7 +307,7 @@ export const aiAssistantService = {
           throw new AiServiceUnavailableError(
             serverMessage ||
               (isDailyLimit
-                ? 'Meka AI đã dùng hết lượt hỗ trợ miễn phí trong ngày hôm nay. Bạn vẫn có thể sử dụng Giải pháp canh tác và Công cụ nông vụ bình thường; vui lòng quay lại khi lượt hỗ trợ trong ngày được cấp mới.'
+                ? 'Meka AI hôm nay đã hết lượt hỏi. Bạn vẫn có thể sử dụng Giải pháp canh tác và Công cụ nông vụ bình thường; vui lòng quay lại khi lượt hỗ trợ trong ngày được cấp mới.'
                 : 'Meka AI đang có nhiều lượt hỏi cùng lúc. Vui lòng chờ một lát rồi thử lại.'),
             429,
             {
