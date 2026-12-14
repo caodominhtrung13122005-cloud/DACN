@@ -1464,11 +1464,11 @@ PROMPT;
                 $disclaimer = '';
                 $includeRefs = false;
             } elseif ($style === 'short' && ! $hasImage) {
+                // Keep concise bullet-free layout for `short`, while still preserving citation verification & safety warnings below
                 $observed = [];
                 $care = [];
                 $prevention = [];
-                $disclaimer = '';
-                $includeRefs = false;
+                $disclaimer = $rawDisclaimer;
             } elseif ($style === 'detailed') {
                 $disclaimer = $rawDisclaimer !== '' ? $rawDisclaimer : ($hasImage ? self::IMAGE_UNCERTAINTY_DISCLAIMER : self::DEFAULT_DISCLAIMER);
             } else {
@@ -1497,11 +1497,9 @@ PROMPT;
 
         if (! $isAgronomyDomain) {
             $sources = [];
-        } elseif ($style === 'short') {
-            $sources = [];
         } elseif (count($evidenceItems) > 0) {
-            // Claim-level Citation Support Verification (0 extra API calls):
-            // Keep ONLY verified sources that actually corroborate the generated answer
+            // Claim-level Citation Support Verification (0 extra API calls — enforced across ALL response styles incl. `short`):
+            // Keep ONLY verified sources that actually corroborate the generated answer and always append hallucination warnings.
             $verification = CitationSupportVerifier::verify(
                 is_array($parsed) ? $parsed : ['summary' => $summary],
                 $evidenceItems,

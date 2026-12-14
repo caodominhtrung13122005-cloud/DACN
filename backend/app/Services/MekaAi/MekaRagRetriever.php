@@ -319,6 +319,13 @@ class MekaRagRetriever
         );
 
         $ragRetrieved = $assembled['chunkCount'] > 0;
+        $groundingText = $assembled['groundingText'];
+        if (! $ragRetrieved && $matchedMySqlCrop instanceof Crop) {
+            $unverifiedNote = 'Hiện không có bằng chứng tri thức đã kiểm duyệt đang hoạt động cho yêu cầu này trong Thư viện MEKAGREEN. Chỉ nêu nguyên lý canh tác an toàn chung, tuyệt đối không tự bịa số liệu định lượng, số Quyết định pháp lý hoặc đơn thuốc hóa học.';
+            $groundingText = $groundingText !== ''
+                ? $groundingText . "\n\n" . $unverifiedNote
+                : "\n\n" . $unverifiedNote;
+        }
 
         return [
             'usedRag' => true,
@@ -326,7 +333,7 @@ class MekaRagRetriever
             'ragRetrieved' => $ragRetrieved,
             'coverageTier' => $ragRetrieved ? 'tier1_verified' : 'tier2_unverified_fallback',
             'domain' => 'agronomy',
-            'groundingText' => $assembled['groundingText'],
+            'groundingText' => $groundingText,
             'resolvedCropName' => $resolvedCropName,
             'sources' => $assembled['sources'],
             'matchedMySqlCrop' => $matchedMySqlCrop,
@@ -417,17 +424,33 @@ class MekaRagRetriever
                 'source_section_ref' => (string) ($chunk->source_section_ref ?? ''),
                 'priority_weight' => (int) ($chunk->priority_weight ?? 50),
                 'fulltext_score' => (float) ($chunk->getAttribute('ft_score') ?? 0.0),
+                'verification_status' => (string) $chunk->verification_status,
+                'is_active' => (bool) $chunk->is_active,
+                'archived_at' => $chunk->archived_at?->toIso8601String(),
             ];
         }
 
-        // Graceful fallback when running against an isolated test DB that seeded Crops without BaselineChunksBootstrapSeeder
-        if ($matchedCrop instanceof Crop && ! $hasCropDbChunks) {
+        // Strict governance gate (GĐ8.2.2 MUST FIX 1):
+        // Fallback synthesis from `crops` or static regional PHP is ONLY allowed when the entire
+        // `agronomy_knowledge_chunks` table has NEVER been seeded (0 total rows — legacy isolated unit tests).
+        // Once the chunks table contains any rows (production MySQL or seeded test DB), archiving or
+        // unpublishing chunks MUST NEVER be bypassed by fallback synthesis.
+        $chunksTableIsEmpty = false;
+        if (($matchedCrop instanceof Crop && ! $hasCropDbChunks) || ($needsRegional && ! $hasRegionalDbChunks)) {
+            try {
+                $chunksTableIsEmpty = ! AgronomyKnowledgeChunk::query()->exists();
+            } catch (Throwable) {
+                $chunksTableIsEmpty = false;
+            }
+        }
+
+        if ($chunksTableIsEmpty && $matchedCrop instanceof Crop && ! $hasCropDbChunks) {
             foreach (self::synthesizeAtomicChunksFromCrop($matchedCrop) as $syn) {
                 $candidates[] = $syn;
             }
         }
 
-        if ($needsRegional && ! $hasRegionalDbChunks) {
+        if ($chunksTableIsEmpty && $needsRegional && ! $hasRegionalDbChunks) {
             foreach (self::synthesizeRegionalHazardChunks($lexiconAnalysis) as $reg) {
                 $candidates[] = $reg;
             }
@@ -445,7 +468,10 @@ class MekaRagRetriever
     {
         $crop->loadMissing(['growthStages', 'sources']);
         $slug = (string) $crop->slug;
-        $sources = $crop->sources;
+        // Even in legacy empty-chunks-table fallback, never expose archived sources
+        $sources = $crop->sources
+            ->filter(static fn (KnowledgeSource $s): bool => $s->verification_status !== 'archived')
+            ->values();
         $items = [];
 
         $pickSource = static function (string $topicKey) use ($sources, $slug): ?array {

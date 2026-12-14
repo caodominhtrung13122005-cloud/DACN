@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\MekaAi;
 
+use App\Models\AgronomyKnowledgeChunk;
+
 /**
  * Multi-Signal Chunk Reranker for MEKAGREEN Structured Chunk RAG V2.
  *
@@ -50,6 +52,15 @@ class ChunkReranker
         $scored = [];
 
         foreach ($candidates as $cand) {
+            // Defense-in-depth governance guard: reject non-verified, inactive, or archived candidates
+            if (
+                (isset($cand['verification_status']) && (string) $cand['verification_status'] !== 'verified')
+                || (array_key_exists('is_active', $cand) && ! (bool) $cand['is_active'])
+                || ! empty($cand['archived_at'])
+            ) {
+                continue;
+            }
+
             $chunkCropSlug = (string) ($cand['crop_slug'] ?? '');
             $chunkTopic = (string) ($cand['topic_key'] ?? '');
             $chunkCode = (string) ($cand['chunk_code'] ?? '');
@@ -63,19 +74,48 @@ class ChunkReranker
             $score = 0.0;
             $isMandatory = false;
 
-            // 1. Entity / Regional relevance
+            // 1. Entity / Regional relevance (GĐ8.2.2 MUST FIX 3: dynamic topic/intent matching — zero hardcoded chunk_codes)
             if ($resolvedCropSlug !== null && $chunkCropSlug === $resolvedCropSlug) {
                 $score += 36.0;
-            } elseif ($chunkCropSlug === '__regional__') {
-                if ($chunkCode === 'regional--salinity-thresholds-sofri' && $isSalinity) {
+            } elseif ($chunkCropSlug === AgronomyKnowledgeChunk::REGIONAL_CROP_SLUG) {
+                $titleAscii = AgronomyKnowledgeChunk::normalizeAscii((string) ($cand['title'] ?? ''));
+
+                $isRegionalSalinityChunk = $chunkTopic === 'salinity_water_climate'
+                    || (in_array('salinity_water', $intentTags, true) && str_contains($titleAscii, 'man'));
+
+                $isRegionalOrdinaryAcidChunk = $chunkTopic === 'soil_land_prep'
+                    && (
+                        str_contains($titleAscii, 'dat chua')
+                        || str_contains($titleAscii, 'bon voi')
+                        || str_contains($titleAscii, 'nang ph')
+                    );
+
+                $isRegionalFloodAcidSulfateChunk = $chunkTopic === 'soil_land_prep'
+                    && ! $isRegionalOrdinaryAcidChunk
+                    && (
+                        str_contains($titleAscii, 'phen')
+                        || str_contains($titleAscii, 'ngap')
+                        || str_contains($titleAscii, 'pyrit')
+                        || str_contains($searchAscii, 'rua phen')
+                    );
+
+                if ($isSalinity && $isRegionalSalinityChunk) {
                     $score += 48.0;
                     $isMandatory = true;
-                } elseif ($chunkCode === 'regional--flood-and-acid-sulfate-soil' && ($isAcidSulfate || $isFloodOrRain)) {
+                } elseif (($isAcidSulfate || $isFloodOrRain) && $isRegionalFloodAcidSulfateChunk) {
                     $score += 44.0;
                     $isMandatory = true;
-                } elseif ($chunkCode === 'regional--ordinary-acid-soil-liming' && $isOrdinaryAcid) {
+                } elseif ($isOrdinaryAcid && $isRegionalOrdinaryAcidChunk) {
                     $score += 42.0;
                     $isMandatory = true;
+                } elseif (
+                    ! $isRegionalSalinityChunk
+                    && ! $isRegionalFloodAcidSulfateChunk
+                    && ! $isRegionalOrdinaryAcidChunk
+                    && (isset($topicWeights[$chunkTopic]) || count(array_intersect($intents, $intentTags)) > 0)
+                ) {
+                    // Dynamic support for future Admin-created verified regional topic chunks
+                    $score += 38.0;
                 } else {
                     // Regional chunk not relevant to this query -> exclude
                     continue;
