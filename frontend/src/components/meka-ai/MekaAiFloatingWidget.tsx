@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../features/auth'
 import { useMekaAiChat } from '../../features/meka-ai/MekaAiChatContext'
+import { buildMessageCitationPlan } from '../../features/meka-ai/citationParser'
 import {
   encodeCropImageToDataUrl,
   MEKA_AI_MAX_QUESTION_CHARS,
@@ -29,6 +30,7 @@ import { cropSeasonService } from '../../services/api/cropSeasonService'
 import { buyerDemandService } from '../../services/api/buyerDemandService'
 import type { ProductionArea } from '../../types/productionArea'
 import type { ApiBuyerDemand, ApiCropSeason } from '../../features/farming/types/apiContract'
+import { CitationInlineText } from './CitationBadge'
 import { MekaAiMarkdownText } from './MekaAiMarkdownText'
 
 const GUEST_SUGGESTIONS = [
@@ -96,6 +98,7 @@ export function MekaAiFloatingWidget({
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
   const [expandedSourceIds, setExpandedSourceIds] = useState<Record<string, boolean>>({})
+  const [highlightedSourceKey, setHighlightedSourceKey] = useState<string | null>(null)
   const [sendingElapsedSec, setSendingElapsedSec] = useState(0)
   const [isFullscreen, setIsFullscreen] = useState(false)
 
@@ -111,6 +114,8 @@ export function MekaAiFloatingWidget({
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const sourceItemRefs = useRef<Record<string, HTMLLIElement | null>>({})
+  const highlightTimerRef = useRef<number | null>(null)
 
   const isAdminRoute = location.pathname.startsWith('/admin')
   const effectiveFullscreen = isOpen && isFullscreen
@@ -224,6 +229,14 @@ export function MekaAiFloatingWidget({
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [isOpen, isFullscreen, closeChat])
 
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current)
+      }
+    }
+  }, [])
+
   // Do not render floating widget in Admin portal
   if (isAdminRoute) {
     return null
@@ -298,6 +311,27 @@ export function MekaAiFloatingWidget({
 
   const toggleSources = (msgId: string) => {
     setExpandedSourceIds((prev) => ({ ...prev, [msgId]: !prev[msgId] }))
+  }
+
+  const handleCitationClick = (msgId: string, sourceId: string) => {
+    const itemKey = `${msgId}::${sourceId}`
+    isNearBottomRef.current = false
+    setExpandedSourceIds((prev) => ({ ...prev, [msgId]: true }))
+    setHighlightedSourceKey(itemKey)
+
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current)
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedSourceKey((current) => (current === itemKey ? null : current))
+    }, 2400)
+
+    window.setTimeout(() => {
+      sourceItemRefs.current[itemKey]?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      })
+    }, 60)
   }
 
   return (
@@ -648,7 +682,20 @@ export function MekaAiFloatingWidget({
             ) : (
               messages.map((msg) => {
                 const isUser = msg.role === 'user'
-                const hasSources = Boolean(msg.sources && msg.sources.length > 0)
+                const citationPlan = !isUser
+                  ? buildMessageCitationPlan(
+                      {
+                        text: msg.text,
+                        careRecommendations: msg.careRecommendations,
+                        preventionMeasures: msg.preventionMeasures,
+                        safetyDisclaimer: msg.safetyDisclaimer,
+                      },
+                      msg.sources
+                    )
+                  : null
+                const displayedSources = citationPlan?.displayedSources ?? []
+                const badgeNumberBySourceId = citationPlan?.badgeNumberBySourceId ?? {}
+                const hasSources = displayedSources.length > 0
                 const sourcesOpen = Boolean(expandedSourceIds[msg.id])
 
                 return (
@@ -674,7 +721,12 @@ export function MekaAiFloatingWidget({
                       {isUser ? (
                         <p className="whitespace-pre-line">{msg.text}</p>
                       ) : (
-                        <MekaAiMarkdownText text={msg.text} />
+                        <MekaAiMarkdownText
+                          text={msg.text}
+                          sources={msg.sources}
+                          badgeNumberBySourceId={badgeNumberBySourceId}
+                          onCitationClick={(sourceId) => handleCitationClick(msg.id, sourceId)}
+                        />
                       )}
 
                       {!isUser && msg.careRecommendations && msg.careRecommendations.length > 0 && (
@@ -684,7 +736,15 @@ export function MekaAiFloatingWidget({
                           </p>
                           <ul className="list-disc pl-5 space-y-1.5 text-[14px] leading-[1.6] text-[#334155]">
                             {msg.careRecommendations.map((item, idx) => (
-                              <li key={idx}>{item}</li>
+                              <li key={idx}>
+                                <CitationInlineText
+                                  text={item}
+                                  sources={msg.sources}
+                                  badgeNumberBySourceId={badgeNumberBySourceId}
+                                  onCitationClick={(sourceId) => handleCitationClick(msg.id, sourceId)}
+                                  keyPrefix={`care_${msg.id}_${idx}`}
+                                />
+                              </li>
                             ))}
                           </ul>
                         </div>
@@ -697,7 +757,15 @@ export function MekaAiFloatingWidget({
                           </p>
                           <ul className="list-disc pl-5 space-y-1.5 text-[14px] leading-[1.6] text-[#334155]">
                             {msg.preventionMeasures.map((item, idx) => (
-                              <li key={idx}>{item}</li>
+                              <li key={idx}>
+                                <CitationInlineText
+                                  text={item}
+                                  sources={msg.sources}
+                                  badgeNumberBySourceId={badgeNumberBySourceId}
+                                  onCitationClick={(sourceId) => handleCitationClick(msg.id, sourceId)}
+                                  keyPrefix={`prev_${msg.id}_${idx}`}
+                                />
+                              </li>
                             ))}
                           </ul>
                         </div>
@@ -706,19 +774,27 @@ export function MekaAiFloatingWidget({
                       {!isUser && msg.safetyDisclaimer && (
                         <p className="mt-3 pt-2.5 border-t border-[#E2E8F0] text-[13px] leading-relaxed text-[#475569]">
                           <span className="font-semibold text-[#334155]">Lưu ý: </span>
-                          {msg.safetyDisclaimer}
+                          <CitationInlineText
+                            text={msg.safetyDisclaimer}
+                            sources={msg.sources}
+                            badgeNumberBySourceId={badgeNumberBySourceId}
+                            onCitationClick={(sourceId) => handleCitationClick(msg.id, sourceId)}
+                            keyPrefix={`safe_${msg.id}`}
+                          />
                         </p>
                       )}
 
-                      {!isUser && hasSources && msg.sources && (
-                        <div className="mt-3 pt-2.5 border-t border-[#E2E8F0]">
+                      {!isUser && hasSources && (
+                        <div className="mt-3 pt-2.5 border-t border-[#E2E8F0]" data-testid={`meka-sources-block-${msg.id}`}>
                           <button
                             type="button"
                             onClick={() => toggleSources(msg.id)}
+                            aria-expanded={sourcesOpen}
+                            data-testid={`meka-sources-toggle-${msg.id}`}
                             className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#2E7D32] hover:text-[#1B5E20] cursor-pointer"
                           >
                             <BookOpen className="w-4 h-4" aria-hidden="true" />
-                            <span>Nguồn tài liệu ({msg.sources.length})</span>
+                            <span>Nguồn tài liệu ({displayedSources.length})</span>
                             {sourcesOpen ? (
                               <ChevronUp className="w-4 h-4" aria-hidden="true" />
                             ) : (
@@ -728,31 +804,54 @@ export function MekaAiFloatingWidget({
 
                           {sourcesOpen && (
                             <ul className="mt-2 space-y-2 text-[13px] text-[#334155]">
-                              {msg.sources.map((src) => (
-                                <li
-                                  key={src.id}
-                                  className="p-2.5 rounded-lg bg-white border border-[#DCE5DF] space-y-0.5"
-                                >
-                                  <div className="font-semibold text-[#0F172A] leading-snug">
-                                    {src.title}
-                                  </div>
-                                  <div className="text-[12px] text-[#475569]">
-                                    {src.organization}
-                                    {src.legalDecisionNo ? ` · ${src.legalDecisionNo}` : ''}
-                                  </div>
-                                  {src.url && (
-                                    <a
-                                      href={src.url}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1 text-[12px] font-medium text-[#2E7D32] hover:underline pt-0.5"
-                                    >
-                                      Xem nguồn
-                                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                                    </a>
-                                  )}
-                                </li>
-                              ))}
+                              {displayedSources.map((src) => {
+                                const badgeNumber = badgeNumberBySourceId[src.id]
+                                const itemKey = `${msg.id}::${src.id}`
+                                const isHighlighted = highlightedSourceKey === itemKey
+
+                                return (
+                                  <li
+                                    key={src.id}
+                                    ref={(el) => {
+                                      sourceItemRefs.current[itemKey] = el
+                                    }}
+                                    data-testid={badgeNumber ? `meka-source-item-${badgeNumber}` : undefined}
+                                    data-source-id={src.id}
+                                    className={`p-2.5 rounded-lg bg-white border transition-colors duration-300 space-y-0.5 ${
+                                      isHighlighted
+                                        ? 'border-[#2E7D32] ring-2 ring-[#2E7D32]/25 bg-[#F2FAF5]'
+                                        : 'border-[#DCE5DF]'
+                                    }`}
+                                  >
+                                    <div className="flex items-start gap-2">
+                                      {badgeNumber && (
+                                        <span className="mt-0.5 inline-flex items-center justify-center min-w-[20px] h-[20px] px-1 rounded-full bg-[#E8F5E9] text-[#1B5E20] border border-[#81C784] text-[11px] font-bold tabular-nums shrink-0">
+                                          {badgeNumber}
+                                        </span>
+                                      )}
+                                      <div className="font-semibold text-[#0F172A] leading-snug">
+                                        {src.title}
+                                      </div>
+                                    </div>
+                                    <div className="text-[12px] text-[#475569]">
+                                      {src.organization}
+                                      {src.legalDecisionNo ? ` · ${src.legalDecisionNo}` : ''}
+                                      {src.sectionRef ? ` · ${src.sectionRef}` : ''}
+                                    </div>
+                                    {src.url && (
+                                      <a
+                                        href={src.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 text-[12px] font-medium text-[#2E7D32] hover:underline pt-0.5"
+                                      >
+                                        Xem nguồn
+                                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                                      </a>
+                                    )}
+                                  </li>
+                                )
+                              })}
                             </ul>
                           )}
                         </div>

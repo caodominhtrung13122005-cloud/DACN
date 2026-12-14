@@ -135,7 +135,10 @@ class CitationSupportVerifier
                     if (is_array($src) && ! empty($src['id'])) {
                         $sid = (string) $src['id'];
                         if (! isset($sourcesById[$sid])) {
+                            $src['evidenceIds'] = [$eid];
                             $sourcesById[$sid] = $src;
+                        } elseif (! in_array($eid, $sourcesById[$sid]['evidenceIds'], true)) {
+                            $sourcesById[$sid]['evidenceIds'][] = $eid;
                         }
                     }
                 }
@@ -150,7 +153,10 @@ class CitationSupportVerifier
                         if (is_array($src) && ! empty($src['id'])) {
                             $sid = (string) $src['id'];
                             if (! isset($sourcesById[$sid])) {
+                                $src['evidenceIds'] = [$eid];
                                 $sourcesById[$sid] = $src;
+                            } elseif (! in_array($eid, $sourcesById[$sid]['evidenceIds'], true)) {
+                                $sourcesById[$sid]['evidenceIds'][] = $eid;
                             }
                         }
                     }

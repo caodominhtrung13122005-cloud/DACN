@@ -42,6 +42,8 @@ export interface AiReferenceSource {
   organization: string
   legalDecisionNo?: string
   url?: string
+  sectionRef?: string
+  evidenceIds?: string[]
 }
 
 export interface AiCropQuestionResponse {

@@ -1,9 +1,20 @@
 import { useState, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
+import type { CitationSourceLike } from '../../features/meka-ai/citationParser'
+import { CitationInlineText } from './CitationBadge'
 
 interface MekaAiMarkdownTextProps {
   text: string
   className?: string
+  sources?: readonly CitationSourceLike[]
+  badgeNumberBySourceId?: Record<string, number>
+  onCitationClick?: (sourceId: string) => void
+}
+
+interface InlineCitationOptions {
+  sources?: readonly CitationSourceLike[]
+  badgeNumberBySourceId?: Record<string, number>
+  onCitationClick?: (sourceId: string) => void
 }
 
 type Block =
@@ -35,7 +46,11 @@ function splitCodeBlocks(input: string): Block[] {
   return blocks
 }
 
-function renderInlineMarkdown(line: string, keyPrefix: string): ReactNode[] {
+function renderInlineMarkdown(
+  line: string,
+  keyPrefix: string,
+  citationOptions?: InlineCitationOptions
+): ReactNode[] {
   const nodes: ReactNode[] = []
   // Match inline code (`...`) or bold (**...**) safely without HTML injection
   const tokenRegex = /(`[^`\n]+`|\*\*[^*\n]+\*\*)/g
@@ -43,9 +58,20 @@ function renderInlineMarkdown(line: string, keyPrefix: string): ReactNode[] {
   let match: RegExpExecArray | null
   let idx = 0
 
+  const renderPlain = (raw: string, subKey: string) => (
+    <CitationInlineText
+      key={subKey}
+      text={raw}
+      sources={citationOptions?.sources}
+      badgeNumberBySourceId={citationOptions?.badgeNumberBySourceId}
+      onCitationClick={citationOptions?.onCitationClick}
+      keyPrefix={subKey}
+    />
+  )
+
   while ((match = tokenRegex.exec(line)) !== null) {
     if (match.index > lastIndex) {
-      nodes.push(line.slice(lastIndex, match.index))
+      nodes.push(renderPlain(line.slice(lastIndex, match.index), `${keyPrefix}_p_${idx++}`))
     }
     const token = match[0]
     if (token.startsWith('`') && token.endsWith('`')) {
@@ -60,17 +86,17 @@ function renderInlineMarkdown(line: string, keyPrefix: string): ReactNode[] {
     } else if (token.startsWith('**') && token.endsWith('**')) {
       nodes.push(
         <strong key={`${keyPrefix}_b_${idx++}`} className="font-semibold text-[#0F172A]">
-          {token.slice(2, -2)}
+          {renderPlain(token.slice(2, -2), `${keyPrefix}_bp_${idx++}`)}
         </strong>
       )
     } else {
-      nodes.push(token)
+      nodes.push(renderPlain(token, `${keyPrefix}_o_${idx++}`))
     }
     lastIndex = tokenRegex.lastIndex
   }
 
   if (lastIndex < line.length) {
-    nodes.push(line.slice(lastIndex))
+    nodes.push(renderPlain(line.slice(lastIndex), `${keyPrefix}_e_${idx++}`))
   }
 
   return nodes
@@ -131,7 +157,11 @@ function parseTableRow(line: string): string[] {
   return cleaned.split('|').map((cell) => cell.trim())
 }
 
-function renderTextSegment(segment: string, blockIdx: number): ReactNode[] {
+function renderTextSegment(
+  segment: string,
+  blockIdx: number,
+  citationOptions?: InlineCitationOptions
+): ReactNode[] {
   const lines = segment.replace(/\r\n/g, '\n').split('\n')
   const elements: ReactNode[] = []
   let listType: 'ul' | 'ol' | null = null
@@ -148,7 +178,7 @@ function renderTextSegment(segment: string, blockIdx: number): ReactNode[] {
       <p key={key} className="leading-[1.68]">
         {subLines.map((ln, i) => (
           <span key={`${key}_l_${i}`}>
-            {renderInlineMarkdown(ln, `${key}_i_${i}`)}
+            {renderInlineMarkdown(ln, `${key}_i_${i}`, citationOptions)}
             {i < subLines.length - 1 && <br />}
           </span>
         ))}
@@ -220,7 +250,7 @@ function renderTextSegment(segment: string, blockIdx: number): ReactNode[] {
                     key={`${keyBase}_th_${cIdx}`}
                     className="px-2.5 py-2 font-semibold text-[#063D2C] align-bottom min-w-[78px]"
                   >
-                    {renderInlineMarkdown(cell, `${keyBase}_thi_${cIdx}`)}
+                    {renderInlineMarkdown(cell, `${keyBase}_thi_${cIdx}`, citationOptions)}
                   </th>
                 ))}
               </tr>
@@ -233,7 +263,7 @@ function renderTextSegment(segment: string, blockIdx: number): ReactNode[] {
                       key={`${keyBase}_td_${rIdx}_${cIdx}`}
                       className="px-2.5 py-2 text-[#1E293B] align-top min-w-[78px]"
                     >
-                      {renderInlineMarkdown(row[cIdx] ?? '', `${keyBase}_tdi_${rIdx}_${cIdx}`)}
+                      {renderInlineMarkdown(row[cIdx] ?? '', `${keyBase}_tdi_${rIdx}_${cIdx}`, citationOptions)}
                     </td>
                   ))}
                 </tr>
@@ -251,7 +281,7 @@ function renderTextSegment(segment: string, blockIdx: number): ReactNode[] {
       flushList(`${keyBase}_hl`)
       elements.push(
         <div key={`${keyBase}_h`} className="font-bold text-[15px] text-[#063D2C] pt-1.5 leading-snug">
-          {renderInlineMarkdown(headingMatch[2], `${keyBase}_hi`)}
+          {renderInlineMarkdown(headingMatch[2], `${keyBase}_hi`, citationOptions)}
         </div>
       )
       continue
@@ -263,7 +293,7 @@ function renderTextSegment(segment: string, blockIdx: number): ReactNode[] {
       if (listType === 'ol') flushList(`${keyBase}_bol`)
       listType = 'ul'
       listItems.push(
-        <li key={`${keyBase}_li`}>{renderInlineMarkdown(bulletMatch[1], `${keyBase}_bi`)}</li>
+        <li key={`${keyBase}_li`}>{renderInlineMarkdown(bulletMatch[1], `${keyBase}_bi`, citationOptions)}</li>
       )
       continue
     }
@@ -274,7 +304,7 @@ function renderTextSegment(segment: string, blockIdx: number): ReactNode[] {
       if (listType === 'ul') flushList(`${keyBase}_oul`)
       listType = 'ol'
       listItems.push(
-        <li key={`${keyBase}_li`}>{renderInlineMarkdown(orderedMatch[1], `${keyBase}_oi`)}</li>
+        <li key={`${keyBase}_li`}>{renderInlineMarkdown(orderedMatch[1], `${keyBase}_oi`, citationOptions)}</li>
       )
       continue
     }
@@ -294,8 +324,19 @@ function renderTextSegment(segment: string, blockIdx: number): ReactNode[] {
  * Supports fenced code blocks with copy button, inline code, bold, headings, bullet/numbered lists,
  * and preserves math formulas cleanly.
  */
-export function MekaAiMarkdownText({ text, className = '' }: MekaAiMarkdownTextProps) {
+export function MekaAiMarkdownText({
+  text,
+  className = '',
+  sources,
+  badgeNumberBySourceId,
+  onCitationClick,
+}: MekaAiMarkdownTextProps) {
   const blocks = splitCodeBlocks(text)
+  const citationOptions: InlineCitationOptions = {
+    sources,
+    badgeNumberBySourceId,
+    onCitationClick,
+  }
 
   return (
     <div className={`space-y-2.5 break-words ${className}`}>
@@ -304,7 +345,7 @@ export function MekaAiMarkdownText({ text, className = '' }: MekaAiMarkdownTextP
           <CodeBlockCard key={`code_${idx}`} lang={block.lang} content={block.content} />
         ) : (
           <div key={`txt_${idx}`} className="space-y-2">
-            {renderTextSegment(block.content, idx)}
+            {renderTextSegment(block.content, idx, citationOptions)}
           </div>
         )
       )}

@@ -645,6 +645,21 @@ class FarmingAiController extends Controller
             if (! empty($src['url']) && is_string($src['url'])) {
                 $entry['url'] = trim($src['url']);
             }
+            if (! empty($src['sectionRef']) && is_string($src['sectionRef'])) {
+                $entry['sectionRef'] = trim($src['sectionRef']);
+            }
+            if (! empty($src['evidenceIds']) && is_array($src['evidenceIds'])) {
+                $cleanEvidenceIds = [];
+                foreach ($src['evidenceIds'] as $eid) {
+                    $norm = strtoupper(trim((string) $eid));
+                    if (preg_match('/^E\d+$/', $norm) === 1 && ! in_array($norm, $cleanEvidenceIds, true)) {
+                        $cleanEvidenceIds[] = $norm;
+                    }
+                }
+                if (count($cleanEvidenceIds) > 0) {
+                    $entry['evidenceIds'] = $cleanEvidenceIds;
+                }
+            }
             if ($entry['title'] !== '') {
                 $clean[] = $entry;
             }

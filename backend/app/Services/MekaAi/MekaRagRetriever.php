@@ -151,6 +151,20 @@ class MekaRagRetriever
         $intents = $preAnalysis['intents'];
         $queryTokens = self::extractSearchTokens($questionAscii);
 
+        // 2b. Personal account / farm-profile lookup guard (GĐ8.4):
+        // Questions asking about the user's own areas/area size/seasons/demands (e.g. "tôi đang trồng 7 vùng à",
+        // "diện tích là bn", "tôi có mấy mùa vụ") WITHOUT technical cultivation/pest/salinity/soil cues must NOT
+        // fire agronomy RAG or attach unrelated crop PDFs; MekaAiService answers them strictly from <user_profile>.
+        if (self::isPersonalAccountLookupQuery(
+            $questionAscii,
+            $matchedFromQuestion,
+            $staticCropMentionedInQuestion,
+            $mentionsUnverifiedSpecificCrop,
+            $preAnalysis
+        )) {
+            return self::emptyGeneralResult('', true);
+        }
+
         $hasExplicitAgronomy = $matchedFromQuestion instanceof Crop
             || $staticCropMentionedInQuestion !== null
             || $mentionsUnverifiedSpecificCrop
@@ -664,14 +678,80 @@ class MekaRagRetriever
     }
 
     /**
+     * Detect personal account / farm-profile lookup queries (e.g. "tôi đang trồng 7 vùng à",
+     * "diện tích là bn", "tôi có mấy mùa vụ", "nhu cầu thu mua của tôi có mấy tin") that must be
+     * answered strictly from <user_profile> without triggering agronomy RAG or attaching crop sources.
+     *
+     * @param array<string, mixed> $preAnalysis
+     */
+    private static function isPersonalAccountLookupQuery(
+        string $questionAscii,
+        ?Crop $matchedFromQuestion,
+        ?string $staticCropMentionedInQuestion,
+        bool $mentionsUnverifiedSpecificCrop,
+        array $preAnalysis
+    ): bool {
+        if (
+            $matchedFromQuestion instanceof Crop
+            || $staticCropMentionedInQuestion !== null
+            || $mentionsUnverifiedSpecificCrop
+        ) {
+            return false;
+        }
+
+        // Never treat genuine technical cultivation / disease / salinity / soil questions as pure profile lookup
+        $technicalIntents = array_intersect(
+            is_array($preAnalysis['intents'] ?? null) ? $preAnalysis['intents'] : [],
+            ['soil', 'salinity_water', 'pest_disease', 'growth_stage']
+        );
+        if (count($technicalIntents) > 0) {
+            return false;
+        }
+
+        $technicalTerms = [
+            'ky thuat', 'cham soc', 'sau benh', 'benh hai', 'sau hai', 'phan bon', 'bon phan',
+            'do man', 'han man', 'nuoc tuoi', 'tuoi', 'dat phen', 'dat chua', 'ngap', 'ung',
+            'cat tia', 'tia canh', 'ra hoa', 'chong den', 'bao trai', 'thu hoach', 'bao quan',
+            'phong tru', 'xu ly', 'trieu chung', 'vang la', 'chay la', 'xi mu', 'rung trai',
+            'mat do', 'khoang cach', 'giong cay', 'cay giong', 'awd', 'vietgap', 'globalgap',
+            'quy trinh', 'huong dan', 'tieu chuan', 'thuoc bvtv', 'bvtv', 'thien dich',
+        ];
+        if (self::containsAnyKeyword($questionAscii, $technicalTerms)) {
+            return false;
+        }
+
+        $profileSubjectTerms = [
+            'vung trong', 'vung', 'vuon', 'dien tich', 'mua vu', 'vu mua',
+            'ho so', 'tai khoan', 'nhu cau thu mua', 'tin nguon cung', 'de nghi thu mua', 'thoa thuan',
+        ];
+        $hasProfileSubject = self::containsAnyKeyword($questionAscii, $profileSubjectTerms);
+        if (! $hasProfileSubject) {
+            return false;
+        }
+
+        $personalOrCountCues = [
+            'cua toi', 'toi dang', 'toi co', 'minh dang', 'minh co', 'ben toi', 'nha toi',
+            'may vung', 'bao nhieu vung', 'so vung', 'vung nao', 'cac vung', 'danh sach vung',
+            'dien tich', 'rong bao nhieu', 'bao nhieu ha', 'bao nhieu m2', 'la bn', 'bao nhieu',
+            'may vu', 'bao nhieu vu', 'cac vu', 'may tin', 'bao nhieu tin', 'dang mo', 'thong ke',
+        ];
+        if (self::containsAnyKeyword($questionAscii, $personalOrCountCues)) {
+            return true;
+        }
+
+        return (bool) preg_match('/\b\d+\s*(?:vung|vu|vuon|ha|hecta|m2|tin)\b/', $questionAscii);
+    }
+
+    /**
      * @return array<string, mixed>
      */
-    private static function emptyGeneralResult(string $resolvedCropName): array
+    private static function emptyGeneralResult(string $resolvedCropName, bool $isPersonalLookup = false): array
     {
         return [
             'usedRag' => false,
             'ragRequested' => false,
             'ragRetrieved' => false,
+            'isPersonalLookup' => $isPersonalLookup,
             'coverageTier' => 'tier3_general',
             'domain' => 'general',
             'groundingText' => '',
