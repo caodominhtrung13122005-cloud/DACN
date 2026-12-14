@@ -102,6 +102,35 @@ class MekaRagRetriever
     ];
 
     /**
+     * Explicit market / trader realtime price cues (GĐ8.6a).
+     * Never match technical words such as "giá thể" or "bán trái" without an actual price question.
+     *
+     * @var array<int, string>
+     */
+    private const MARKET_PRICE_PHRASES = [
+        'gia ban', 'gia thu mua', 'gia nong san', 'gia hom nay', 'gia hien nay',
+        'gia thi truong', 'gia tai vuon', 'gia ca hom nay', 'gia ca thi truong',
+        'gia bao nhieu', 'thuong lai thu mua', 'thuong lai mua', 'ban bao nhieu tien',
+        'bao nhieu tien mot ky', 'bao nhieu tien 1 ky', 'bao nhieu tien 1 kg',
+        'bao nhieu tien 1kg', 'bao nhieu 1 kg', 'bao nhieu 1kg', 'bao nhieu mot ky',
+        'bao nhieu 1 ky', 'gia ri6', 'gia monthong', 'gia musang king',
+    ];
+
+    /**
+     * Chemical pesticide / fungicide / PGR / dosage / PHI cues for GĐ8.6a safety guardrail.
+     *
+     * @var array<int, string>
+     */
+    private const PESTICIDE_DOSAGE_CUES = [
+        'thuoc bvtv', 'thuoc tru sau', 'thuoc tru benh', 'thuoc tri', 'thuoc nam',
+        'hoat chat', 'phun thuoc', 'xit thuoc', 'pha thuoc', 'nong do',
+        'thoi gian cach ly', 'ngay cach ly', 'paclobutrazol', 'pbz',
+        'lieu luong thuoc', 'lieu phun', 'lieu pha', 'lieu paclobutrazol',
+        'kich thich ra hoa bang thuoc', 'tri bang thuoc', 'dung thuoc gi',
+        'phun thuoc gi', 'xit thuoc gi', 'thuoc gi tri', 'thuoc nao tri',
+    ];
+
+    /**
      * Strong non-agronomy topic keywords (ASCII-normalized) used to detect topic switches
      * and prevent agricultural RAG from firing on general-knowledge / coding / math queries.
      *
@@ -179,6 +208,12 @@ class MekaRagRetriever
         $preAnalysis = VietnamAgronomyLexicon::analyze($cleanQuestion, $matchedFromQuestion?->slug);
         $intents = $preAnalysis['intents'];
         $queryTokens = self::extractSearchTokens($questionAscii);
+
+        // 2a. Realtime market / trader price guard (GĐ8.6a):
+        // Queries asking today's farmgate / market price must NEVER trigger agronomy RAG or attach crop PDFs.
+        if (self::isMarketPriceQuery($questionAscii)) {
+            return self::emptyGeneralResult('', false, true);
+        }
 
         // 2b. Personal account / farm-profile lookup guard (GĐ8.4):
         // Questions asking about the user's own areas/area size/seasons/demands (e.g. "tôi đang trồng 7 vùng à",
@@ -382,10 +417,21 @@ class MekaRagRetriever
                 : "\n\n" . $unverifiedNote;
         }
 
+        $coverageAnalysis = self::analyzeCoverageAndSafety(
+            $questionAscii,
+            $lexiconAnalysis,
+            $assembled['evidenceItems'],
+            $groundingText
+        );
+
         return [
             'usedRag' => true,
             'ragRequested' => true,
             'ragRetrieved' => $ragRetrieved,
+            'isMarketPriceQuery' => false,
+            'coverageGap' => $coverageAnalysis['coverageGap'],
+            'coverageGapNote' => $coverageAnalysis['coverageGapNote'],
+            'pesticideSafetyGuard' => $coverageAnalysis['pesticideSafetyGuard'],
             'coverageTier' => $ragRetrieved ? 'tier1_verified' : 'tier2_unverified_fallback',
             'domain' => 'agronomy',
             'groundingText' => $groundingText,
@@ -786,13 +832,20 @@ class MekaRagRetriever
     /**
      * @return array<string, mixed>
      */
-    private static function emptyGeneralResult(string $resolvedCropName, bool $isPersonalLookup = false): array
-    {
+    private static function emptyGeneralResult(
+        string $resolvedCropName,
+        bool $isPersonalLookup = false,
+        bool $isMarketPriceQuery = false
+    ): array {
         return [
             'usedRag' => false,
             'ragRequested' => false,
             'ragRetrieved' => false,
             'isPersonalLookup' => $isPersonalLookup,
+            'isMarketPriceQuery' => $isMarketPriceQuery,
+            'coverageGap' => false,
+            'coverageGapNote' => '',
+            'pesticideSafetyGuard' => false,
             'coverageTier' => 'tier3_general',
             'domain' => 'general',
             'groundingText' => '',
@@ -816,6 +869,163 @@ class MekaRagRetriever
                 'skippedOversizeChunks' => 0,
                 'truncatedChunks' => 0,
             ],
+        ];
+    }
+
+    /**
+     * Detect realtime farmgate / trader / market price queries while protecting technical phrases
+     * like "giá thể" (growing medium) or "bán trái" (fruit handling/grading).
+     */
+    public static function isMarketPriceQuery(string $questionAscii): bool
+    {
+        if ($questionAscii === '') {
+            return false;
+        }
+
+        // Never treat "giá thể" (growing medium) queries as market price queries
+        if (self::matchesWordBoundary($questionAscii, 'gia the')) {
+            return false;
+        }
+
+        // If user combines a clear technical cultivation/pest/salinity question (not just crop name),
+        // let agronomy RAG handle it rather than swallowing it as a pure price question.
+        $hasPureCultivationAsk = self::containsAnyKeyword($questionAscii, [
+            'do man', 'ph dat', 'bon phan', 'phun thuoc', 'sau benh', 'benh dom nau',
+            'than thu', 'xi mu', 'chong den', 'siet nuoc', 'tia canh', 'bao trai',
+            'thu hoach sau', 'cach trong', 'ky thuat trong', 'ky thuat cham soc',
+        ]);
+        if ($hasPureCultivationAsk) {
+            return false;
+        }
+
+        if (self::containsAnyKeyword($questionAscii, self::MARKET_PRICE_PHRASES)) {
+            return true;
+        }
+
+        // Patterns like "thanh long giá hôm nay", "sầu riêng giá Ri6", "giá xoài hiện nay", "giá bán ... bao nhiêu"
+        $hasCropPricePattern = (bool) preg_match(
+            '/(?:^|[^a-z0-9])gia\s+(?:thanh long|sau rieng|xoai|buoi|lua|mit|chom chom|nhan|cam|dua|ri6|monthong|musang king|cat hoa loc|cat chu|st25)(?:$|[^a-z0-9])/',
+            $questionAscii
+        );
+        if ($hasCropPricePattern) {
+            return true;
+        }
+
+        // "giá ... hôm nay / hiện nay / bao nhiêu / một ký / 1 kg / thu mua / thương lái" (excluding "đánh giá" / "giá trị" / "giá thể")
+        $cleaned = preg_replace('/(?:^|[^a-z0-9])(?:danh gia|gia tri|gia tang|gia the|gia cong)(?:$|[^a-z0-9])/', ' ', $questionAscii) ?? $questionAscii;
+        if (self::matchesWordBoundary($cleaned, 'gia')) {
+            return (bool) preg_match(
+                '/(?:^|[^a-z0-9])(?:hom nay|hien nay|bao nhieu|mot ky|1\s*ky|1\s*kg|mot kg|thu mua|thuong lai|thi truong|tai vuon|mien tay|tien giang|ben tre|dong thap|vinh long|can tho|tien)(?:$|[^a-z0-9])/',
+                $cleaned
+            );
+        }
+
+        return false;
+    }
+
+    /**
+     * Evaluate whether retrieved verified chunks actually cover the specific technical detail asked
+     * (and whether a strict chemical/pesticide/dosage/PHI safety guard must be enforced).
+     *
+     * @param array<string, mixed> $lexiconAnalysis
+     * @param array<int, array<string, mixed>> $evidenceItems
+     * @return array{coverageGap: bool, coverageGapNote: string, pesticideSafetyGuard: bool}
+     */
+    private static function analyzeCoverageAndSafety(
+        string $questionAscii,
+        array $lexiconAnalysis,
+        array $evidenceItems,
+        string $groundingText
+    ): array {
+        $groundingAscii = self::normalizeAscii($groundingText);
+        $presentTopics = [];
+        foreach ($evidenceItems as $item) {
+            $tk = (string) ($item['topicKey'] ?? ($item['topic_key'] ?? ''));
+            if ($tk !== '') {
+                $presentTopics[$tk] = true;
+            }
+        }
+
+        $missingParts = [];
+
+        // 1. Pesticide / fungicide / PGR / dosage / concentration / PHI safety guard (GĐ8.6a Req #3)
+        // Note: Pure organic/lime fertilizer questions ("bón phân hữu cơ", "bón vôi") are NOT chemical pesticides.
+        $mentionsPesticideOrPgr = self::containsAnyKeyword($questionAscii, self::PESTICIDE_DOSAGE_CUES)
+            || (
+                self::containsAnyKeyword($questionAscii, ['tri bang cach nao', 'tri benh', 'diet sau', 'dac tri', 'lieu luong', 'pha bao nhieu'])
+                && self::containsAnyKeyword($questionAscii, ['dom nau', 'tac ke', 'than thu', 'ray bong', 'xi mu', 'thoi than', 'phytophthora', 'sau duc', 'ruoi duc', 'bo tri', 'rep sap', 'benh', 'sau'])
+            );
+
+        $pesticideSafetyGuard = false;
+        if ($mentionsPesticideOrPgr) {
+            $mentionsPaclo = self::matchesWordBoundary($questionAscii, 'paclobutrazol') || self::matchesWordBoundary($questionAscii, 'pbz');
+            $hasPacloInDocs = self::matchesWordBoundary($groundingAscii, 'paclobutrazol');
+            $hasChemicalDosageInDocs = (bool) preg_match(
+                '/(?:^|[^a-z0-9])(?:\d+(?:[.,]\d+)?\s*(?:ml|g|gr|cc|ppm)\s*\/\s*(?:l|lit|binh|ha)|ngay\s+cach\s+ly|thoi\s+gian\s+cach\s+ly|hoat\s+chat)(?:$|[^a-z0-9])/',
+                $groundingAscii
+            );
+
+            if (($mentionsPaclo && ! $hasPacloInDocs) || ! $hasChemicalDosageInDocs) {
+                $pesticideSafetyGuard = true;
+                $missingParts[] = $mentionsPaclo
+                    ? 'hoạt chất và liều lượng xử lý Paclobutrazol'
+                    : 'danh mục thuốc BVTV, hoạt chất, liều lượng pha hoặc thời gian cách ly';
+            }
+        }
+
+        // 2. Quantitative lighting / water-stress forcing protocols (e.g. "chong đèn mấy tiếng", "siết nước mấy ngày")
+        if (
+            self::containsAnyKeyword($questionAscii, ['chong den', 'thap den', 'den trai vu'])
+            && self::containsAnyKeyword($questionAscii, ['may tieng', 'bao nhieu tieng', 'bao nhieu gio', 'may gio', 'bao lau', 'may dem', 'keo dai'])
+            && ! preg_match('/\d+\s*(?:gio|tieng|dem)/', $groundingAscii)
+        ) {
+            $missingParts[] = 'thời lượng chong đèn chi tiết (số giờ/đêm và số đêm kéo dài)';
+        }
+
+        if (
+            self::containsAnyKeyword($questionAscii, ['siet nuoc', 'cat nuoc', 'tao kho han'])
+            && self::containsAnyKeyword($questionAscii, ['may ngay', 'bao nhieu ngay', 'bao lau'])
+            && ! preg_match('/siet nuoc.{0,40}\d+\s*ngay|\d+\s*ngay.{0,30}siet nuoc/', $groundingAscii)
+        ) {
+            $missingParts[] = 'số ngày siết nước tạo khô hạn định lượng';
+        }
+
+        // 3. Fertilizer NPK ratio / dosage gap (ONLY when <documents> lacks NPK or kg/cây figures!)
+        if (
+            self::containsAnyKeyword($questionAscii, ['npk', 'ty le', 'lieu luong bon', 'bon bao nhieu'])
+            && ! preg_match('/\b\d+\s*-\s*\d+\s*-\s*\d+\b|\d+\s*(?:-\s*\d+\s*)?(?:kg|g)\s*\/\s*(?:cay|ha|cong)/', $groundingAscii)
+        ) {
+            $missingParts[] = 'tỷ lệ NPK và định mức bón phân định lượng';
+        }
+
+        // 4. Pest / disease dedicated protocol gap (when crop has 0 dedicated pest/disease chunks or only high-level mention)
+        $isPestOrDiseaseQuery = in_array('pest_disease', (array) ($lexiconAnalysis['intents'] ?? []), true);
+        if ($isPestOrDiseaseQuery && ! isset($presentTopics['diseases_pathology']) && ! isset($presentTopics['pests_insects'])) {
+            $missingParts[] = 'phác đồ phòng trừ sâu bệnh chuyên sâu và danh mục thuốc đặc trị';
+        }
+
+        // 5. Zero-chunk specialized topics (planting_density, physiological_disorders, standards_output_safety)
+        if (
+            self::containsAnyKeyword($questionAscii, ['mat do', 'khoang cach trong'])
+            && ! isset($presentTopics['planting_density'])
+            && ! preg_match('/\d+(?:[.,]\d+)?\s*(?:x|×)\s*\d+(?:[.,]\d+)?\s*m|\d+\s*cay\s*\/\s*ha/', $groundingAscii)
+        ) {
+            $missingParts[] = 'mật độ và khoảng cách trồng chi tiết';
+        }
+
+        if (
+            self::containsAnyKeyword($questionAscii, ['suong com', 'nut trai', 'rung trai sinh ly', 'chay mui'])
+            && ! isset($presentTopics['physiological_disorders'])
+        ) {
+            $missingParts[] = 'quy trình xử lý rối loạn sinh lý chuyên sâu';
+        }
+
+        $uniqueMissing = array_values(array_unique($missingParts));
+
+        return [
+            'coverageGap' => count($uniqueMissing) > 0,
+            'coverageGapNote' => implode('; ', $uniqueMissing),
+            'pesticideSafetyGuard' => $pesticideSafetyGuard,
         ];
     }
 

@@ -4403,7 +4403,7 @@
             "category_key": "other",
             "history": [],
             "expected": {
-                "used_rag": true,
+                "used_rag": false,
                 "is_pure_greeting": false,
                 "crop_slug": "sau-rieng",
                 "topic_key": null,
@@ -4412,7 +4412,7 @@
                 "must_contain_all": [],
                 "requires_hazard_intact": false,
                 "requires_verified_mysql_crop": false,
-                "expect_zero_sources": false,
+                "expect_zero_sources": true,
                 "disallowed_irrelevant_sources": [],
                 "note": "No fake real-time market price"
             }

@@ -7,6 +7,7 @@ namespace App\Services\MekaAi;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
 
@@ -227,9 +228,29 @@ class MekaAiService
         ]);
         $usedRag = (bool) ($ragResult['usedRag'] ?? false);
         $isPersonalLookup = (bool) ($ragResult['isPersonalLookup'] ?? false);
+        $isMarketPriceQuery = (bool) ($ragResult['isMarketPriceQuery'] ?? false);
+        $coverageGap = (bool) ($ragResult['coverageGap'] ?? false);
+        $coverageGapNote = trim((string) ($ragResult['coverageGapNote'] ?? ''));
+        $pesticideSafetyGuard = (bool) ($ragResult['pesticideSafetyGuard'] ?? false);
         $coverageTier = (string) ($ragResult['coverageTier'] ?? ($usedRag ? 'tier1_verified' : 'tier3_general'));
         $evidenceItems = is_array($ragResult['evidenceItems'] ?? null) ? $ragResult['evidenceItems'] : [];
         $hasImage = $imageDataUrl !== null;
+
+        // GĐ8.6a Market Price Guard: deterministic 0-RAG, 0-source, 0-quota truthful reply so Meka AI
+        // never fabricates realtime farmgate/trader prices or leaks unrelated cultivation PDFs.
+        if ($isMarketPriceQuery && ! $hasImage) {
+            return [
+                'requestId' => 'meka_ai_' . bin2hex(random_bytes(6)),
+                'cropName' => $cropName,
+                'summary' => "Hiện tại MEKAGREEN chưa có dữ liệu giá nông sản thời gian thực (giá bán tại vườn hay giá thương lái thu mua theo ngày), nên Meka AI không thể báo mức giá cụ thể lúc này để tránh cung cấp thông tin sai lệch.\n\nBạn có thể truy cập mục **Hỗ trợ đầu ra** (`/output-support`) trên nền tảng MEKAGREEN để tham khảo các nhu cầu thu mua và tin nguồn cung đã được kiểm duyệt, hoặc đối chiếu trực tiếp với hợp tác xã và đơn vị thu mua tại địa phương.",
+                'observedContext' => [],
+                'careRecommendations' => [],
+                'preventionMeasures' => [],
+                'safetyDisclaimer' => '',
+                'sources' => [],
+            ];
+        }
+
         $verifiedGrounding = $ragResult['groundingText'];
         $effectiveCropName = $ragResult['resolvedCropName'] !== '' ? $ragResult['resolvedCropName'] : $cropName;
         $styleHint = in_array($preferredStyle, ['short', 'detailed'], true)
@@ -283,9 +304,21 @@ class MekaAiService
             ? "\n\n<documents>\n" . trim($verifiedGrounding) . "\n</documents>"
             : '';
 
+        $coverageGuardBlock = '';
+        if ($usedRag && ($coverageGap || $pesticideSafetyGuard)) {
+            $guardLines = [];
+            if ($coverageGap && $coverageGapNote !== '') {
+                $guardLines[] = "- KHOẢNG TRỐNG TRI THỨC: Tài liệu hiện có trong <documents> chưa hướng dẫn chi tiết về: {$coverageGapNote}. BẮT BUỘC: (1) Nêu trước những nội dung liên quan CÓ THẬT trong <documents> (nếu có); (2) Nói rõ ràng 'Tài liệu hiện có trong MEKAGREEN chưa hướng dẫn chi tiết về phần này'; (3) Tuyệt đối KHÔNG tự bịa số liệu định lượng, số giờ chong đèn, số ngày hay tỷ lệ NPK không có trong <documents>.";
+            }
+            if ($pesticideSafetyGuard) {
+                $guardLines[] = "- AN TOÀN THUỐC BVTV & LIỀU LƯỢNG: <documents> KHÔNG chứa tên thuốc BVTV thương mại, hoạt chất hóa học, liều lượng pha, nồng độ hay thời gian cách ly cho câu hỏi này. CẤM TUYỆT ĐỐI tự đưa tên thuốc/hoạt chất/liều lượng/thời gian cách ly từ kiến thức chung của model. Chỉ nêu biện pháp canh tác/phòng ngừa có thật trong <documents>, nêu rõ tài liệu hiện có chưa hướng dẫn thuốc/liều lượng, và khuyên liên hệ cán bộ khuyến nông hoặc cơ quan Bảo vệ thực vật địa phương và đọc kỹ hướng dẫn trên nhãn thuốc trước khi sử dụng.";
+            }
+            $coverageGuardBlock = "\n\n<coverage_guard>\n" . implode("\n", $guardLines) . "\n</coverage_guard>";
+        }
+
         if ($usedRag) {
             $userPrompt = sprintf(
-                "Ngữ cảnh canh tác (chỉ dùng cho phần liên quan nông nghiệp):\n- Cây trồng tham chiếu: %s\n- Nhóm cây: %s\n- Mức độ phủ dữ liệu: %s\n- Chủ đề / Giai đoạn: %s%s%s%s%s%s%s\n\nTin nhắn mới của người dùng: %s\n\nHãy trả lời bằng JSON theo đúng cấu trúc yêu cầu. Chỉ trích dẫn [E#] (và khai báo usedEvidenceIds, claimCitations) cho thông tin lấy từ <documents>; KHÔNG trích dẫn [E#] cho thông tin lấy từ <user_profile>.",
+                "Ngữ cảnh canh tác (chỉ dùng cho phần liên quan nông nghiệp):\n- Cây trồng tham chiếu: %s\n- Nhóm cây: %s\n- Mức độ phủ dữ liệu: %s\n- Chủ đề / Giai đoạn: %s%s%s%s%s%s%s%s\n\nTin nhắn mới của người dùng: %s\n\nHãy trả lời bằng JSON theo đúng cấu trúc yêu cầu. Chỉ trích dẫn [E#] (và khai báo usedEvidenceIds, claimCitations) cho thông tin lấy từ <documents>; KHÔNG trích dẫn [E#] cho thông tin lấy từ <user_profile>.",
                 $effectiveCropName,
                 $categoryKey,
                 $coverageTier,
@@ -294,6 +327,7 @@ class MekaAiService
                 $workspaceContextBlock,
                 $userProfileSection,
                 $documentsSection,
+                $coverageGuardBlock,
                 $attachmentContext,
                 $historyContext,
                 $question
@@ -341,7 +375,11 @@ class MekaAiService
             $usedRag,
             $evidenceItems,
             $coverageTier,
-            $isPersonalLookup
+            $isPersonalLookup,
+            $coverageGap,
+            $coverageGapNote,
+            $pesticideSafetyGuard,
+            $verifiedGrounding
         );
 
         if ($cacheKey !== null) {
@@ -1444,7 +1482,11 @@ PROMPT;
         bool $usedRag = true,
         array $evidenceItems = [],
         string $coverageTier = 'tier1_verified',
-        bool $isPersonalLookup = false
+        bool $isPersonalLookup = false,
+        bool $coverageGap = false,
+        string $coverageGapNote = '',
+        bool $pesticideSafetyGuard = false,
+        string $verifiedGrounding = ''
     ): array {
         $parsed = $this->parseStructuredPayload($rawContent);
 
@@ -1573,6 +1615,44 @@ PROMPT;
                         ? "{$missingProfileNotice} {$disclaimer}"
                         : $missingProfileNotice;
                 }
+            }
+        }
+
+        // GĐ8.6a Defense-in-depth post-guard for ungrounded pesticide/PGR/dosage/PHI hallucinations
+        // and honest coverage-gap disclosure (NEVER strips verified fertilizer/soil figures present in <documents>).
+        if ($isAgronomyDomain && $pesticideSafetyGuard) {
+            $groundingAscii = mb_strtolower(Str::ascii($verifiedGrounding));
+            $summary = $this->stripUngroundedChemicalDosageSentences($summary, $groundingAscii);
+            $care = array_values(array_filter(
+                $care,
+                fn (string $item): bool => ! $this->containsUngroundedChemicalDosage($item, $groundingAscii)
+            ));
+            $prevention = array_values(array_filter(
+                $prevention,
+                fn (string $item): bool => ! $this->containsUngroundedChemicalDosage($item, $groundingAscii)
+            ));
+
+            $pesticideNotice = 'Tài liệu hiện có trong MEKAGREEN chưa hướng dẫn tên thuốc BVTV, hoạt chất, liều lượng pha hoặc thời gian cách ly cho nội dung này; bạn vui lòng tham khảo cán bộ khuyến nông hoặc cơ quan Bảo vệ thực vật địa phương và đọc kỹ hướng dẫn trên nhãn thuốc trước khi sử dụng.';
+            $summaryAscii = mb_strtolower(Str::ascii($summary));
+            if ($summary === '') {
+                $summary = $pesticideNotice;
+            } elseif (! str_contains($summaryAscii, 'chua huong dan') && ! str_contains($summaryAscii, 'chua co huong dan')) {
+                $summary = rtrim($summary) . "\n\n" . $pesticideNotice;
+            }
+            if (! str_contains(mb_strtolower(Str::ascii($disclaimer)), 'nhan thuoc') && ! str_contains(mb_strtolower(Str::ascii($summary)), 'nhan thuoc')) {
+                $disclaimer = $disclaimer !== ''
+                    ? "{$disclaimer} Vui lòng liên hệ cán bộ khuyến nông/BVTV địa phương và đọc kỹ nhãn thuốc."
+                    : 'Vui lòng liên hệ cán bộ khuyến nông hoặc cơ quan Bảo vệ thực vật địa phương và đọc kỹ hướng dẫn trên nhãn thuốc trước khi sử dụng.';
+            }
+        } elseif ($isAgronomyDomain && $coverageGap && $coverageGapNote !== '') {
+            $summaryAscii = mb_strtolower(Str::ascii($summary));
+            if (
+                ! str_contains($summaryAscii, 'chua huong dan')
+                && ! str_contains($summaryAscii, 'chua co huong dan')
+                && ! str_contains($summaryAscii, 'chua de cap')
+                && ! str_contains($summaryAscii, 'chua co du lieu')
+            ) {
+                $summary = rtrim($summary) . "\n\nLưu ý phạm vi tài liệu: Tài liệu hiện có trong MEKAGREEN chưa hướng dẫn chi tiết về {$coverageGapNote}.";
             }
         }
 
@@ -2151,6 +2231,79 @@ PROMPT;
         }
 
         return $stripped;
+    }
+
+    /**
+     * Detect ungrounded chemical pesticide/PGR active ingredients, spray dosages, concentrations,
+     * or PHI intervals that do NOT appear in verified `<documents>`.
+     */
+    private function containsUngroundedChemicalDosage(string $text, string $groundingAscii): bool
+    {
+        $ascii = mb_strtolower(Str::ascii($text));
+        if ($ascii === '') {
+            return false;
+        }
+
+        $chemicalNames = [
+            'paclobutrazol', 'mancozeb', 'azoxystrobin', 'difenoconazole', 'metalaxyl',
+            'fosetyl', 'chlorothalonil', 'propiconazole', 'hexaconazole', 'carbendazim',
+            'imidacloprid', 'thiamethoxam', 'abamectin', 'emamectin', 'chlorpyrifos',
+            'fipronil', 'cypermethrin', 'chlorate', 'thiourea', 'kno3', 'ridomil', 'amistar',
+            'score 250ec', 'antracol', 'aliette', 'topsin', 'benomyl', 'copper oxychloride',
+        ];
+
+        foreach ($chemicalNames as $chem) {
+            if (preg_match('/(?:^|[^a-z0-9])' . preg_quote($chem, '/') . '(?:$|[^a-z0-9])/', $ascii)) {
+                if (! str_contains($groundingAscii, $chem)) {
+                    return true;
+                }
+            }
+        }
+
+        // Check ungrounded chemical spray dosage / concentration / PHI numbers
+        if (preg_match_all('/\b(\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:ml|g|gr|cc|ppm)\s*\/\s*(?:l|lit|binh|ha|cay|m2)|(?:cach\s+ly|phi)\s*(?:toi\s+thieu\s+)?\d+\s*ngay|nong\s+do\s+\d+(?:[.,]\d+)?\s*%)/', $ascii, $matches)) {
+            foreach ($matches[1] as $expr) {
+                $normExpr = preg_replace('/\s+/', ' ', trim($expr)) ?: $expr;
+                if (! str_contains($groundingAscii, $normExpr)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Remove sentences containing ungrounded chemical/dosage hallucinations while preserving
+     * safe verified cultivation/hygiene sentences from `<documents>`.
+     */
+    private function stripUngroundedChemicalDosageSentences(string $summary, string $groundingAscii): string
+    {
+        if (! $this->containsUngroundedChemicalDosage($summary, $groundingAscii)) {
+            return $summary;
+        }
+
+        $paragraphs = preg_split('/\r?\n+/', $summary) ?: [$summary];
+        $safeParagraphs = [];
+
+        foreach ($paragraphs as $para) {
+            $sentences = preg_split('/(?<=[.!?])\s+/u', trim($para)) ?: [trim($para)];
+            $kept = [];
+            foreach ($sentences as $sentence) {
+                $s = trim($sentence);
+                if ($s === '') {
+                    continue;
+                }
+                if (! $this->containsUngroundedChemicalDosage($s, $groundingAscii)) {
+                    $kept[] = $s;
+                }
+            }
+            if (count($kept) > 0) {
+                $safeParagraphs[] = implode(' ', $kept);
+            }
+        }
+
+        return trim(implode("\n\n", $safeParagraphs));
     }
 
     /**
