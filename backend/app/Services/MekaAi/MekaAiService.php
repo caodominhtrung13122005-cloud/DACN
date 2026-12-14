@@ -160,6 +160,9 @@ class MekaAiService
             && $attachmentContext === ''
             && SouthernAgronomyKnowledgeBase::isPureGreeting(mb_strtolower($question))
         ) {
+            $greetingModel = $this->resolveConfig($this->model, 'services.meka_ai.model', 'MEKA_AI_MODEL', self::DEFAULT_PRIMARY_MODEL);
+            MekaAiUsageTracker::recordGreetingFastPath($greetingModel);
+
             return $this->buildPureGreetingResponse($cropName, $user);
         }
 
@@ -239,6 +242,38 @@ class MekaAiService
             ? $configuredPrompt
             : (($usedRag || $hasImage) ? $this->buildSystemPrompt() : $this->buildGeneralSystemPrompt());
 
+        $cacheEligible = MekaAiResponseCache::isEligible(
+            $data,
+            $imageDataUrl,
+            $attachmentContext,
+            $workspaceContext,
+            $farmerContext,
+            $buyerContext,
+            $rawHistory
+        );
+        $cacheKey = $cacheEligible
+            ? MekaAiResponseCache::buildKey(
+                $question,
+                $ragResult['matchedMySqlCrop'] ?? null,
+                $effectiveCropName,
+                $categoryKey,
+                $preferredStyle,
+                $coverageTier,
+                $model,
+                $growthStage,
+                $systemPrompt
+            )
+            : null;
+
+        if ($cacheKey !== null) {
+            $cachedResponse = MekaAiResponseCache::get($cacheKey);
+            if ($cachedResponse !== null) {
+                MekaAiUsageTracker::recordCacheHit($model);
+
+                return $cachedResponse;
+            }
+        }
+
         if ($usedRag) {
             $userPrompt = sprintf(
                 "Ngữ cảnh canh tác (chỉ dùng cho phần liên quan nông nghiệp):\n- Cây trồng tham chiếu: %s\n- Nhóm cây: %s\n- Mức độ phủ dữ liệu: %s\n- Chủ đề / Giai đoạn: %s%s%s%s%s%s%s%s\n\nTin nhắn mới của người dùng: %s\n\nHãy trả lời bằng JSON theo đúng cấu trúc yêu cầu (nếu sử dụng bằng chứng [E#] thì liệt kê đúng mã trong usedEvidenceIds và claimCitations).",
@@ -277,7 +312,7 @@ class MekaAiService
             $thinkingLevel
         );
 
-        return $this->formatResponse(
+        $formatted = $this->formatResponse(
             $rawContent,
             $effectiveCropName,
             $categoryKey,
@@ -289,6 +324,12 @@ class MekaAiService
             $evidenceItems,
             $coverageTier
         );
+
+        if ($cacheKey !== null) {
+            MekaAiResponseCache::put($cacheKey, $formatted);
+        }
+
+        return $formatted;
     }
 
     protected function resolveConfig(?string $explicit, string $configKey, string $envKey, string $default = ''): string
@@ -444,11 +485,16 @@ PROMPT;
         $provider = 'openai_compat';
         $lastFailure = null;
         $cooldownReasons = [];
+        $cooldownRemainingSeconds = null;
 
         foreach ($candidates as $idx => $model) {
             $cooldownReason = $this->getModelCooldownReason($provider, $model);
             if ($cooldownReason !== null) {
                 $cooldownReasons[] = $cooldownReason;
+                $rem = $this->getModelCooldownRemainingSeconds($provider, $model);
+                if ($rem !== null) {
+                    $cooldownRemainingSeconds = $cooldownRemainingSeconds === null ? $rem : min($cooldownRemainingSeconds, $rem);
+                }
                 continue;
             }
 
@@ -461,6 +507,22 @@ PROMPT;
             $payload = $this->buildOpenAiPayload($model, $systemPrompt, $userPrompt, $imageDataUrl);
             $attempt = $this->requestChatCompletion($endpoint, $apiKey, $payload, $timeout);
             $parsed = $this->interpretOpenAiAttempt($provider, $model, $attempt);
+
+            // Bounded single auto-retry ONLY for 429 RPM with short retryDelay (<=5s) and sufficient budget.
+            // 429 RPD NEVER auto-retries!
+            if (
+                ! $parsed['ok']
+                && ! empty($parsed['shouldAutoRetry'])
+                && ($delaySec = (int) ($parsed['autoRetryDelaySeconds'] ?? 0)) > 0
+                && $this->remainingBudgetSeconds($deadline) >= ($delaySec + self::MIN_FALLBACK_BUDGET_SECONDS)
+            ) {
+                $this->sleepMicros($delaySec * 1_000_000);
+                $retryTimeout = $this->resolveAttemptTimeout($idx === 0, $deadline);
+                if ($retryTimeout !== null) {
+                    $retryAttempt = $this->requestChatCompletion($endpoint, $apiKey, $payload, $retryTimeout);
+                    $parsed = $this->interpretOpenAiAttempt($provider, $model, $retryAttempt, true);
+                }
+            }
 
             if ($parsed['ok']) {
                 return $parsed;
@@ -490,7 +552,7 @@ PROMPT;
             ];
         }
 
-        return $this->buildAllModelsCoolingDownResult($cooldownReasons);
+        return $this->buildAllModelsCoolingDownResult($cooldownReasons, $cooldownRemainingSeconds);
     }
 
     /**
@@ -513,11 +575,16 @@ PROMPT;
     ): array {
         $lastFailure = null;
         $cooldownReasons = [];
+        $cooldownRemainingSeconds = null;
 
         foreach ($candidates as $idx => $model) {
             $cooldownReason = $this->getModelCooldownReason($provider, $model);
             if ($cooldownReason !== null) {
                 $cooldownReasons[] = $cooldownReason;
+                $rem = $this->getModelCooldownRemainingSeconds($provider, $model);
+                if ($rem !== null) {
+                    $cooldownRemainingSeconds = $cooldownRemainingSeconds === null ? $rem : min($cooldownRemainingSeconds, $rem);
+                }
                 continue;
             }
 
@@ -531,6 +598,22 @@ PROMPT;
             $payload = $this->buildNativeGeminiPayload($model, $systemPrompt, $userPrompt, $imageDataUrl, $thinkingLevel);
             $attempt = $this->requestNativeGenerateContent($endpoint, $apiKey, $payload, $timeout);
             $parsed = $this->interpretNativeGeminiAttempt($provider, $model, $attempt);
+
+            // Bounded single auto-retry ONLY for 429 RPM with short retryDelay (<=5s) and sufficient budget.
+            // 429 RPD NEVER auto-retries!
+            if (
+                ! $parsed['ok']
+                && ! empty($parsed['shouldAutoRetry'])
+                && ($delaySec = (int) ($parsed['autoRetryDelaySeconds'] ?? 0)) > 0
+                && $this->remainingBudgetSeconds($deadline) >= ($delaySec + self::MIN_FALLBACK_BUDGET_SECONDS)
+            ) {
+                $this->sleepMicros($delaySec * 1_000_000);
+                $retryTimeout = $this->resolveAttemptTimeout($idx === 0, $deadline);
+                if ($retryTimeout !== null) {
+                    $retryAttempt = $this->requestNativeGenerateContent($endpoint, $apiKey, $payload, $retryTimeout);
+                    $parsed = $this->interpretNativeGeminiAttempt($provider, $model, $retryAttempt, true);
+                }
+            }
 
             if ($parsed['ok']) {
                 return $parsed;
@@ -560,27 +643,31 @@ PROMPT;
             ];
         }
 
-        return $this->buildAllModelsCoolingDownResult($cooldownReasons);
+        return $this->buildAllModelsCoolingDownResult($cooldownReasons, $cooldownRemainingSeconds);
     }
 
     /**
      * @param array{httpCode: int, rawResponse: string|false, curlError: string} $attempt
-     * @return array{ok: bool, content: string, httpCode: int, errorMessage: string, retryable: bool}
+     * @return array<string, mixed>
      */
-    private function interpretOpenAiAttempt(string $provider, string $model, array $attempt): array
+    private function interpretOpenAiAttempt(string $provider, string $model, array $attempt, bool $isRetryAttempt = false): array
     {
         if ($attempt['rawResponse'] === false) {
             $errResult = $this->buildTransportErrorResult($provider, (string) $attempt['curlError']);
             if ($errResult['httpCode'] === 504) {
                 $this->setModelCooldown($provider, $model, 'timeout', self::COOLDOWN_TIMEOUT_SECONDS);
+                MekaAiUsageTracker::recordFailure($model, MekaAiErrorClassifier::CATEGORY_504);
+            } else {
+                MekaAiUsageTracker::recordFailure($model, MekaAiErrorClassifier::CATEGORY_OTHER);
             }
 
-            return $errResult + ['retryable' => true];
+            return $errResult + ['retryable' => true, 'shouldAutoRetry' => false, 'autoRetryDelaySeconds' => 0];
         }
 
         $decoded = json_decode($attempt['rawResponse'], true);
         if (! is_array($decoded)) {
             $this->logSafeFailure("{$provider}_invalid_json", (int) $attempt['httpCode'], 'Upstream returned non-JSON payload');
+            MekaAiUsageTracker::recordFailure($model, MekaAiErrorClassifier::CATEGORY_OTHER);
 
             return [
                 'ok' => false,
@@ -588,23 +675,23 @@ PROMPT;
                 'httpCode' => 502,
                 'errorMessage' => 'Dịch vụ Meka AI tạm thời gián đoạn. Vui lòng thử lại sau.',
                 'retryable' => true,
+                'shouldAutoRetry' => false,
+                'autoRetryDelaySeconds' => 0,
             ];
         }
 
         if ($attempt['httpCode'] >= 400) {
-            $apiMessage = (string) ($decoded['error']['message']
-                ?? $decoded[0]['error']['message']
-                ?? ('HTTP ' . $attempt['httpCode']));
-            $this->recordCooldownForHttpError($provider, $model, (int) $attempt['httpCode'], $apiMessage);
-            $retryable = in_array((int) $attempt['httpCode'], [404, 429, 500, 502, 503, 504], true);
+            $retryAfterHeader = isset($attempt['retryAfterHeader']) && is_string($attempt['retryAfterHeader'])
+                ? $attempt['retryAfterHeader']
+                : null;
 
-            return $this->buildUpstreamHttpErrorResult($provider, (int) $attempt['httpCode'], $apiMessage)
-                + ['retryable' => $retryable];
+            return $this->handleClassifiedHttpError($provider, $model, (int) $attempt['httpCode'], $decoded, $isRetryAttempt, $retryAfterHeader);
         }
 
         $rawContent = $decoded['choices'][0]['message']['content'] ?? null;
         if (! is_string($rawContent) || trim($rawContent) === '') {
             $this->logSafeFailure("{$provider}_empty_content", 502, 'Upstream returned empty completion');
+            MekaAiUsageTracker::recordFailure($model, MekaAiErrorClassifier::CATEGORY_OTHER);
 
             return [
                 'ok' => false,
@@ -612,30 +699,38 @@ PROMPT;
                 'httpCode' => 502,
                 'errorMessage' => 'Meka AI chưa tạo được câu trả lời phù hợp lúc này. Vui lòng thử lại sau.',
                 'retryable' => false,
+                'shouldAutoRetry' => false,
+                'autoRetryDelaySeconds' => 0,
             ];
         }
+
+        MekaAiUsageTracker::recordSuccess($model);
 
         return ['ok' => true, 'content' => $rawContent, 'httpCode' => 200, 'errorMessage' => '', 'retryable' => false];
     }
 
     /**
      * @param array{httpCode: int, rawResponse: string|false, curlError: string} $attempt
-     * @return array{ok: bool, content: string, httpCode: int, errorMessage: string, retryable: bool}
+     * @return array<string, mixed>
      */
-    private function interpretNativeGeminiAttempt(string $provider, string $model, array $attempt): array
+    private function interpretNativeGeminiAttempt(string $provider, string $model, array $attempt, bool $isRetryAttempt = false): array
     {
         if ($attempt['rawResponse'] === false) {
             $errResult = $this->buildTransportErrorResult($provider, (string) $attempt['curlError']);
             if ($errResult['httpCode'] === 504) {
                 $this->setModelCooldown($provider, $model, 'timeout', self::COOLDOWN_TIMEOUT_SECONDS);
+                MekaAiUsageTracker::recordFailure($model, MekaAiErrorClassifier::CATEGORY_504);
+            } else {
+                MekaAiUsageTracker::recordFailure($model, MekaAiErrorClassifier::CATEGORY_OTHER);
             }
 
-            return $errResult + ['retryable' => true];
+            return $errResult + ['retryable' => true, 'shouldAutoRetry' => false, 'autoRetryDelaySeconds' => 0];
         }
 
         $decoded = json_decode($attempt['rawResponse'], true);
         if (! is_array($decoded)) {
             $this->logSafeFailure("{$provider}_invalid_json", (int) $attempt['httpCode'], 'Upstream returned non-JSON payload');
+            MekaAiUsageTracker::recordFailure($model, MekaAiErrorClassifier::CATEGORY_OTHER);
 
             return [
                 'ok' => false,
@@ -643,23 +738,23 @@ PROMPT;
                 'httpCode' => 502,
                 'errorMessage' => 'Dịch vụ Meka AI tạm thời gián đoạn. Vui lòng thử lại sau.',
                 'retryable' => true,
+                'shouldAutoRetry' => false,
+                'autoRetryDelaySeconds' => 0,
             ];
         }
 
         if ($attempt['httpCode'] >= 400) {
-            $apiMessage = (string) ($decoded['error']['message']
-                ?? $decoded[0]['error']['message']
-                ?? ('HTTP ' . $attempt['httpCode']));
-            $this->recordCooldownForHttpError($provider, $model, (int) $attempt['httpCode'], $apiMessage);
-            $retryable = in_array((int) $attempt['httpCode'], [404, 429, 500, 502, 503, 504], true);
+            $retryAfterHeader = isset($attempt['retryAfterHeader']) && is_string($attempt['retryAfterHeader'])
+                ? $attempt['retryAfterHeader']
+                : null;
 
-            return $this->buildUpstreamHttpErrorResult($provider, (int) $attempt['httpCode'], $apiMessage)
-                + ['retryable' => $retryable];
+            return $this->handleClassifiedHttpError($provider, $model, (int) $attempt['httpCode'], $decoded, $isRetryAttempt, $retryAfterHeader);
         }
 
         $rawContent = $this->extractNativeCandidateText($decoded);
         if ($rawContent === '') {
             $this->logSafeFailure("{$provider}_empty_content", 502, 'Upstream returned empty candidate text');
+            MekaAiUsageTracker::recordFailure($model, MekaAiErrorClassifier::CATEGORY_OTHER);
 
             return [
                 'ok' => false,
@@ -667,10 +762,62 @@ PROMPT;
                 'httpCode' => 502,
                 'errorMessage' => 'Meka AI chưa tạo được câu trả lời phù hợp lúc này. Vui lòng thử lại sau.',
                 'retryable' => false,
+                'shouldAutoRetry' => false,
+                'autoRetryDelaySeconds' => 0,
             ];
         }
 
+        MekaAiUsageTracker::recordSuccess($model);
+
         return ['ok' => true, 'content' => $rawContent, 'httpCode' => 200, 'errorMessage' => '', 'retryable' => false];
+    }
+
+    /**
+     * Classify HTTP error via MekaAiErrorClassifier, record server-side PT usage stats, and apply cooldowns.
+     *
+     * @param array<string, mixed> $decoded
+     * @return array<string, mixed>
+     */
+    private function handleClassifiedHttpError(
+        string $provider,
+        string $model,
+        int $upstreamCode,
+        array $decoded,
+        bool $isRetryAttempt,
+        ?string $retryAfterHeader = null
+    ): array {
+        $meta = MekaAiErrorClassifier::extractGoogleErrorMetadata($decoded, $upstreamCode, $retryAfterHeader);
+        $classified = MekaAiErrorClassifier::classifyHttpError($upstreamCode, $meta);
+
+        $this->logSafeFailure("{$provider}_http_error", $upstreamCode, $meta['apiMessage']);
+        MekaAiUsageTracker::recordFailure(
+            $model,
+            $classified['category'],
+            $meta['quotaModel'],
+            $meta['retryDelaySeconds']
+        );
+
+        $willAutoRetry = ! $isRetryAttempt && $classified['shouldAutoRetry'];
+        // Only lock cooldown if we are NOT about to execute the bounded single RPM auto-retry
+        if (! $willAutoRetry && $classified['cooldownReason'] !== null && $classified['cooldownSeconds'] > 0) {
+            $this->setModelCooldown($provider, $model, $classified['cooldownReason'], $classified['cooldownSeconds']);
+        }
+
+        $retryableCandidate = in_array($upstreamCode, [404, 429, 500, 502, 503, 504], true)
+            && $classified['category'] !== MekaAiErrorClassifier::CATEGORY_429_RPD;
+
+        return [
+            'ok' => false,
+            'content' => '',
+            'httpCode' => $classified['httpCode'],
+            'errorMessage' => $classified['errorMessage'],
+            'errorCode' => $classified['errorCode'],
+            'retryAllowed' => $classified['retryAllowed'],
+            'retryAfterSeconds' => $classified['retryAfterSeconds'],
+            'retryable' => $retryableCandidate,
+            'shouldAutoRetry' => $willAutoRetry,
+            'autoRetryDelaySeconds' => $willAutoRetry ? $classified['autoRetryDelaySeconds'] : 0,
+        ];
     }
 
     /**
@@ -837,18 +984,40 @@ PROMPT;
     protected function getModelCooldownReason(string $provider, string $model): ?string
     {
         try {
-            $reason = Cache::get($this->cooldownCacheKey($provider, $model));
+            $stored = Cache::get($this->cooldownCacheKey($provider, $model));
+            if (is_array($stored) && ! empty($stored['reason'])) {
+                return (string) $stored['reason'];
+            }
 
-            return is_string($reason) && $reason !== '' ? $reason : null;
+            return is_string($stored) && $stored !== '' ? $stored : null;
         } catch (Throwable) {
             return null;
         }
     }
 
+    protected function getModelCooldownRemainingSeconds(string $provider, string $model): ?int
+    {
+        try {
+            $stored = Cache::get($this->cooldownCacheKey($provider, $model));
+            if (is_array($stored) && isset($stored['until']) && is_int($stored['until'])) {
+                $rem = $stored['until'] - time();
+
+                return $rem > 0 ? $rem : null;
+            }
+        } catch (Throwable) {
+            return null;
+        }
+
+        return null;
+    }
+
     protected function setModelCooldown(string $provider, string $model, string $reason, int $ttlSeconds): void
     {
         try {
-            Cache::put($this->cooldownCacheKey($provider, $model), $reason, $ttlSeconds);
+            Cache::put($this->cooldownCacheKey($provider, $model), [
+                'reason' => $reason,
+                'until' => time() + max(1, $ttlSeconds),
+            ], $ttlSeconds);
         } catch (Throwable) {
             // Never fail a chat request because cache storage is unavailable
         }
@@ -902,14 +1071,16 @@ PROMPT;
      * @param array<int, string> $cooldownReasons
      * @return array{ok: bool, content: string, httpCode: int, errorMessage: string, errorCode: string, retryAllowed: bool, retryAfterSeconds: ?int}
      */
-    private function buildAllModelsCoolingDownResult(array $cooldownReasons): array
+    private function buildAllModelsCoolingDownResult(array $cooldownReasons, ?int $remainingSeconds = null): array
     {
         if (in_array('quota', $cooldownReasons, true)) {
             return [
                 'ok' => false,
                 'content' => '',
                 'httpCode' => 429,
-                'errorMessage' => 'Meka AI đã dùng hết lượt hỗ trợ miễn phí trong ngày hôm nay. Bạn vẫn có thể sử dụng Giải pháp canh tác và Công cụ nông vụ bình thường; vui lòng quay lại khi lượt hỗ trợ trong ngày được cấp mới.',
+                'errorMessage' => MekaAiErrorClassifier::formatDailyLimitMessage(
+                    $remainingSeconds !== null && $remainingSeconds >= 60 ? $remainingSeconds : null
+                ),
                 'errorCode' => 'DAILY_LIMIT_REACHED',
                 'retryAllowed' => false,
                 'retryAfterSeconds' => null,
@@ -917,14 +1088,18 @@ PROMPT;
         }
 
         if (in_array('rate_limit', $cooldownReasons, true)) {
+            $retrySec = $remainingSeconds !== null ? max(5, min(120, $remainingSeconds)) : 30;
+
             return [
                 'ok' => false,
                 'content' => '',
                 'httpCode' => 429,
-                'errorMessage' => 'Meka AI đang có nhiều lượt hỏi cùng lúc. Vui lòng chờ một lát rồi thử lại.',
+                'errorMessage' => $remainingSeconds !== null
+                    ? sprintf('Meka AI đang có nhiều lượt hỏi cùng lúc. Vui lòng chờ khoảng %s rồi thử lại.', MekaAiErrorClassifier::formatHumanDuration($retrySec))
+                    : 'Meka AI đang có nhiều lượt hỏi cùng lúc. Vui lòng chờ một lát rồi thử lại.',
                 'errorCode' => 'RATE_LIMITED',
                 'retryAllowed' => true,
-                'retryAfterSeconds' => 30,
+                'retryAfterSeconds' => $retrySec,
             ];
         }
 
@@ -1100,7 +1275,7 @@ PROMPT;
 
     /**
      * @param array<string, mixed> $payload
-     * @return array{httpCode: int, rawResponse: string|false, curlError: string}
+     * @return array{httpCode: int, rawResponse: string|false, curlError: string, retryAfterHeader?: ?string}
      */
     protected function requestChatCompletion(
         string $endpoint,
@@ -1109,6 +1284,7 @@ PROMPT;
         int $timeoutSeconds = self::PRIMARY_TIMEOUT_SECONDS
     ): array {
         $encoded = json_encode($payload, JSON_UNESCAPED_UNICODE);
+        $retryAfterHeader = null;
 
         $ch = curl_init($endpoint);
         $curlOpts = [
@@ -1119,6 +1295,13 @@ PROMPT;
                 'Content-Type: application/json',
                 'Expect:',
             ],
+            CURLOPT_HEADERFUNCTION => static function ($curl, string $headerLine) use (&$retryAfterHeader): int {
+                if (stripos($headerLine, 'Retry-After:') === 0) {
+                    $retryAfterHeader = trim(substr($headerLine, 12));
+                }
+
+                return strlen($headerLine);
+            },
             CURLOPT_POSTFIELDS => $encoded,
             CURLOPT_CONNECTTIMEOUT => self::CONNECT_TIMEOUT_SECONDS,
             CURLOPT_TIMEOUT => $timeoutSeconds,
@@ -1133,12 +1316,17 @@ PROMPT;
         $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
 
-        return ['httpCode' => $httpCode, 'rawResponse' => $rawResponse, 'curlError' => $curlError];
+        return [
+            'httpCode' => $httpCode,
+            'rawResponse' => $rawResponse,
+            'curlError' => $curlError,
+            'retryAfterHeader' => $retryAfterHeader,
+        ];
     }
 
     /**
      * @param array<string, mixed> $payload
-     * @return array{httpCode: int, rawResponse: string|false, curlError: string}
+     * @return array{httpCode: int, rawResponse: string|false, curlError: string, retryAfterHeader?: ?string}
      */
     protected function requestNativeGenerateContent(
         string $endpoint,
@@ -1147,6 +1335,7 @@ PROMPT;
         int $timeoutSeconds = self::PRIMARY_TIMEOUT_SECONDS
     ): array {
         $encoded = json_encode($payload, JSON_UNESCAPED_UNICODE);
+        $retryAfterHeader = null;
 
         $ch = curl_init($endpoint);
         $curlOpts = [
@@ -1157,6 +1346,13 @@ PROMPT;
                 'Content-Type: application/json',
                 'Expect:',
             ],
+            CURLOPT_HEADERFUNCTION => static function ($curl, string $headerLine) use (&$retryAfterHeader): int {
+                if (stripos($headerLine, 'Retry-After:') === 0) {
+                    $retryAfterHeader = trim(substr($headerLine, 12));
+                }
+
+                return strlen($headerLine);
+            },
             CURLOPT_POSTFIELDS => $encoded,
             CURLOPT_CONNECTTIMEOUT => self::CONNECT_TIMEOUT_SECONDS,
             CURLOPT_TIMEOUT => $timeoutSeconds,
@@ -1171,7 +1367,12 @@ PROMPT;
         $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
 
-        return ['httpCode' => $httpCode, 'rawResponse' => $rawResponse, 'curlError' => $curlError];
+        return [
+            'httpCode' => $httpCode,
+            'rawResponse' => $rawResponse,
+            'curlError' => $curlError,
+            'retryAfterHeader' => $retryAfterHeader,
+        ];
     }
 
     /**

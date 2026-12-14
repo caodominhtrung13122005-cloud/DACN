@@ -36,6 +36,9 @@ return [
         'base_url' => env('OPENAI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta/openai'),
         'model' => env('MEKA_AI_MODEL', 'gemini-3.5-flash'),
         'system_prompt' => env('MEKAGREEN_SYSTEM_PROMPT', ''),
+        'cache_enabled' => env('MEKA_AI_CACHE_ENABLED', true),
+        'cache_ttl_seconds' => env('MEKA_AI_CACHE_TTL_SECONDS', 21600),
+        'rpd_reference_limit' => env('MEKA_AI_RPD_REFERENCE_LIMIT', 20),
     ],
 
 ];
