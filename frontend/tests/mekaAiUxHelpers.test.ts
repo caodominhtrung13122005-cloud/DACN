@@ -5,6 +5,8 @@ import {
   classifyMekaAiError,
   PUBLISHED_CROP_NAMES,
   resolvePublishedCropName,
+  shouldShowBotAvatarAt,
+  shouldShowBotAvatarForTrailing,
 } from '../src/features/meka-ai/mekaAiUxHelpers.ts'
 
 test('resolvePublishedCropName matches only the 10 published MySQL crops and rejects generic/unpublished crops', () => {
@@ -104,4 +106,33 @@ test('classifyMekaAiError maps all 5 error classes with accurate cooldowns and s
   assert.equal(other.category, 'OTHER')
   assert.equal(other.retryAllowed, true)
   assert.doesNotMatch(other.message, /SQLSTATE|exception/i)
+})
+
+test('shouldShowBotAvatarAt and shouldShowBotAvatarForTrailing enforce consecutive bot-group alignment rules', () => {
+  const thread = [
+    { role: 'user' as const },
+    { role: 'assistant' as const },
+    { role: 'assistant' as const },
+    { role: 'user' as const },
+    { role: 'assistant' as const },
+  ]
+
+  // User turns never get bot avatar; only first assistant turn in each group gets avatar
+  assert.equal(shouldShowBotAvatarAt(thread, 0), false)
+  assert.equal(shouldShowBotAvatarAt(thread, 1), true)
+  assert.equal(shouldShowBotAvatarAt(thread, 2), false)
+  assert.equal(shouldShowBotAvatarAt(thread, 3), false)
+  assert.equal(shouldShowBotAvatarAt(thread, 4), true)
+  assert.equal(shouldShowBotAvatarAt(thread, 99), false)
+
+  // Leading assistant message (edge case) shows avatar on index 0 only
+  const leadingBot = [{ role: 'assistant' as const }, { role: 'assistant' as const }]
+  assert.equal(shouldShowBotAvatarAt(leadingBot, 0), true)
+  assert.equal(shouldShowBotAvatarAt(leadingBot, 1), false)
+
+  // Trailing loading / error items after a user turn show avatar; after an assistant turn use spacer
+  assert.equal(shouldShowBotAvatarForTrailing([{ role: 'user' }]), true)
+  assert.equal(shouldShowBotAvatarForTrailing([]), true)
+  assert.equal(shouldShowBotAvatarForTrailing([{ role: 'user' }, { role: 'assistant' }]), false)
+  assert.equal(shouldShowBotAvatarForTrailing([{ role: 'user' }], true), false)
 })

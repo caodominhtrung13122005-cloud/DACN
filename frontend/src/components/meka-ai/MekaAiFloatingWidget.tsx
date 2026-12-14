@@ -25,7 +25,11 @@ import {
   buildMessageCitationPlan,
   planListBlockCitations,
 } from '../../features/meka-ai/citationParser'
-import { buildSuggestedPrompts } from '../../features/meka-ai/mekaAiUxHelpers'
+import {
+  buildSuggestedPrompts,
+  shouldShowBotAvatarAt,
+  shouldShowBotAvatarForTrailing,
+} from '../../features/meka-ai/mekaAiUxHelpers'
 import {
   encodeCropImageToDataUrl,
   MEKA_AI_MAX_QUESTION_CHARS,
@@ -37,6 +41,7 @@ import { buyerDemandService } from '../../services/api/buyerDemandService'
 import type { ProductionArea } from '../../types/productionArea'
 import type { ApiBuyerDemand, ApiCropSeason } from '../../features/farming/types/apiContract'
 import { CitationBadgeGroup, CitationInlineText } from './CitationBadge'
+import { MekaAiAvatar, MekaAiAvatarSpacer } from './MekaAiAvatar'
 import { MekaAiMarkdownText } from './MekaAiMarkdownText'
 
 export interface MekaAiFloatingWidgetProps {
@@ -753,8 +758,9 @@ export function MekaAiFloatingWidget({
                 </div>
               </div>
             ) : (
-              messages.map((msg) => {
+              messages.map((msg, msgIndex) => {
                 const isUser = msg.role === 'user'
+                const showBotAvatar = shouldShowBotAvatarAt(messages, msgIndex)
                 const citationPlan = !isUser
                   ? buildMessageCitationPlan(
                       {
@@ -794,16 +800,18 @@ export function MekaAiFloatingWidget({
                 return (
                   <div
                     key={msg.id}
-                    className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
+                    data-testid={isUser ? 'meka-user-row' : 'meka-bot-row'}
+                    className={
+                      isUser
+                        ? 'flex flex-col items-end'
+                        : 'flex items-start gap-2 sm:gap-2.5 w-full min-w-0'
+                    }
                   >
+                    {!isUser && (showBotAvatar ? <MekaAiAvatar /> : <MekaAiAvatarSpacer />)}
                     <div
                       data-testid={isUser ? 'meka-user-bubble' : 'meka-bot-bubble'}
                       className={`${
-                        isUser
-                          ? 'max-w-[80%]'
-                          : effectiveFullscreen
-                            ? 'w-full max-w-full'
-                            : 'w-full max-w-[97%]'
+                        isUser ? 'max-w-[80%]' : 'flex-1 min-w-0'
                       } min-w-0 break-words rounded-xl px-4 py-3 text-[14.5px] sm:text-[15px] leading-[1.65] ${
                         isUser
                           ? 'bg-[#E8F5E9] text-[#0F172A] border border-[#BBF7D0]'
@@ -1049,10 +1057,18 @@ export function MekaAiFloatingWidget({
             )}
 
             {isSending && (
-              <div className="flex items-start" data-testid="meka-ai-loading-bubble">
+              <div
+                className="flex items-start gap-2 sm:gap-2.5 w-full min-w-0"
+                data-testid="meka-ai-loading-bubble"
+              >
+                {shouldShowBotAvatarForTrailing(messages, false) ? (
+                  <MekaAiAvatar />
+                ) : (
+                  <MekaAiAvatarSpacer />
+                )}
                 <div
                   role="status"
-                  className="rounded-xl px-4 py-3 bg-[#F5F9F6] border border-[#D5E2DB] text-[13.5px] leading-relaxed text-[#334155] flex flex-wrap items-center justify-between gap-3 max-w-full"
+                  className="min-w-0 max-w-full rounded-xl px-4 py-3 bg-[#F5F9F6] border border-[#D5E2DB] text-[13.5px] leading-relaxed text-[#334155] flex flex-wrap items-center justify-between gap-3"
                 >
                   <div className="inline-flex items-center gap-2.5 min-w-0">
                     <span
@@ -1086,48 +1102,58 @@ export function MekaAiFloatingWidget({
 
             {error && (
               <div
-                role={errorTone === 'notice' ? 'status' : 'alert'}
-                data-testid="meka-ai-status-notice"
-                data-tone={errorTone}
-                className={`p-3.5 rounded-xl border text-[13.5px] leading-relaxed flex flex-col gap-2.5 ${
-                  errorTone === 'notice'
-                    ? 'bg-[#F5F9F6] border-[#D5E2DB] text-[#334155]'
-                    : 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
-                }`}
+                className="flex items-start gap-2 sm:gap-2.5 w-full min-w-0"
+                data-testid="meka-ai-status-row"
               >
-                <div className="flex items-start gap-2.5">
-                  <Info
-                    className={`w-4 h-4 shrink-0 mt-1 ${
-                      errorTone === 'notice' ? 'text-[#087F5B]' : 'text-[#D97706]'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span>{error}</span>
-                </div>
-                {retryAllowed && hasPendingRetry && (
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      disabled={isSending || !canRetry}
-                      data-testid="meka-ai-retry-btn"
-                      aria-label={
-                        retryCooldownSeconds > 0
-                          ? `Chờ ${retryCooldownSeconds} giây để thử lại câu hỏi vừa lỗi`
-                          : 'Thử lại câu hỏi vừa lỗi'
-                      }
-                      onClick={() => {
-                        forceScrollToBottomRef.current = true
-                        void retryLastMessage()
-                      }}
-                      className="inline-flex items-center gap-1.5 min-h-[38px] text-[13px] font-semibold text-[#063D2C] bg-white border border-[#CBD5E1] hover:bg-[#F8FAFC] px-3.5 py-1.5 rounded-lg shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E7D32]"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                      {retryCooldownSeconds > 0
-                        ? `Thử lại (còn ${retryCooldownSeconds} giây)`
-                        : 'Thử lại'}
-                    </button>
-                  </div>
+                {shouldShowBotAvatarForTrailing(messages, isSending) ? (
+                  <MekaAiAvatar />
+                ) : (
+                  <MekaAiAvatarSpacer />
                 )}
+                <div
+                  role={errorTone === 'notice' ? 'status' : 'alert'}
+                  data-testid="meka-ai-status-notice"
+                  data-tone={errorTone}
+                  className={`flex-1 min-w-0 p-3.5 rounded-xl border text-[13.5px] leading-relaxed flex flex-col gap-2.5 ${
+                    errorTone === 'notice'
+                      ? 'bg-[#F5F9F6] border-[#D5E2DB] text-[#334155]'
+                      : 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <Info
+                      className={`w-4 h-4 shrink-0 mt-1 ${
+                        errorTone === 'notice' ? 'text-[#087F5B]' : 'text-[#D97706]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span>{error}</span>
+                  </div>
+                  {retryAllowed && hasPendingRetry && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        disabled={isSending || !canRetry}
+                        data-testid="meka-ai-retry-btn"
+                        aria-label={
+                          retryCooldownSeconds > 0
+                            ? `Chờ ${retryCooldownSeconds} giây để thử lại câu hỏi vừa lỗi`
+                            : 'Thử lại câu hỏi vừa lỗi'
+                        }
+                        onClick={() => {
+                          forceScrollToBottomRef.current = true
+                          void retryLastMessage()
+                        }}
+                        className="inline-flex items-center gap-1.5 min-h-[38px] text-[13px] font-semibold text-[#063D2C] bg-white border border-[#CBD5E1] hover:bg-[#F8FAFC] px-3.5 py-1.5 rounded-lg shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E7D32]"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                        {retryCooldownSeconds > 0
+                          ? `Thử lại (còn ${retryCooldownSeconds} giây)`
+                          : 'Thử lại'}
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 

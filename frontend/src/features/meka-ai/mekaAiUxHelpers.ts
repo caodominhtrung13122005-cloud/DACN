@@ -273,3 +273,38 @@ export function classifyMekaAiError(input: ClassifyErrorInput): ClassifiedMekaAi
     cooldownSeconds: clampCooldown(input.retryAfterSeconds, 0),
   }
 }
+
+export interface AvatarGroupItem {
+  role: 'user' | 'assistant'
+}
+
+/**
+ * Decide whether the message at `index` should render the decorative MekaAiAvatar.
+ * - User messages (including "Đã dừng" user bubbles) NEVER show a bot avatar.
+ * - Assistant messages show the avatar ONLY when starting a bot-side group
+ *   (first message or immediately preceded by a user message); consecutive assistant
+ *   messages render an alignment spacer instead.
+ */
+export function shouldShowBotAvatarAt(
+  messages: readonly AvatarGroupItem[],
+  index: number
+): boolean {
+  const current = messages[index]
+  if (!current || current.role !== 'assistant') return false
+  if (index === 0) return true
+  return messages[index - 1]?.role !== 'assistant'
+}
+
+/**
+ * Decide whether a trailing bot-side item (loading 3-dot bubble or status/error notice)
+ * should render the MekaAiAvatar or an alignment spacer.
+ */
+export function shouldShowBotAvatarForTrailing(
+  messages: readonly AvatarGroupItem[],
+  precedingBotItemVisible = false
+): boolean {
+  if (precedingBotItemVisible) return false
+  const last = messages[messages.length - 1]
+  if (!last) return true
+  return last.role !== 'assistant'
+}
