@@ -264,7 +264,9 @@ class MekaAiErrorClassifier
         }
 
         if ($upstreamCode === 503 || $upstreamCode === 500) {
-            $retrySec = $retryDelay !== null ? max(5, min(120, $retryDelay)) : ($upstreamCode === 503 ? 30 : 15);
+            $retrySec = $retryDelay !== null ? max(5, min(60, $retryDelay)) : ($upstreamCode === 503 ? 10 : 15);
+            $canAutoRetry503 = $upstreamCode === 503
+                && ($retryDelay === null || ($retryDelay >= 1 && $retryDelay <= self::MAX_RPM_AUTO_RETRY_DELAY_SECONDS));
 
             return [
                 'category' => self::CATEGORY_500_503,
@@ -275,10 +277,10 @@ class MekaAiErrorClassifier
                     : 'Dịch vụ Meka AI đang gặp sự cố tạm thời. Vui lòng thử lại sau ít phút.',
                 'retryAllowed' => true,
                 'retryAfterSeconds' => $retrySec,
-                'shouldAutoRetry' => false,
-                'autoRetryDelaySeconds' => 0,
+                'shouldAutoRetry' => $canAutoRetry503,
+                'autoRetryDelaySeconds' => $canAutoRetry503 ? ($retryDelay ?? 2) : 0,
                 'cooldownReason' => $upstreamCode === 503 ? 'overloaded' : null,
-                'cooldownSeconds' => $upstreamCode === 503 ? max(30, $retrySec) : 0,
+                'cooldownSeconds' => $upstreamCode === 503 ? $retrySec : 0,
             ];
         }
 

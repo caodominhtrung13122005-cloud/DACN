@@ -138,7 +138,7 @@ class SouthernAgronomyKnowledgeBase
         $stripped = trim((string) preg_replace('/\s+/u', ' ', $stripped));
 
         return (bool) preg_match(
-            '/^(xin chào|xin chao|chào|chao|chào bạn|chao ban|chào ai|chao ai|chào meka|chao meka|chào meka ai|chao meka ai|hello|hi|alo|hey)(\s+(meka|meka ai|ai|bạn|ban|ad|shop))?$/iu',
+            '/^(xin chào|xin chao|chào|chao|chào bạn|chao ban|chào ai|chao ai|chào meka|chao meka|chào meka ai|chao meka ai|hello|hi|alo|hey)(\s+(meka|meka ai|ai|bạn|ban|bạn ơi|ban oi|ad|shop|bro|ơi|oi|bot|trợ lý|tro ly|anh|chị|chi|em))?$/iu',
             $stripped
         );
     }

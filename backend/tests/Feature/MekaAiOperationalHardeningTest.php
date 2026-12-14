@@ -435,6 +435,8 @@ class MekaAiOperationalHardeningTest extends TestCase
 
     public function test_pacific_time_rpd_tracker_resets_at_pacific_midnight_not_utc_or_vietnam_time(): void
     {
+        config(['services.meka_ai.rpd_reference_limit' => 20]);
+
         // 2026-12-14 07:30 UTC == 2026-12-13 23:30 PST (America/Los_Angeles) == 2026-12-14 14:30 VN
         $beforePtMidnight = Carbon::create(2026, 12, 14, 7, 30, 0, 'UTC');
         // 2026-12-14 08:05 UTC == 2026-12-14 00:05 PST (America/Los_Angeles) == 2026-12-14 15:05 VN

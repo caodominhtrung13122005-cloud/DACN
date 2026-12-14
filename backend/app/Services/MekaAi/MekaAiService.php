@@ -1122,7 +1122,7 @@ PROMPT;
             'errorMessage' => 'Meka AI hiện đang tạm bận do lượng truy cập tăng cao. Vui lòng thử lại sau ít phút.',
             'errorCode' => 'OVERLOADED',
             'retryAllowed' => true,
-            'retryAfterSeconds' => 30,
+            'retryAfterSeconds' => $remainingSeconds !== null ? max(5, min(60, $remainingSeconds)) : 10,
         ];
     }
 

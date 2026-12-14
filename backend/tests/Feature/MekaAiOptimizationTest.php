@@ -267,7 +267,9 @@ class MekaAiOptimizationTest extends TestCase
             $this->assertStringNotContainsString('model', strtolower($e->getMessage()));
             $this->assertStringNotContainsString('quota', strtolower($e->getMessage()));
         }
-        $this->assertCount(1, $calls);
+        // Persistent 503 performs at most 1 bounded auto-retry (2s) on the same model (total 2 calls), NEVER calling Flash-Lite
+        $this->assertCount(2, $calls);
+        $this->assertSame(3002.0, $clock);
 
         // Next request immediately returns fast (<1ms) with 0 wasted HTTP calls while model is cooling down
         $calls = [];
@@ -282,6 +284,59 @@ class MekaAiOptimizationTest extends TestCase
             $this->assertSame('OVERLOADED', $e->errorCode);
         }
         $this->assertCount(0, $calls);
+    }
+
+    public function test_transient_503_recovers_on_single_auto_retry_and_hello_bro_hits_greeting_fast_path(): void
+    {
+        // 1. "hello bro" hits pure greeting fast-path with 0 HTTP calls
+        $calls = [];
+        $clock = 3500.0;
+        $serviceGreeting = $this->makeStubService(fn () => [
+            'httpCode' => 503,
+            'rawResponse' => json_encode(['error' => ['message' => 'Should never be called']]),
+            'curlError' => '',
+        ], $calls, $clock);
+
+        $greetingRes = $serviceGreeting->handleChat([
+            'question' => 'hello bro',
+        ]);
+        $this->assertCount(0, $calls, '"hello bro" must hit Backend greeting fast-path with 0 API calls.');
+        $this->assertStringContainsString('Meka AI', $greetingRes['summary']);
+
+        // 2. Transient 503 on 1st attempt automatically retries once after 2s and succeeds!
+        $attempt = 0;
+        $calls = [];
+        $clock = 3600.0;
+        $serviceTransient503 = $this->makeStubService(function () use (&$attempt) {
+            $attempt++;
+            if ($attempt === 1) {
+                return [
+                    'httpCode' => 503,
+                    'rawResponse' => json_encode(['error' => ['message' => 'This model is currently experiencing high demand.']]),
+                    'curlError' => '',
+                ];
+            }
+
+            return $this->makeNativeJsonResponse([
+                'domain' => 'general',
+                'responseStyle' => 'short',
+                'includeReferences' => false,
+                'summary' => 'Phản hồi thành công sau 1 lần tự thử lại khi 503.',
+                'observedContext' => [],
+                'careRecommendations' => [],
+                'preventionMeasures' => [],
+                'safetyDisclaimer' => '',
+            ]);
+        }, $calls, $clock);
+
+        $res = $serviceTransient503->handleChat([
+            'question' => 'Giải thích ngắn khái niệm pH đất?',
+            'bypass_cache' => true,
+        ]);
+
+        $this->assertCount(2, $calls);
+        $this->assertSame(3602.0, $clock);
+        $this->assertSame('Phản hồi thành công sau 1 lần tự thử lại khi 503.', $res['summary']);
     }
 
     public function test_pure_greetings_reply_immediately_per_role_with_zero_api_calls_and_persist_history(): void
@@ -444,7 +499,7 @@ class MekaAiOptimizationTest extends TestCase
         $resOverload->assertStatus(503)
             ->assertJsonPath('error_code', 'OVERLOADED')
             ->assertJsonPath('retry_allowed', true)
-            ->assertJsonPath('retry_after_seconds', 30);
+            ->assertJsonPath('retry_after_seconds', 10);
     }
 
     public function test_controller_returns_friendly_network_error_502_without_host_leak(): void
