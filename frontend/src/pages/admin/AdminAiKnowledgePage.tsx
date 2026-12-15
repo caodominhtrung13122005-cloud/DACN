@@ -146,8 +146,17 @@ export function AdminAiKnowledgePage() {
   const [reviewTargetChunk, setReviewTargetChunk] = useState<AiKnowledgeChunkItem | null>(null)
   const [reviewAction, setReviewAction] = useState<'mark_source_checked' | 'verify' | 'request_revision' | 'archive'>('verify')
   const [reviewReason, setReviewReason] = useState('')
+  const [confirmUnverifiedPublish, setConfirmUnverifiedPublish] = useState(false)
   const [reviewError, setReviewError] = useState<string | null>(null)
   const [reviewSubmitting, setReviewSubmitting] = useState(false)
+
+  const [verifyTargetChunk, setVerifyTargetChunk] = useState<AiKnowledgeChunkItem | null>(null)
+  const [verifySectionRef, setVerifySectionRef] = useState('')
+  const [verifyExcerpt, setVerifyExcerpt] = useState('')
+  const [verifyByName, setVerifyByName] = useState('')
+  const [unverifyReason, setUnverifyReason] = useState('')
+  const [verifyError, setVerifyError] = useState<string | null>(null)
+  const [verifySubmitting, setVerifySubmitting] = useState(false)
 
   const [versionsModalChunk, setVersionsModalChunk] = useState<AiKnowledgeChunkItem | null>(null)
   const [versionsList, setVersionsList] = useState<AiKnowledgeVersionItem[]>([])
@@ -471,7 +480,55 @@ export function AdminAiKnowledgePage() {
     setReviewTargetChunk(chunk)
     setReviewAction(defaultAction)
     setReviewReason('')
+    setConfirmUnverifiedPublish(false)
     setReviewError(null)
+  }
+
+  const openVerifyContentModal = async (chunk: AiKnowledgeChunkItem) => {
+    try {
+      const full = await adminAiKnowledgeService.getChunkDetail(chunk.id)
+      setVerifyTargetChunk(full)
+      setVerifySectionRef(full.source_section_ref || '')
+      setVerifyExcerpt(full.content_verified_excerpt || '')
+      setVerifyByName(full.content_verified_by_name || '')
+      setUnverifyReason('')
+      setVerifyError(null)
+    } catch (err) {
+      setChunksError(parseApiValidationError(err, 'Không thể tải chi tiết chunk để kiểm tra nguồn.').message)
+    }
+  }
+
+  const handleSubmitVerifyContent = async (action: 'verify' | 'unverify') => {
+    if (!verifyTargetChunk) return
+    try {
+      setVerifySubmitting(true)
+      setVerifyError(null)
+      const res = await adminAiKnowledgeService.verifyChunkContent(
+        verifyTargetChunk.id,
+        action === 'verify'
+          ? {
+              action: 'verify',
+              source_section_ref: verifySectionRef.trim(),
+              content_verified_excerpt: verifyExcerpt.trim(),
+              content_verified_by_name: verifyByName.trim() || undefined,
+            }
+          : {
+              action: 'unverify',
+              reason: unverifyReason.trim(),
+            }
+      )
+      setFlashNotice(res.message)
+      setVerifyTargetChunk(null)
+      if (selectedChunkDetail?.id === res.data.id) {
+        setSelectedChunkDetail(res.data)
+      }
+      void fetchChunks()
+      void fetchDashboard()
+    } catch (err) {
+      setVerifyError(parseApiValidationError(err, 'Không thể cập nhật trạng thái xác minh nội dung.').message)
+    } finally {
+      setVerifySubmitting(false)
+    }
   }
 
   const handleSubmitChunkReview = async () => {
@@ -1042,6 +1099,15 @@ export function AdminAiKnowledgePage() {
                               <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[12px] font-semibold border ${badge.cls}`}>
                                 {badge.label}
                               </span>
+                              <span
+                                className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                                  c.is_content_verified
+                                    ? 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]'
+                                    : 'bg-[#F8FAFC] text-[#64748B] border-[#E2E8F0]'
+                                }`}
+                              >
+                                {c.is_content_verified ? 'Đã kiểm tra nguồn' : 'Chưa kiểm tra nguồn'}
+                              </span>
                               <span className="text-[12px] text-[#64748B]">
                                 v{c.version} · {c.is_retrieval_eligible ? 'Đang chạy RAG' : 'Ngoài tập RAG'}
                               </span>
@@ -1069,6 +1135,18 @@ export function AdminAiKnowledgePage() {
                                   onClick={() => void openEditChunkModal(c)}
                                 >
                                   <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                                </Button>
+                              )}
+                              {c.verification_status !== 'archived' && (
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  title="Kiểm tra và xác minh đối chiếu tài liệu gốc"
+                                  onClick={() => void openVerifyContentModal(c)}
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+                                  Kiểm tra
                                 </Button>
                               )}
                               {c.verification_status !== 'archived' && (
@@ -1262,9 +1340,47 @@ export function AdminAiKnowledgePage() {
                 <span className="text-[#64748B]">Nguồn gốc:</span>{' '}
                 {selectedChunkDetail.source ? `${selectedChunkDetail.source.title} (${selectedChunkDetail.source.code})` : 'Chưa gắn nguồn'}
               </div>
-              <div><span className="text-[#64748B]">Người duyệt:</span> {selectedChunkDetail.reviewer_name || '—'}</div>
-              <div><span className="text-[#64748B]">Thời điểm duyệt:</span> {formatDateTime(selectedChunkDetail.reviewed_at)}</div>
+              <div className="sm:col-span-2">
+                <span className="text-[#64748B]">Mục / Trang tham chiếu:</span>{' '}
+                <strong>{selectedChunkDetail.source_section_ref || '—'}</strong>
+              </div>
+              <div><span className="text-[#64748B]">Người duyệt RAG:</span> {selectedChunkDetail.reviewer_name || '—'}</div>
+              <div><span className="text-[#64748B]">Thời điểm duyệt RAG:</span> {formatDateTime(selectedChunkDetail.reviewed_at)}</div>
+              <div>
+                <span className="text-[#64748B]">Đối chiếu tài liệu gốc:</span>{' '}
+                <strong className={selectedChunkDetail.is_content_verified ? 'text-[#047857]' : 'text-[#64748B]'}>
+                  {selectedChunkDetail.is_content_verified ? 'Đã kiểm tra nguồn' : 'Chưa kiểm tra nguồn'}
+                </strong>
+              </div>
+              <div>
+                <span className="text-[#64748B]">Người kiểm tra:</span>{' '}
+                {selectedChunkDetail.content_verified_by_name
+                  ? `${selectedChunkDetail.content_verified_by_name} (${formatDateTime(selectedChunkDetail.content_verified_at)})`
+                  : '—'}
+              </div>
+              {selectedChunkDetail.content_verified_excerpt && (
+                <div className="sm:col-span-2 pt-1.5 border-t border-[#E2E8F0]">
+                  <p className="text-[#64748B] mb-1">Trích đoạn nguồn / Ghi chú đối chiếu:</p>
+                  <p className="whitespace-pre-line bg-white p-2.5 rounded border border-[#E2E8F0] text-[#334155]">
+                    {selectedChunkDetail.content_verified_excerpt}
+                  </p>
+                </div>
+              )}
             </div>
+
+            {selectedChunkDetail.verification_status !== 'archived' && (
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#E2E8F0]">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void openVerifyContentModal(selectedChunkDetail)}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+                  {selectedChunkDetail.is_content_verified ? 'Cập nhật / Gỡ kiểm tra nguồn' : 'Kiểm tra nguồn gốc'}
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </Modal>
@@ -1464,7 +1580,10 @@ export function AdminAiKnowledgePage() {
               <label className="block text-[12.5px] font-semibold text-[#334155] mb-1.5">Hành động kiểm duyệt</label>
               <select
                 value={reviewAction}
-                onChange={(e) => setReviewAction(e.target.value as typeof reviewAction)}
+                onChange={(e) => {
+                  setReviewAction(e.target.value as typeof reviewAction)
+                  setConfirmUnverifiedPublish(false)
+                }}
                 className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 bg-white"
               >
                 <option value="mark_source_checked">Đánh dấu đã rà nguồn (source_checked)</option>
@@ -1473,6 +1592,27 @@ export function AdminAiKnowledgePage() {
                 <option value="archive">Từ chối / Lưu trữ (archived)</option>
               </select>
             </div>
+
+            {reviewAction === 'verify' && !reviewTargetChunk.is_content_verified && (
+              <div className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-3 text-[12.5px] text-[#92400E] space-y-2">
+                <p className="font-semibold flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  Cảnh báo: Chunk này chưa được kiểm tra đối chiếu với tài liệu gốc
+                </p>
+                <p>
+                  Nếu phát hành vào RAG ngay bây giờ, Meka AI vẫn hiển thị nhãn tham khảo chưa đối chiếu. Khuyến nghị bấm <strong>Kiểm tra</strong> đối chiếu nguồn trước khi phát hành.
+                </p>
+                <label className="flex items-start gap-2 pt-1 cursor-pointer select-none font-medium text-[#78350F]">
+                  <input
+                    type="checkbox"
+                    checked={confirmUnverifiedPublish}
+                    onChange={(e) => setConfirmUnverifiedPublish(e.target.checked)}
+                    className="mt-0.5 rounded border-[#D97706]"
+                  />
+                  <span>Tôi xác nhận vẫn muốn phát hành chunk chưa kiểm tra nguồn vào RAG</span>
+                </label>
+              </div>
+            )}
 
             <div>
               <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">
@@ -1491,10 +1631,153 @@ export function AdminAiKnowledgePage() {
               <Button type="button" variant="secondary" onClick={() => setReviewTargetChunk(null)}>
                 Hủy
               </Button>
-              <Button type="button" variant="primary" disabled={reviewSubmitting} onClick={() => void handleSubmitChunkReview()}>
+              <Button
+                type="button"
+                variant="primary"
+                disabled={
+                  reviewSubmitting ||
+                  (reviewAction === 'verify' && !reviewTargetChunk.is_content_verified && !confirmUnverifiedPublish)
+                }
+                onClick={() => void handleSubmitChunkReview()}
+              >
                 {reviewSubmitting ? 'Đang xử lý...' : 'Xác nhận kiểm duyệt'}
               </Button>
             </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* MODAL: Content Verification Against Original Source (GĐ8.10-2b) */}
+      <Modal
+        isOpen={verifyTargetChunk !== null}
+        onClose={() => setVerifyTargetChunk(null)}
+        title="Kiểm tra & Xác minh nguồn tài liệu"
+        size="lg"
+      >
+        {verifyTargetChunk && (
+          <div className="space-y-4 text-[13.5px]">
+            <div className="bg-[#F8FAFC] p-3 rounded-lg border border-[#E2E8F0] space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold text-[#0F172A]">{verifyTargetChunk.title}</p>
+                <span
+                  className={`inline-flex px-2 py-0.5 rounded-full text-[11.5px] font-semibold border ${
+                    verifyTargetChunk.is_content_verified
+                      ? 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]'
+                      : 'bg-white text-[#64748B] border-[#CBD5E1]'
+                  }`}
+                >
+                  {verifyTargetChunk.is_content_verified ? 'Đã kiểm tra nguồn' : 'Chưa kiểm tra nguồn'}
+                </span>
+              </div>
+              <p className="text-[12px] text-[#64748B]">
+                <code>{verifyTargetChunk.chunk_code}</code> · v{verifyTargetChunk.version} · Trạng thái RAG:{' '}
+                <strong>{CHUNK_STATUS_BADGE[verifyTargetChunk.verification_status].label}</strong>
+              </p>
+              <p className="text-[12px] text-[#475569]">
+                Nguồn gắn kèm:{' '}
+                <strong>
+                  {verifyTargetChunk.source
+                    ? `${verifyTargetChunk.source.title}${verifyTargetChunk.source.legal_decision_no ? ` (${verifyTargetChunk.source.legal_decision_no})` : ''}`
+                    : 'Chưa gắn nguồn (không thể xác minh)'}
+                </strong>
+              </p>
+            </div>
+
+            <Alert variant="info">
+              Xác nhận <strong>Đã kiểm tra nguồn</strong> chỉ lưu bằng chứng đối chiếu với tài liệu gốc,{' '}
+              <strong>không tự động phát hành chunk vào RAG</strong>. Để phát hành, dùng nút <strong>Duyệt</strong> sau khi kiểm tra.
+            </Alert>
+
+            <div className="max-h-36 overflow-y-auto whitespace-pre-line bg-[#F8FAFC] p-3 rounded-lg border border-[#E2E8F0] text-[12.5px] text-[#334155]">
+              {verifyTargetChunk.content}
+            </div>
+
+            {verifyError && <Alert variant="error">{verifyError}</Alert>}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">
+                  Mục / Trang tài liệu gốc <span className="text-[#DC2626]">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={verifySectionRef}
+                  onChange={(e) => setVerifySectionRef(e.target.value)}
+                  placeholder="Ví dụ: Phần II, Mục 5.2.1 (Trang 5)"
+                  className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">
+                  Người kiểm tra (để trống sẽ lấy tên Admin hiện tại)
+                </label>
+                <input
+                  type="text"
+                  value={verifyByName}
+                  onChange={(e) => setVerifyByName(e.target.value)}
+                  placeholder="Họ tên người trực tiếp đối chiếu PDF..."
+                  className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">
+                Trích đoạn nguồn / Ghi chú đối chiếu <span className="text-[#DC2626]">*</span> (tối thiểu 10 ký tự)
+              </label>
+              <textarea
+                rows={3}
+                value={verifyExcerpt}
+                onChange={(e) => setVerifyExcerpt(e.target.value)}
+                placeholder="Dán đoạn trích nguyên văn từ PDF hoặc ghi chú kết quả đối chiếu số liệu..."
+                className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#E2E8F0]">
+              <Button type="button" variant="secondary" onClick={() => setVerifyTargetChunk(null)}>
+                Đóng
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                disabled={
+                  verifySubmitting ||
+                  !verifyTargetChunk.source ||
+                  verifySectionRef.trim().length < 3 ||
+                  verifyExcerpt.trim().length < 10
+                }
+                onClick={() => void handleSubmitVerifyContent('verify')}
+              >
+                {verifySubmitting ? 'Đang lưu...' : 'Xác nhận Đã kiểm tra'}
+              </Button>
+            </div>
+
+            {verifyTargetChunk.is_content_verified && (
+              <div className="pt-3 border-t border-[#E2E8F0] space-y-2.5 bg-[#FEF2F2]/60 p-3 rounded-lg border border-[#FECACA]">
+                <p className="text-[12.5px] font-semibold text-[#991B1B]">
+                  Gỡ trạng thái xác minh về Chưa kiểm tra (không làm thay đổi trạng thái phát hành RAG)
+                </p>
+                <input
+                  type="text"
+                  value={unverifyReason}
+                  onChange={(e) => setUnverifyReason(e.target.value)}
+                  placeholder="Nhập lý do gỡ xác minh (tối thiểu 3 ký tự)..."
+                  className="w-full rounded-lg border border-[#FCA5A5] bg-white px-3 py-2 text-[13px]"
+                />
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    disabled={verifySubmitting || unverifyReason.trim().length < 3}
+                    onClick={() => void handleSubmitVerifyContent('unverify')}
+                  >
+                    Gỡ về Chưa kiểm tra
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </Modal>

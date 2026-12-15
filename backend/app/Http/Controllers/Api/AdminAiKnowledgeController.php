@@ -243,6 +243,37 @@ class AdminAiKnowledgeController extends Controller
         ], 200);
     }
 
+    public function verifyChunkContent(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'action' => ['required', 'string', Rule::in(['verify', 'unverify'])],
+            'source_section_ref' => ['required_if:action,verify', 'nullable', 'string', 'min:3', 'max:200'],
+            'content_verified_excerpt' => ['required_if:action,verify', 'nullable', 'string', 'min:10', 'max:2000'],
+            'content_verified_by_name' => ['nullable', 'string', 'min:2', 'max:150'],
+            'reason' => ['required_if:action,unverify', 'nullable', 'string', 'min:3', 'max:500'],
+        ]);
+
+        /** @var User $admin */
+        $admin = $request->user();
+
+        try {
+            $updated = $this->service->verifyChunkContent($id, $validated, $admin);
+        } catch (InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => $validated['action'] === 'verify'
+                ? 'Đã ghi nhận xác minh đối chiếu nội dung với tài liệu gốc.'
+                : 'Đã gỡ trạng thái xác minh nội dung về Chưa kiểm tra.',
+            'data' => $updated,
+        ], 200);
+    }
+
     public function chunkVersions(int $id): JsonResponse
     {
         return response()->json([

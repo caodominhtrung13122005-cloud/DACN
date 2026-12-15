@@ -13,8 +13,10 @@ use App\Models\User;
 use App\Services\AdminAiKnowledgeService;
 use App\Services\MekaAi\CitationSupportVerifier;
 use App\Services\MekaAi\MekaAiResponseCache;
+use App\Services\MekaAi\MekaRagRetriever;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\Sanctum;
 use ReflectionMethod;
 use Tests\TestCase;
 
@@ -56,7 +58,10 @@ class MekaAiContentVerificationTransparencyTest extends TestCase
                 'common_name' => 'Xoài',
                 'scientific_name' => 'Mangifera indica',
                 'short_description' => 'Cây ăn quả chủ lực Nam Bộ.',
-                'publication_status' => 'PUBLISHED',
+                'authoring_status' => 'verified',
+                'is_public' => true,
+                'reviewed_by' => 'Admin Test',
+                'reviewed_at' => now(),
             ]
         );
 
@@ -267,5 +272,215 @@ class MekaAiContentVerificationTransparencyTest extends TestCase
         $afterVersion = MekaAiResponseCache::resolveChunkVersion($crop);
 
         $this->assertNotSame($beforeVersion, $afterVersion);
+    }
+
+    public function test_verify_content_endpoint_enforces_admin_rbac_and_validation_guards(): void
+    {
+        $fixture = $this->seedVerifiedChunkFixture();
+        $chunk = $fixture['chunk'];
+        $admin = $this->createAdminUser();
+
+        $validPayload = [
+            'action' => 'verify',
+            'source_section_ref' => 'Phần II, Mục 7.1 (Trang 11)',
+            'content_verified_excerpt' => 'Xoài Cát Hòa Lộc thu hoạch từ 80 - 85 ngày sau nở hoa, cắt cuống 5 - 10 cm.',
+            'content_verified_by_name' => 'KS. Đối Chiếu',
+        ];
+
+        // 1. Guest -> 401
+        $this->postJson("/api/admin/ai-knowledge/chunks/{$chunk->id}/verify-content", $validPayload)
+            ->assertStatus(401);
+
+        // 2. Farmer / Buyer / Suspended Admin -> 403
+        foreach (['FARMER' => 'ACTIVE', 'BUYER' => 'ACTIVE', 'ADMIN' => 'SUSPENDED'] as $role => $status) {
+            $u = User::create([
+                'full_name' => "User {$role}",
+                'phone' => '091' . str_pad((string) random_int(1000000, 9999999), 7, '0', STR_PAD_LEFT),
+                'email' => strtolower($role) . '-' . uniqid() . '@mekagreen.local',
+                'password' => bcrypt('password123'),
+                'role' => $role,
+                'status' => $status,
+            ]);
+            Sanctum::actingAs($u);
+            $this->postJson("/api/admin/ai-knowledge/chunks/{$chunk->id}/verify-content", $validPayload)
+                ->assertStatus(403);
+        }
+
+        // 3. Active Admin missing required fields -> 422
+        Sanctum::actingAs($admin);
+        $this->postJson("/api/admin/ai-knowledge/chunks/{$chunk->id}/verify-content", [
+            'action' => 'verify',
+            'source_section_ref' => '',
+            'content_verified_excerpt' => 'Ngắn',
+        ])->assertStatus(422);
+
+        $this->postJson("/api/admin/ai-knowledge/chunks/{$chunk->id}/verify-content", [
+            'action' => 'unverify',
+            'reason' => '',
+        ])->assertStatus(422);
+
+        // 4. Archived chunk -> 422
+        $archivedChunk = AgronomyKnowledgeChunk::create([
+            'chunk_code' => 'xoai--archived-verify-test',
+            'crop_id' => $fixture['crop']->id,
+            'crop_slug' => 'xoai',
+            'category_key' => 'fruit',
+            'topic_key' => 'harvest_postharvest',
+            'title' => 'Chunk đã lưu trữ',
+            'content' => 'Nội dung đã lưu trữ không được xác minh đối chiếu trực tiếp.',
+            'search_text_ascii' => 'chunk da luu tru',
+            'knowledge_source_id' => $fixture['source']->id,
+            'source_section_ref' => 'Trang 11',
+            'content_hash' => hash('sha256', 'xoai--archived-verify-test'),
+            'version' => 1,
+            'verification_status' => 'archived',
+            'is_active' => false,
+            'archived_at' => now(),
+            'priority_weight' => 50,
+        ]);
+        $this->postJson("/api/admin/ai-knowledge/chunks/{$archivedChunk->id}/verify-content", $validPayload)
+            ->assertStatus(422);
+
+        // 5. Invalid/unpublished crop_slug -> 422
+        $invalidCropChunk = AgronomyKnowledgeChunk::create([
+            'chunk_code' => 'kiwi--invalid-crop-verify-test',
+            'crop_id' => null,
+            'crop_slug' => 'kiwi-chua-publish',
+            'category_key' => 'fruit',
+            'topic_key' => 'overview_varieties',
+            'title' => 'Chunk cây chưa publish',
+            'content' => 'Nội dung cây ngoài danh mục đã phát hành trong thư viện.',
+            'search_text_ascii' => 'chunk cay chua publish',
+            'knowledge_source_id' => $fixture['source']->id,
+            'source_section_ref' => 'Trang 1',
+            'content_hash' => hash('sha256', 'kiwi--invalid-crop-verify-test'),
+            'version' => 1,
+            'verification_status' => 'draft',
+            'is_active' => true,
+            'priority_weight' => 50,
+        ]);
+        $this->postJson("/api/admin/ai-knowledge/chunks/{$invalidCropChunk->id}/verify-content", $validPayload)
+            ->assertStatus(422);
+    }
+
+    public function test_verify_content_stores_evidence_and_unverify_revokes_without_changing_rag_status(): void
+    {
+        $fixture = $this->seedVerifiedChunkFixture();
+        $chunk = $fixture['chunk'];
+        $crop = $fixture['crop'];
+        $admin = $this->createAdminUser();
+        Sanctum::actingAs($admin);
+
+        $cacheBefore = MekaAiResponseCache::resolveChunkVersion($crop);
+
+        $verifyRes = $this->postJson("/api/admin/ai-knowledge/chunks/{$chunk->id}/verify-content", [
+            'action' => 'verify',
+            'source_section_ref' => 'Phần II, Mục 7.1 (Trang 11)',
+            'content_verified_excerpt' => 'Thời gian từ khi nở hoa đến thu hoạch của xoài Cát Hòa Lộc 80 - 85 ngày.',
+            'content_verified_by_name' => 'KS. Trần Thị B',
+        ])->assertStatus(200);
+
+        $verifyRes->assertJsonPath('data.is_content_verified', true)
+            ->assertJsonPath('data.verification_status', 'verified')
+            ->assertJsonPath('data.source_section_ref', 'Phần II, Mục 7.1 (Trang 11)')
+            ->assertJsonPath('data.content_verified_by', $admin->id)
+            ->assertJsonPath('data.content_verified_by_name', 'KS. Trần Thị B')
+            ->assertJsonPath('data.content_verified_excerpt', 'Thời gian từ khi nở hoa đến thu hoạch của xoài Cát Hòa Lộc 80 - 85 ngày.');
+
+        $cacheAfterVerify = MekaAiResponseCache::resolveChunkVersion($crop);
+        $this->assertNotSame($cacheBefore, $cacheAfterVerify);
+
+        // GET detail returns saved excerpt
+        $this->getJson("/api/admin/ai-knowledge/chunks/{$chunk->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.is_content_verified', true)
+            ->assertJsonPath('data.content_verified_excerpt', 'Thời gian từ khi nở hoa đến thu hoạch của xoài Cát Hòa Lộc 80 - 85 ngày.');
+
+        // Unverify clears 4 content_verified_* columns without deleting or changing verification_status
+        $unverifyRes = $this->postJson("/api/admin/ai-knowledge/chunks/{$chunk->id}/verify-content", [
+            'action' => 'unverify',
+            'reason' => 'Phát hiện cần kiểm tra lại số trang trong PDF gốc.',
+        ])->assertStatus(200);
+
+        $unverifyRes->assertJsonPath('data.is_content_verified', false)
+            ->assertJsonPath('data.verification_status', 'verified')
+            ->assertJsonPath('data.content_verified_at', null)
+            ->assertJsonPath('data.content_verified_by', null)
+            ->assertJsonPath('data.content_verified_by_name', null)
+            ->assertJsonPath('data.content_verified_excerpt', null);
+
+        $cacheAfterUnverify = MekaAiResponseCache::resolveChunkVersion($crop);
+        $this->assertNotSame($cacheAfterVerify, $cacheAfterUnverify);
+    }
+
+    public function test_verifying_content_on_draft_does_not_auto_publish_and_draft_stays_out_of_rag(): void
+    {
+        $fixture = $this->seedVerifiedChunkFixture();
+        $admin = $this->createAdminUser();
+        Sanctum::actingAs($admin);
+
+        // Create a draft chunk containing a unique marker string
+        $draftChunk = AgronomyKnowledgeChunk::create([
+            'chunk_code' => 'xoai--draft-verify-isolation',
+            'crop_id' => $fixture['crop']->id,
+            'crop_slug' => 'xoai',
+            'category_key' => 'fruit',
+            'topic_key' => 'harvest_postharvest',
+            'title' => 'Xoài — Bản nháp kiểm tra nguồn',
+            'content' => 'Bản nháp đối chiếu thử nghiệm: bảo quản xoài 12°C trong 3 tuần (MARKER_DRAFT_ONLY_999).',
+            'search_text_ascii' => 'ban nhap doi chieu thu nghiem bao quan xoai marker draft only 999',
+            'knowledge_source_id' => $fixture['source']->id,
+            'source_section_ref' => 'Phần II, Mục 7.2 (Trang 11)',
+            'content_hash' => hash('sha256', 'xoai--draft-verify-isolation'),
+            'version' => 2,
+            'parent_chunk_id' => $fixture['chunk']->id,
+            'verification_status' => 'draft',
+            'is_active' => true,
+            'priority_weight' => 95,
+            'created_by' => $admin->id,
+        ]);
+
+        // Verify content on the draft -> MUST stay `draft` & NOT enter RAG!
+        $this->postJson("/api/admin/ai-knowledge/chunks/{$draftChunk->id}/verify-content", [
+            'action' => 'verify',
+            'source_section_ref' => 'Phần II, Mục 7.2 (Trang 11)',
+            'content_verified_excerpt' => 'Quả xoài có thể giữ khoảng 3 tuần trong điều kiện trữ lạnh 12°C.',
+        ])->assertStatus(200)
+            ->assertJsonPath('data.is_content_verified', true)
+            ->assertJsonPath('data.verification_status', 'draft')
+            ->assertJsonPath('data.is_retrieval_eligible', false);
+
+        // Live RAG retriever MUST NOT return the draft chunk
+        $rag = MekaRagRetriever::retrieve('Xoài', 'Bảo quản xoài 12°C trữ lạnh mấy tuần?', 'fruit');
+        $this->assertStringNotContainsString('MARKER_DRAFT_ONLY_999', (string) ($rag['groundingText'] ?? ''));
+        foreach ($rag['evidenceItems'] ?? [] as $item) {
+            $this->assertNotSame($draftChunk->chunk_code, $item['chunkCode'] ?? null);
+        }
+
+        // Soft-warning compatibility: Admin can still approve an unverified draft into RAG without backend hard-block
+        $unverifiedDraft = AgronomyKnowledgeChunk::create([
+            'chunk_code' => 'xoai--soft-warning-compat',
+            'crop_id' => $fixture['crop']->id,
+            'crop_slug' => 'xoai',
+            'category_key' => 'fruit',
+            'topic_key' => 'overview_varieties',
+            'title' => 'Xoài — Tương thích cảnh báo mềm',
+            'content' => 'Nội dung tham khảo tổng quan cây xoài Nam Bộ chưa gắn đối chiếu PDF.',
+            'search_text_ascii' => 'noi dung tham khao tong quan cay xoai nam bo',
+            'knowledge_source_id' => $fixture['source']->id,
+            'source_section_ref' => 'Trang 2',
+            'content_hash' => hash('sha256', 'xoai--soft-warning-compat'),
+            'version' => 1,
+            'verification_status' => 'draft',
+            'is_active' => true,
+            'priority_weight' => 60,
+            'created_by' => $admin->id,
+        ]);
+
+        $this->postJson("/api/admin/ai-knowledge/chunks/{$unverifiedDraft->id}/review", [
+            'action' => 'verify',
+        ])->assertStatus(200)
+            ->assertJsonPath('data.verification_status', 'verified')
+            ->assertJsonPath('data.is_content_verified', false);
     }
 }

@@ -272,6 +272,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::get('/chunks/{id}', [AdminAiKnowledgeController::class, 'showChunk'])->whereNumber('id');
             Route::put('/chunks/{id}', [AdminAiKnowledgeController::class, 'updateChunk'])->whereNumber('id');
             Route::post('/chunks/{id}/review', [AdminAiKnowledgeController::class, 'reviewChunk'])->whereNumber('id');
+            Route::post('/chunks/{id}/verify-content', [AdminAiKnowledgeController::class, 'verifyChunkContent'])->whereNumber('id');
             Route::get('/chunks/{id}/versions', [AdminAiKnowledgeController::class, 'chunkVersions'])->whereNumber('id');
             Route::post('/chunks/{id}/restore', [AdminAiKnowledgeController::class, 'restoreChunkVersion'])->whereNumber('id');
 

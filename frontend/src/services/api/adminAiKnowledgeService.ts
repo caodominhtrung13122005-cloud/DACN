@@ -154,6 +154,11 @@ export interface AiKnowledgeChunkItem {
   creator_name: string | null
   reviewer_name: string | null
   reviewed_at: string | null
+  is_content_verified?: boolean
+  content_verified_at?: string | null
+  content_verified_by?: number | null
+  content_verified_by_name?: string | null
+  content_verified_excerpt?: string | null
   archived_at: string | null
   created_at: string | null
   updated_at: string | null
@@ -190,6 +195,11 @@ export interface AiKnowledgeVersionItem {
   creator_name: string | null
   reviewer_name: string | null
   reviewed_at: string | null
+  is_content_verified?: boolean
+  content_verified_at?: string | null
+  content_verified_by?: number | null
+  content_verified_by_name?: string | null
+  content_verified_excerpt?: string | null
   archived_at: string | null
   created_at: string | null
   updated_at: string | null
@@ -433,6 +443,24 @@ export const adminAiKnowledgeService = {
       payload
     )
     return res.data.data
+  },
+
+  async verifyChunkContent(
+    id: number,
+    payload: {
+      action: 'verify' | 'unverify'
+      source_section_ref?: string
+      content_verified_excerpt?: string
+      content_verified_by_name?: string
+      reason?: string
+    }
+  ): Promise<{ data: AiKnowledgeChunkItem; message: string }> {
+    await ensureCsrfCookie()
+    const res = await apiClient.post<{ data: AiKnowledgeChunkItem; message: string }>(
+      `/admin/ai-knowledge/chunks/${id}/verify-content`,
+      payload
+    )
+    return res.data
   },
 
   async getChunkVersions(id: number): Promise<{

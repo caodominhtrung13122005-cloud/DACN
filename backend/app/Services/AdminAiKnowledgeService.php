@@ -928,6 +928,112 @@ class AdminAiKnowledgeService
     }
 
     /**
+     * Record or revoke human content verification against the original source document (GĐ8.10-2b).
+     * Strictly independent from `verification_status` (NEVER auto-publishes a draft chunk into RAG).
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    public function verifyChunkContent(int $id, array $data, User $admin): array
+    {
+        $chunk = AgronomyKnowledgeChunk::query()->with('knowledgeSource')->findOrFail($id);
+        $action = (string) ($data['action'] ?? '');
+
+        if ($chunk->verification_status === 'archived' || $chunk->archived_at !== null) {
+            throw new InvalidArgumentException('Không thể thay đổi xác minh nội dung cho chunk đã lưu trữ.');
+        }
+
+        if ($action === 'verify') {
+            if ($chunk->knowledge_source_id === null || ! $chunk->knowledgeSource instanceof KnowledgeSource) {
+                throw new InvalidArgumentException('Chunk phải được gắn nguồn tài liệu gốc hợp lệ trước khi xác minh nội dung.');
+            }
+            if ($chunk->knowledgeSource->verification_status !== 'verified' || ! $chunk->knowledgeSource->passesProvenanceAudit()) {
+                throw new InvalidArgumentException('Nguồn tài liệu đi kèm chưa được xác minh (verified) hoặc thiếu thông tin xuất xứ.');
+            }
+
+            $cropSlug = (string) $chunk->crop_slug;
+            $validCrop = $cropSlug === AgronomyKnowledgeChunk::REGIONAL_CROP_SLUG
+                || Crop::published()->where('slug', $cropSlug)->exists();
+            if (! $validCrop) {
+                throw new InvalidArgumentException('Mã cây trồng (crop_slug) của chunk không khớp danh mục cây trồng đã phát hành.');
+            }
+
+            $sectionRef = trim((string) ($data['source_section_ref'] ?? ''));
+            $excerpt = trim((string) ($data['content_verified_excerpt'] ?? ''));
+            $verifierName = trim((string) ($data['content_verified_by_name'] ?? ''));
+            if ($verifierName === '') {
+                $verifierName = trim((string) ($admin->full_name ?: ('Admin #' . $admin->id)));
+            }
+
+            if (mb_strlen($sectionRef) < 3) {
+                throw new InvalidArgumentException('Vui lòng nhập mục/trang tham chiếu cụ thể trong tài liệu gốc (tối thiểu 3 ký tự).');
+            }
+            if (mb_strlen($excerpt) < 10) {
+                throw new InvalidArgumentException('Vui lòng nhập trích đoạn nguồn hoặc ghi chú đối chiếu (tối thiểu 10 ký tự).');
+            }
+
+            DB::transaction(static function () use ($chunk, $sectionRef, $excerpt, $verifierName, $admin): void {
+                $chunk->source_section_ref = $sectionRef;
+                $chunk->content_verified_at = now();
+                $chunk->content_verified_by = $admin->id;
+                $chunk->content_verified_by_name = mb_substr($verifierName, 0, 150);
+                $chunk->content_verified_excerpt = $excerpt;
+                $chunk->save();
+            });
+
+            MekaAiResponseCache::invalidateAll();
+
+            Log::info('Admin AI Knowledge chunk content verified', [
+                'admin_id' => $admin->id,
+                'chunk_id' => $chunk->id,
+                'chunk_code' => $chunk->chunk_code,
+                'verification_status' => $chunk->verification_status,
+                'source_section_ref' => $sectionRef,
+                'verifier_name' => $verifierName,
+                'excerpt_length' => mb_strlen($excerpt),
+            ]);
+
+            return $this->getChunkDetail($chunk->id);
+        }
+
+        if ($action === 'unverify') {
+            $reason = trim((string) ($data['reason'] ?? ''));
+            if (mb_strlen($reason) < 3) {
+                throw new InvalidArgumentException('Vui lòng nhập lý do khi gỡ trạng thái xác minh nội dung.');
+            }
+
+            $wasVerified = $chunk->isContentVerified();
+            $previousVerifier = $chunk->content_verified_by_name;
+            $previousVerifiedAt = $chunk->content_verified_at?->toIso8601String();
+
+            DB::transaction(static function () use ($chunk): void {
+                $chunk->content_verified_at = null;
+                $chunk->content_verified_by = null;
+                $chunk->content_verified_by_name = null;
+                $chunk->content_verified_excerpt = null;
+                $chunk->save();
+            });
+
+            MekaAiResponseCache::invalidateAll();
+
+            Log::info('Admin AI Knowledge chunk content verification revoked', [
+                'admin_id' => $admin->id,
+                'chunk_id' => $chunk->id,
+                'chunk_code' => $chunk->chunk_code,
+                'verification_status' => $chunk->verification_status,
+                'was_verified' => $wasVerified,
+                'previous_verifier_name' => $previousVerifier,
+                'previous_verified_at' => $previousVerifiedAt,
+                'reason' => $reason,
+            ]);
+
+            return $this->getChunkDetail($chunk->id);
+        }
+
+        throw new InvalidArgumentException('Hành động xác minh nội dung không hợp lệ.');
+    }
+
+    /**
      * Full version lineage history for a chunk (ordered newest version first, including before/after content comparison).
      *
      * @return array<string, mixed>
@@ -1324,6 +1430,7 @@ class AdminAiKnowledgeService
             'content_verified_at' => $c->content_verified_at?->toIso8601String(),
             'content_verified_by' => $c->content_verified_by,
             'content_verified_by_name' => $c->content_verified_by_name,
+            'content_verified_excerpt' => $includeFullContent ? $c->content_verified_excerpt : null,
             'archived_at' => $c->archived_at?->toIso8601String(),
             'created_at' => $c->created_at?->toIso8601String(),
             'updated_at' => $c->updated_at?->toIso8601String(),
