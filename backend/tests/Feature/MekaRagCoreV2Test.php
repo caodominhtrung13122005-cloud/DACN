@@ -7,6 +7,8 @@ namespace Tests\Feature;
 use App\Models\AgronomyKnowledgeChunk;
 use App\Models\Crop;
 use App\Models\KnowledgeSource;
+use App\Models\User;
+use App\Services\AdminAiKnowledgeService;
 use App\Services\MekaAi\AgronomyChunkSyncService;
 use App\Services\MekaAi\AgronomyMetricValidator;
 use App\Services\MekaAi\CitationSupportVerifier;
@@ -408,5 +410,51 @@ class MekaRagCoreV2Test extends TestCase
         $this->assertStringNotContainsString('usedEvidenceIds', $res['summary']);
         $this->assertNotEmpty($res['sources']);
         $this->assertNotContains('src-naec-plant-protection', array_column($res['sources'], 'id'));
+    }
+
+    public function test_sync_from_crop_does_not_overwrite_or_revive_admin_versioned_or_archived_chunks(): void
+    {
+        $this->seedBaselineRag();
+
+        $admin = User::factory()->create([
+            'role' => 'ADMIN',
+            'status' => 'ACTIVE',
+        ]);
+
+        $v1 = AgronomyKnowledgeChunk::where('chunk_code', 'xoai--stage-01')->firstOrFail();
+        $this->assertSame('harvest_postharvest', $v1->topic_key);
+
+        $adminService = app(AdminAiKnowledgeService::class);
+        $forked = $adminService->updateChunk($v1->id, [
+            'topic_key' => 'pruning_canopy_flowering',
+        ], $admin);
+        $this->assertTrue($forked['created_new_version']);
+
+        $v2Id = (int) $forked['chunk']['id'];
+        $adminService->reviewChunk($v2Id, 'verify', 'Duyệt đổi nhãn nhóm GĐ8.8b (chỉ duyệt nhãn, không xác nhận nội dung).', $admin);
+
+        // Re-running audited seeder sync MUST NOT revive v1 or overwrite v2
+        $mango = Crop::where('slug', 'xoai')->firstOrFail();
+        $sync = new AgronomyChunkSyncService();
+        $stats = $sync->syncFromCrop($mango, true);
+
+        $v1Fresh = AgronomyKnowledgeChunk::findOrFail($v1->id);
+        $v2Fresh = AgronomyKnowledgeChunk::findOrFail($v2Id);
+
+        $this->assertSame('archived', $v1Fresh->verification_status);
+        $this->assertFalse((bool) $v1Fresh->is_active);
+        $this->assertNotNull($v1Fresh->archived_at);
+
+        $this->assertSame('verified', $v2Fresh->verification_status);
+        $this->assertTrue((bool) $v2Fresh->is_active);
+        $this->assertSame('pruning_canopy_flowering', $v2Fresh->topic_key);
+        $this->assertSame(2, (int) $v2Fresh->version);
+        $this->assertSame($v1->id, (int) $v2Fresh->parent_chunk_id);
+        $this->assertSame(0, $stats['created']);
+        $this->assertSame(0, $stats['updated']);
+        $this->assertSame(
+            1,
+            AgronomyKnowledgeChunk::verifiedActive()->where('crop_slug', 'xoai')->where('stage_code', 'stage-01')->count()
+        );
     }
 }

@@ -251,6 +251,15 @@ class AgronomyChunkSyncService
             return 'created';
         }
 
+        // Guard (GĐ8.8b): never overwrite or revive an archived or Admin-versioned chunk on seeder re-runs
+        if (
+            $existing->verification_status === 'archived'
+            || $existing->archived_at !== null
+            || $existing->childVersions()->exists()
+        ) {
+            return 'skipped_unchanged';
+        }
+
         $sameContent = $existing->content_hash === $contentHash
             && $existing->knowledge_source_id === $payload['knowledge_source_id']
             && $existing->verification_status === $payload['verification_status']
