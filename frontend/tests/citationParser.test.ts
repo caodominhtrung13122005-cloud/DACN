@@ -6,6 +6,7 @@ import {
   extractLeadingCitationGroup,
   parseCitations,
   planListBlockCitations,
+  resolveSourceVerificationMeta,
   splitTrailingWord,
   stripRawCitationTokens,
   type CitationSourceLike,
@@ -295,4 +296,41 @@ test('GĐ8.4c: splitTrailingWord and extractLeadingCitationGroup preserve whites
 
   // Plain space after **bold** with NO citation returns null and does not eat spaces
   assert.equal(extractLeadingCitationGroup(' với tổng diện tích là ', twoSources), null)
+})
+
+test('GĐ8.10-2a: resolveSourceVerificationMeta handles verified, partial, unverified, and legacy undefined safely', () => {
+  assert.deepEqual(resolveSourceVerificationMeta('verified_original'), {
+    status: 'verified_original',
+    label: 'Đã đối chiếu văn bản gốc',
+    tone: 'verified',
+  })
+
+  assert.deepEqual(resolveSourceVerificationMeta('partially_verified'), {
+    status: 'partially_verified',
+    label: 'Mới đối chiếu một phần văn bản gốc',
+    tone: 'partial',
+  })
+
+  assert.deepEqual(resolveSourceVerificationMeta('unverified_reference'), {
+    status: 'unverified_reference',
+    label: 'Tài liệu tham khảo, chưa đối chiếu văn bản gốc',
+    tone: 'neutral',
+  })
+
+  // Legacy saved DB messages without the new field MUST NEVER default to verified
+  assert.deepEqual(resolveSourceVerificationMeta(undefined), {
+    status: 'unverified_reference',
+    label: 'Tài liệu tham khảo, chưa đối chiếu văn bản gốc',
+    tone: 'neutral',
+  })
+  assert.deepEqual(resolveSourceVerificationMeta(null), {
+    status: 'unverified_reference',
+    label: 'Tài liệu tham khảo, chưa đối chiếu văn bản gốc',
+    tone: 'neutral',
+  })
+  assert.deepEqual(resolveSourceVerificationMeta('unexpected_value'), {
+    status: 'unverified_reference',
+    label: 'Tài liệu tham khảo, chưa đối chiếu văn bản gốc',
+    tone: 'neutral',
+  })
 })

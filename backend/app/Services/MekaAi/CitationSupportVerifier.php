@@ -186,6 +186,39 @@ class CitationSupportVerifier
         // 3. Evaluate support for every retrieved evidence item against the full answer
         $supportedIds = [];
         $sourcesById = [];
+        $sourceVerificationCounts = [];
+
+        $registerSupportedSource = static function (string $eid, array $item) use (&$sourcesById, &$sourceVerificationCounts): void {
+            $src = $item['source'] ?? null;
+            if (! is_array($src) || empty($src['id'])) {
+                return;
+            }
+            $sid = (string) $src['id'];
+            $chunkVerified = (bool) ($item['contentVerified'] ?? false);
+
+            if (! isset($sourcesById[$sid])) {
+                $src['evidenceIds'] = [$eid];
+                $sourcesById[$sid] = $src;
+                $sourceVerificationCounts[$sid] = [
+                    'seenEids' => [$eid => true],
+                    'total' => 1,
+                    'verified' => $chunkVerified ? 1 : 0,
+                ];
+
+                return;
+            }
+
+            if (! in_array($eid, $sourcesById[$sid]['evidenceIds'], true)) {
+                $sourcesById[$sid]['evidenceIds'][] = $eid;
+            }
+            if (! isset($sourceVerificationCounts[$sid]['seenEids'][$eid])) {
+                $sourceVerificationCounts[$sid]['seenEids'][$eid] = true;
+                $sourceVerificationCounts[$sid]['total']++;
+                if ($chunkVerified) {
+                    $sourceVerificationCounts[$sid]['verified']++;
+                }
+            }
+        };
 
         if ($coverageTier === 'tier1_verified' && count($evidenceById) > 0) {
             $hasExplicitDeclarations = count($declaredIds) > 0;
@@ -202,16 +235,7 @@ class CitationSupportVerifier
                 $supported = self::doesEvidenceSupportText($item, $fullResponseText, $isDeclared);
                 if ($supported) {
                     $supportedIds[] = $eid;
-                    $src = $item['source'] ?? null;
-                    if (is_array($src) && ! empty($src['id'])) {
-                        $sid = (string) $src['id'];
-                        if (! isset($sourcesById[$sid])) {
-                            $src['evidenceIds'] = [$eid];
-                            $sourcesById[$sid] = $src;
-                        } elseif (! in_array($eid, $sourcesById[$sid]['evidenceIds'], true)) {
-                            $sourcesById[$sid]['evidenceIds'][] = $eid;
-                        }
-                    }
+                    $registerSupportedSource($eid, $item);
                 }
             }
 
@@ -220,20 +244,26 @@ class CitationSupportVerifier
                 foreach ($evidenceById as $eid => $item) {
                     if (self::doesEvidenceSupportText($item, $fullResponseText, false)) {
                         $supportedIds[] = $eid;
-                        $src = $item['source'] ?? null;
-                        if (is_array($src) && ! empty($src['id'])) {
-                            $sid = (string) $src['id'];
-                            if (! isset($sourcesById[$sid])) {
-                                $src['evidenceIds'] = [$eid];
-                                $sourcesById[$sid] = $src;
-                            } elseif (! in_array($eid, $sourcesById[$sid]['evidenceIds'], true)) {
-                                $sourcesById[$sid]['evidenceIds'][] = $eid;
-                            }
-                        }
+                        $registerSupportedSource($eid, $item);
                     }
                 }
             }
         }
+
+        // Strict ALL-verified aggregation per source card (GĐ8.10-2a):
+        // A source card is `verified_original` ONLY when EVERY supported chunk backing it has been
+        // explicitly cross-checked against the original document (`content_verified_at !== null`).
+        foreach ($sourcesById as $sid => &$srcEntry) {
+            $counts = $sourceVerificationCounts[$sid] ?? ['total' => 0, 'verified' => 0];
+            if ($counts['total'] > 0 && $counts['verified'] === $counts['total']) {
+                $srcEntry['contentVerificationStatus'] = 'verified_original';
+            } elseif ($counts['verified'] > 0) {
+                $srcEntry['contentVerificationStatus'] = 'partially_verified';
+            } else {
+                $srcEntry['contentVerificationStatus'] = 'unverified_reference';
+            }
+        }
+        unset($srcEntry);
 
         // 4. Detect fabricated legal decision references (e.g. "QĐ 999/QĐ-..." not present in evidence)
         $unverifiedLegalRefs = self::findUnverifiedLegalDecisions($fullResponseText, $allEvidenceText);

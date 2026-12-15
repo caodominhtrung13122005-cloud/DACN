@@ -681,6 +681,24 @@ class AdminAiKnowledgeService
         $newHash = AgronomyKnowledgeChunk::computeContentHash($cropSlug, $topicKey, $content);
         $searchAscii = AgronomyKnowledgeChunk::buildSearchTextAscii($title, $content, $cropSlug, $topicKey, $varietyScope, $intentTags);
 
+        // Content verification provenance rule (GĐ8.10-2a):
+        // - Changing substantive content/title/metrics/source/section_ref resets `content_verified_*` to NULL.
+        // - Changing ONLY taxonomy/routing labels (topic_key, intent_tags, priority_weight, scopes) preserves existing `content_verified_*`.
+        $normalizeMetricJson = static fn (mixed $m): string => json_encode(
+            is_array($m) && count($m) > 0 ? $m : null,
+            JSON_UNESCAPED_UNICODE
+        ) ?: 'null';
+        $substantiveContentChanged = trim((string) $chunk->title) !== $title
+            || trim((string) $chunk->content) !== $content
+            || $normalizeMetricJson($chunk->structured_metrics) !== $normalizeMetricJson($validatedMetrics)
+            || (int) ($chunk->knowledge_source_id ?? 0) !== (int) ($sourceId ?? 0)
+            || trim((string) ($chunk->source_section_ref ?? '')) !== trim((string) ($sectionRef ?? ''));
+
+        $preservedContentVerifiedAt = $substantiveContentChanged ? null : $chunk->content_verified_at;
+        $preservedContentVerifiedBy = $substantiveContentChanged ? null : $chunk->content_verified_by;
+        $preservedContentVerifiedByName = $substantiveContentChanged ? null : $chunk->content_verified_by_name;
+        $preservedContentVerifiedExcerpt = $substantiveContentChanged ? null : $chunk->content_verified_excerpt;
+
         // Non-destructive versioning when editing a currently `verified` chunk
         if ($chunk->verification_status === 'verified') {
             $lineage = $this->collectLineageChunks($chunk);
@@ -708,6 +726,10 @@ class AdminAiKnowledgeService
                 $sectionRef,
                 $newHash,
                 $priorityWeight,
+                $preservedContentVerifiedAt,
+                $preservedContentVerifiedBy,
+                $preservedContentVerifiedByName,
+                $preservedContentVerifiedExcerpt,
                 $admin
             ): AgronomyKnowledgeChunk {
                 return AgronomyKnowledgeChunk::create([
@@ -733,6 +755,10 @@ class AdminAiKnowledgeService
                     'is_active' => true,
                     'priority_weight' => $priorityWeight,
                     'created_by' => $admin->id,
+                    'content_verified_at' => $preservedContentVerifiedAt,
+                    'content_verified_by' => $preservedContentVerifiedBy,
+                    'content_verified_by_name' => $preservedContentVerifiedByName,
+                    'content_verified_excerpt' => $preservedContentVerifiedExcerpt,
                 ]);
             });
 
@@ -764,7 +790,11 @@ class AdminAiKnowledgeService
             $sourceId,
             $sectionRef,
             $newHash,
-            $priorityWeight
+            $priorityWeight,
+            $preservedContentVerifiedAt,
+            $preservedContentVerifiedBy,
+            $preservedContentVerifiedByName,
+            $preservedContentVerifiedExcerpt
         ): void {
             $chunk->fill([
                 'topic_key' => $topicKey,
@@ -780,6 +810,10 @@ class AdminAiKnowledgeService
                 'content_hash' => $newHash,
                 'priority_weight' => $priorityWeight,
                 'verification_status' => 'draft',
+                'content_verified_at' => $preservedContentVerifiedAt,
+                'content_verified_by' => $preservedContentVerifiedBy,
+                'content_verified_by_name' => $preservedContentVerifiedByName,
+                'content_verified_excerpt' => $preservedContentVerifiedExcerpt,
             ]);
             $chunk->save();
         });
@@ -996,6 +1030,10 @@ class AdminAiKnowledgeService
                 'is_active' => true,
                 'priority_weight' => $sourceVersion->priority_weight,
                 'created_by' => $admin->id,
+                'content_verified_at' => $sourceVersion->content_verified_at,
+                'content_verified_by' => $sourceVersion->content_verified_by,
+                'content_verified_by_name' => $sourceVersion->content_verified_by_name,
+                'content_verified_excerpt' => $sourceVersion->content_verified_excerpt,
             ]);
         });
 
@@ -1282,6 +1320,10 @@ class AdminAiKnowledgeService
             'creator_name' => $c->creator?->full_name,
             'reviewer_name' => $c->reviewer?->full_name,
             'reviewed_at' => $c->reviewed_at?->toIso8601String(),
+            'is_content_verified' => $c->isContentVerified(),
+            'content_verified_at' => $c->content_verified_at?->toIso8601String(),
+            'content_verified_by' => $c->content_verified_by,
+            'content_verified_by_name' => $c->content_verified_by_name,
             'archived_at' => $c->archived_at?->toIso8601String(),
             'created_at' => $c->created_at?->toIso8601String(),
             'updated_at' => $c->updated_at?->toIso8601String(),

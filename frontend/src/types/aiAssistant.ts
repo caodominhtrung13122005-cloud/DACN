@@ -36,6 +36,11 @@ export interface AiCropQuestionRequest {
   buyerDemandId?: number | null
 }
 
+export type SourceContentVerificationStatus =
+  | 'verified_original'
+  | 'partially_verified'
+  | 'unverified_reference'
+
 export interface AiReferenceSource {
   id: string
   title: string
@@ -44,6 +49,7 @@ export interface AiReferenceSource {
   url?: string
   sectionRef?: string
   evidenceIds?: string[]
+  contentVerificationStatus?: SourceContentVerificationStatus
 }
 
 export interface AiCropQuestionResponse {

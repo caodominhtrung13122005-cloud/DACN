@@ -198,6 +198,7 @@ class MekaAiResponseCache
                     'is_active',
                     'content_hash',
                     'content',
+                    'content_verified_at',
                     'archived_at',
                     'updated_at',
                 ]);
@@ -211,6 +212,7 @@ class MekaAiResponseCache
                     $row->is_active ? '1' : '0',
                     (string) $row->content_hash,
                     md5((string) $row->content),
+                    (string) ($row->content_verified_at?->toIso8601String() ?? ''),
                     (string) ($row->archived_at?->toIso8601String() ?? ''),
                     (string) ($row->updated_at?->toIso8601String() ?? ''),
                 ]);

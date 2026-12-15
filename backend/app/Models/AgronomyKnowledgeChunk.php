@@ -71,6 +71,10 @@ class AgronomyKnowledgeChunk extends Model
         'created_by',
         'reviewed_by',
         'reviewed_at',
+        'content_verified_at',
+        'content_verified_by',
+        'content_verified_by_name',
+        'content_verified_excerpt',
         'archived_at',
     ];
 
@@ -81,6 +85,7 @@ class AgronomyKnowledgeChunk extends Model
         'version' => 'integer',
         'priority_weight' => 'integer',
         'reviewed_at' => 'datetime',
+        'content_verified_at' => 'datetime',
         'archived_at' => 'datetime',
     ];
 
@@ -112,6 +117,20 @@ class AgronomyKnowledgeChunk extends Model
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function contentVerifier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'content_verified_by');
+    }
+
+    /**
+     * Whether a human reviewer has explicitly cross-checked this chunk's content & numbers
+     * against the original source document (separate from `verification_status` / `reviewed_by`).
+     */
+    public function isContentVerified(): bool
+    {
+        return $this->content_verified_at !== null;
     }
 
     /**

@@ -660,6 +660,13 @@ class FarmingAiController extends Controller
                     $entry['evidenceIds'] = $cleanEvidenceIds;
                 }
             }
+            if (! empty($src['contentVerificationStatus']) && is_string($src['contentVerificationStatus'])) {
+                $allowedStatuses = ['verified_original', 'partially_verified', 'unverified_reference'];
+                $normStatus = trim($src['contentVerificationStatus']);
+                if (in_array($normStatus, $allowedStatuses, true)) {
+                    $entry['contentVerificationStatus'] = $normStatus;
+                }
+            }
             if ($entry['title'] !== '') {
                 $clean[] = $entry;
             }

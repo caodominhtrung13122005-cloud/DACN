@@ -10,6 +10,11 @@
  * - Preserves all surrounding Markdown syntax (bold, lists, line breaks, inline/fenced code untouched).
  */
 
+export type SourceContentVerificationStatus =
+  | 'verified_original'
+  | 'partially_verified'
+  | 'unverified_reference'
+
 export interface CitationSourceLike {
   id: string
   title: string
@@ -18,6 +23,43 @@ export interface CitationSourceLike {
   url?: string
   sectionRef?: string
   evidenceIds?: string[]
+  contentVerificationStatus?: SourceContentVerificationStatus
+}
+
+export interface SourceVerificationDisplayMeta {
+  status: SourceContentVerificationStatus
+  label: string
+  tone: 'verified' | 'partial' | 'neutral'
+}
+
+/**
+ * Resolve honest, user-facing verification status label for a reference source card (GĐ8.10-2a).
+ * Legacy persisted messages without `contentVerificationStatus` (undefined) MUST NEVER default
+ * to verified; they resolve safely to `unverified_reference`.
+ */
+export function resolveSourceVerificationMeta(
+  status?: SourceContentVerificationStatus | string | null
+): SourceVerificationDisplayMeta {
+  if (status === 'verified_original') {
+    return {
+      status: 'verified_original',
+      label: 'Đã đối chiếu văn bản gốc',
+      tone: 'verified',
+    }
+  }
+  if (status === 'partially_verified') {
+    return {
+      status: 'partially_verified',
+      label: 'Mới đối chiếu một phần văn bản gốc',
+      tone: 'partial',
+    }
+  }
+
+  return {
+    status: 'unverified_reference',
+    label: 'Tài liệu tham khảo, chưa đối chiếu văn bản gốc',
+    tone: 'neutral',
+  }
 }
 
 export type CitationSegment =

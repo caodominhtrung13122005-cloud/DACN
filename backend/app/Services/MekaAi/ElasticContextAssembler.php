@@ -170,17 +170,37 @@ class ElasticContextAssembler
             : '';
 
         // Collect unique sources strictly from the actually selected [E1..Ek] chunks
+        // with ALL-verified content verification status aggregation (GĐ8.10-2a).
         $sourcesById = [];
+        $sourceVerifyCounts = [];
         foreach ($selected as $item) {
             $src = $item['source'] ?? null;
             if (! is_array($src) || empty($src['id'])) {
                 continue;
             }
             $sid = (string) $src['id'];
+            $isVerified = (bool) ($item['contentVerified'] ?? false);
             if (! isset($sourcesById[$sid])) {
                 $sourcesById[$sid] = $src;
+                $sourceVerifyCounts[$sid] = ['total' => 1, 'verified' => $isVerified ? 1 : 0];
+            } else {
+                $sourceVerifyCounts[$sid]['total']++;
+                if ($isVerified) {
+                    $sourceVerifyCounts[$sid]['verified']++;
+                }
             }
         }
+        foreach ($sourcesById as $sid => &$srcEntry) {
+            $counts = $sourceVerifyCounts[$sid] ?? ['total' => 0, 'verified' => 0];
+            if ($counts['total'] > 0 && $counts['verified'] === $counts['total']) {
+                $srcEntry['contentVerificationStatus'] = 'verified_original';
+            } elseif ($counts['verified'] > 0) {
+                $srcEntry['contentVerificationStatus'] = 'partially_verified';
+            } else {
+                $srcEntry['contentVerificationStatus'] = 'unverified_reference';
+            }
+        }
+        unset($srcEntry);
 
         $usedTokens = $headerTokens + $notesTokens + $slotATokens + $slotBTokens + $slotCTokens;
 
@@ -274,6 +294,7 @@ class ElasticContextAssembler
             'structuredMetrics' => is_array($chunk['structured_metrics'] ?? null) ? $chunk['structured_metrics'] : [],
             'source' => is_array($chunk['source'] ?? null) ? $chunk['source'] : null,
             'sourceSectionRef' => (string) ($chunk['source_section_ref'] ?? ''),
+            'contentVerified' => (bool) ($chunk['content_verified'] ?? false),
             'slot' => $slot,
             'tokens' => $tokens,
             'score' => (float) ($chunk['rerank_score'] ?? 0.0),

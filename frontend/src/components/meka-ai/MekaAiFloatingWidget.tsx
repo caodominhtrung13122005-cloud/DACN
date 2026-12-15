@@ -24,6 +24,7 @@ import { useMekaAiChat } from '../../features/meka-ai/MekaAiChatContext'
 import {
   buildMessageCitationPlan,
   planListBlockCitations,
+  resolveSourceVerificationMeta,
 } from '../../features/meka-ai/citationParser'
 import {
   buildSuggestedPrompts,
@@ -993,6 +994,13 @@ export function MekaAiFloatingWidget({
                                 const badgeNumber = badgeNumberBySourceId[src.id]
                                 const itemKey = `${msg.id}::${src.id}`
                                 const isHighlighted = highlightedSourceKey === itemKey
+                                const verificationMeta = resolveSourceVerificationMeta(src.contentVerificationStatus)
+                                const verificationClassName =
+                                  verificationMeta.tone === 'verified'
+                                    ? 'text-[11px] leading-snug font-medium text-[#15803D]'
+                                    : verificationMeta.tone === 'partial'
+                                      ? 'text-[11px] leading-snug text-[#475569]'
+                                      : 'text-[11px] leading-snug text-[#64748B]'
 
                                 return (
                                   <li
@@ -1023,6 +1031,13 @@ export function MekaAiFloatingWidget({
                                       {src.legalDecisionNo ? ` · ${src.legalDecisionNo}` : ''}
                                       {src.sectionRef ? ` · ${src.sectionRef}` : ''}
                                     </div>
+                                    <p
+                                      data-testid={`meka-source-verification-${src.id}`}
+                                      data-verification-status={verificationMeta.status}
+                                      className={verificationClassName}
+                                    >
+                                      {verificationMeta.label}
+                                    </p>
                                     {src.url && (
                                       <a
                                         href={src.url}

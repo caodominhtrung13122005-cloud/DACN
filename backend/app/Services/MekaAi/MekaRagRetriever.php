@@ -528,6 +528,7 @@ class MekaRagRetriever
                 'verification_status' => (string) $chunk->verification_status,
                 'is_active' => (bool) $chunk->is_active,
                 'archived_at' => $chunk->archived_at?->toIso8601String(),
+                'content_verified' => $chunk->isContentVerified(),
             ];
         }
 
