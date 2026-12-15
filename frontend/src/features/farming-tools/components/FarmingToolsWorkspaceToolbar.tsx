@@ -84,7 +84,7 @@ export function FarmingToolsWorkspaceToolbar({
   return (
     <header
       aria-label="Thanh chuyển công cụ và tóm tắt phiên làm việc"
-      className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 pb-1"
+      className="farming-tools-no-print flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 pb-1"
     >
       <div className="flex flex-wrap items-center gap-2 min-w-0">
         <button
@@ -116,19 +116,19 @@ export function FarmingToolsWorkspaceToolbar({
               data-testid={`tool-tab-${item.key}`}
               aria-current={isActive ? 'page' : undefined}
               onClick={() => onSelectTool(item.key)}
-              className={`min-h-[50px] px-2 sm:px-3.5 py-1.5 rounded-xl border text-center sm:text-left flex flex-col items-center sm:items-start justify-center min-w-0 transition-colors cursor-pointer ${
+              className={`min-h-[54px] px-1.5 sm:px-3.5 py-1.5 rounded-xl border text-center sm:text-left flex flex-col items-center sm:items-start justify-center min-w-0 transition-colors cursor-pointer ${
                 isActive
                   ? 'bg-[#166534] border-[#166534] text-white shadow-[0_2px_8px_rgba(22,101,52,0.18)]'
                   : 'bg-white border-[#DCEAE1] text-[#334155] hover:bg-[#F3FAF6] hover:border-[#087F5B]/50 hover:text-[#063D2C]'
               }`}
             >
-              <span className="text-[12.5px] sm:text-sm font-bold leading-tight whitespace-nowrap">
+              <span className="text-[13px] sm:text-sm font-bold leading-tight whitespace-nowrap">
                 {item.label}
               </span>
               {status.text && (
                 <span
                   data-testid={`tool-tab-status-${item.key}`}
-                  className={`mt-0.5 inline-flex items-center gap-1 text-[10.5px] sm:text-[11.5px] font-medium leading-tight max-w-full ${getToneTextClass(
+                  className={`mt-0.5 inline-flex items-center gap-1 text-[12px] sm:text-[12.5px] font-medium leading-tight max-w-full ${getToneTextClass(
                     status.tone,
                     isActive
                   )}`}

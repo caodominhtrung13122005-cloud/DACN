@@ -238,3 +238,63 @@ html[data-reduced-motion='true'] [data-aos] {
     font-size: 10px;
   }
 }
+
+/* GĐ4.1 Clean Print / Save PDF Layout for /farming-tools Printable Modules */
+.farming-tools-print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm 12mm;
+  }
+
+  body:has(.farming-tools-printable) {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body:has(.farming-tools-printable) header,
+  body:has(.farming-tools-printable) footer,
+  body:has(.farming-tools-printable) #main-content ~ *,
+  body:has(.farming-tools-printable) .farming-tools-no-print {
+    display: none !important;
+  }
+
+  body:has(.farming-tools-printable) #main-content,
+  body:has(.farming-tools-printable) #main-content > div {
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: auto !important;
+  }
+
+  body:has(.farming-tools-printable) .farming-tools-print-only {
+    display: block !important;
+  }
+
+  body:has(.farming-tools-printable) .farming-tools-print-grid {
+    display: block !important;
+  }
+
+  body:has(.farming-tools-printable) .farming-tools-print-sheet {
+    width: 100% !important;
+    max-width: none !important;
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+    padding: 16px !important;
+  }
+
+  body:has(.farming-tools-printable) .farming-tools-print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  body:has(.farming-tools-printable) .farming-tools-print-svg-wrap {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+}

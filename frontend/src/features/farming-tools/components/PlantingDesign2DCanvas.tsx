@@ -595,14 +595,14 @@ export function PlantingDesign2DCanvas({
         </div>
 
         {(isOrchardReady || isRiceReady) && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="farming-tools-no-print flex flex-wrap items-center gap-2">
             <div className="inline-flex items-center gap-1 rounded-xl border border-[#DCEAE1] bg-[#F8FBF9] p-1">
               <button
                 type="button"
                 onClick={handleZoomOut}
                 disabled={zoom <= MIN_ZOOM}
                 aria-label="Thu nhỏ sơ đồ"
-                className="w-9 h-9 rounded-lg text-[#1E293B] hover:bg-white disabled:opacity-40 inline-flex items-center justify-center cursor-pointer"
+                className="w-10 h-10 rounded-lg text-[#1E293B] hover:bg-white disabled:opacity-40 inline-flex items-center justify-center cursor-pointer"
               >
                 <ZoomOut className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -614,7 +614,7 @@ export function PlantingDesign2DCanvas({
                 onClick={handleZoomIn}
                 disabled={zoom >= MAX_ZOOM}
                 aria-label="Phóng to sơ đồ"
-                className="w-9 h-9 rounded-lg text-[#1E293B] hover:bg-white disabled:opacity-40 inline-flex items-center justify-center cursor-pointer"
+                className="w-10 h-10 rounded-lg text-[#1E293B] hover:bg-white disabled:opacity-40 inline-flex items-center justify-center cursor-pointer"
               >
                 <ZoomIn className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -622,8 +622,8 @@ export function PlantingDesign2DCanvas({
                 type="button"
                 onClick={handleZoomReset}
                 aria-label="Khôi phục góc nhìn mặc định"
-                title="Khôi phục góc nhìn"
-                className="w-9 h-9 rounded-lg text-[#1E293B] hover:bg-white inline-flex items-center justify-center cursor-pointer"
+                title="Khôi phục góc nhìn 100%"
+                className="w-10 h-10 rounded-lg text-[#1E293B] hover:bg-white inline-flex items-center justify-center cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -633,10 +633,10 @@ export function PlantingDesign2DCanvas({
               type="button"
               id="open-svg-fullscreen-btn"
               onClick={() => setIsFullscreen(true)}
-              className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#166534] bg-[#F3FAF5] hover:bg-[#ECF8F0] text-[#063D2C] text-sm font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="min-h-[46px] px-4 py-2 rounded-xl border border-[#166534] bg-[#ECF8F0] hover:bg-[#DCFCE7] text-[#063D2C] text-[14.5px] font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              <Maximize2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Toàn màn hình</span>
+              <Maximize2 className="w-4 h-4 text-[#166534] shrink-0" aria-hidden="true" />
+              <span>Xem toàn màn hình</span>
             </button>
           </div>
         )}
@@ -702,7 +702,7 @@ export function PlantingDesign2DCanvas({
         </div>
       ) : (
         <div className="rounded-2xl border border-[#CFE7D7] bg-[#F8FBF9] p-3 sm:p-4 space-y-3">
-          <div className="overflow-auto max-h-[460px] rounded-xl bg-white p-2">
+          <div className="farming-tools-print-svg-wrap overflow-auto max-h-[460px] rounded-xl bg-white p-2">
             {mode === 'orchard' ? renderOrchardSvg(zoom, 'inline') : renderRiceSvg(zoom)}
           </div>
           {renderLegend()}

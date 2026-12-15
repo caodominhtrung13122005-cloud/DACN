@@ -4,11 +4,12 @@ import {
   ArrowLeft,
   ArrowRight,
   ChevronDown,
+  Copy,
   HelpCircle,
+  LayoutGrid,
   MapPin,
-  Minus,
-  Plus,
-  Sparkles,
+  Printer,
+  SlidersHorizontal,
   X,
 } from 'lucide-react'
 import { useToast } from '../../../components/ui'
@@ -228,6 +229,50 @@ export function PlantingDesignModule({
     [effectiveAreaSqmForPrefill]
   )
 
+  const layoutAreaConversion = useMemo(() => {
+    if (!layoutOutcome.metrics) return null
+    const outcome = evaluateSouthernArea(String(layoutOutcome.metrics.totalAreaSqm), 'm2')
+    return outcome.status === 'valid' ? outcome.data : null
+  }, [layoutOutcome.metrics])
+
+  const layoutAllocation = useMemo(() => {
+    const m = layoutOutcome.metrics
+    if (!m || m.totalAreaSqm <= 0) return null
+    const plantablePct = Math.max(0, Math.min(100, (m.plantableAreaSqm / m.totalAreaSqm) * 100))
+    const nonPlantablePct = Math.max(0, 100 - plantablePct)
+    return {
+      totalAreaSqm: m.totalAreaSqm,
+      plantableAreaSqm: m.plantableAreaSqm,
+      nonPlantableAreaSqm: m.nonPlantableAreaSqm,
+      plantablePct,
+      nonPlantablePct,
+    }
+  }, [layoutOutcome.metrics])
+
+  const riceAllocation = useMemo(() => {
+    if (
+      areaOutcome.status !== 'valid' ||
+      !areaOutcome.data ||
+      riceOutcome.status !== 'valid' ||
+      !riceOutcome.data ||
+      areaOutcome.data.sqm <= 0
+    ) {
+      return null
+    }
+    const totalAreaSqm = areaOutcome.data.sqm
+    const plantableAreaSqm = riceOutcome.data.effectiveAreaSqm
+    const nonPlantableAreaSqm = Math.max(0, totalAreaSqm - plantableAreaSqm)
+    const plantablePct = Math.max(0, Math.min(100, (plantableAreaSqm / totalAreaSqm) * 100))
+    const nonPlantablePct = Math.max(0, 100 - plantablePct)
+    return {
+      totalAreaSqm,
+      plantableAreaSqm,
+      nonPlantableAreaSqm,
+      plantablePct,
+      nonPlantablePct,
+    }
+  }, [areaOutcome, riceOutcome])
+
   const areaErrorText = areaOutcome.status === 'invalid_input' ? areaOutcome.errorMessage : null
   const subMode: DesignSubMode = workspace.designSubMode
   const isRice = workspace.calculationMethod === 'rice_kg_ha'
@@ -236,6 +281,17 @@ export function PlantingDesignModule({
   const hasMissingSpacing =
     isRowSpacing &&
     (workspace.rowSpacingM.trim() === '' || workspace.plantSpacingM.trim() === '')
+  const spacingIsFromSource =
+    workspace.spacingOrigin === 'verified_source' && workspace.fieldAvailability.hasVerifiedSpacing
+  const bedCanalIsFromSource =
+    workspace.spacingOrigin === 'verified_source' && workspace.fieldAvailability.hasVerifiedBedOrCanal
+  const [printDateVi] = useState<string>(() =>
+    new Intl.DateTimeFormat('vi-VN', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).format(new Date())
+  )
 
   const handleGoToCreateArea = () => {
     if (!isFarmer || !prefillParams) return
@@ -272,24 +328,217 @@ export function PlantingDesignModule({
     window.print()
   }
 
+  const renderConversionStrip = (
+    data: { ha: number; sqm: number; congLon: number; congNho: number },
+    title = 'Quy đổi diện tích khu đất'
+  ) => (
+    <div className="farming-tools-print-avoid-break space-y-2">
+      <div className="text-[13px] font-bold text-[#334155]">{title}</div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div className="p-3 rounded-xl bg-[#F8FAF9] border border-[#DCEAE1]">
+          <div className="text-[12.5px] font-medium text-[#475569]">Hecta</div>
+          <div className="text-[15px] font-bold text-[#0F172A] tabular-nums mt-0.5">
+            {formatAreaValueVi(data.ha, 'ha')} ha
+          </div>
+        </div>
+        <div className="p-3 rounded-xl bg-[#F8FAF9] border border-[#DCEAE1]">
+          <div className="text-[12.5px] font-medium text-[#475569]">Mét vuông</div>
+          <div className="text-[15px] font-bold text-[#0F172A] tabular-nums mt-0.5">
+            {formatAreaValueVi(data.sqm, 'm2')} m²
+          </div>
+        </div>
+        <div className="p-3 rounded-xl bg-[#F8FAF9] border border-[#DCEAE1]">
+          <div className="text-[12.5px] font-medium text-[#475569]">Công lớn (1.296 m²)</div>
+          <div className="text-[15px] font-bold text-[#0F172A] tabular-nums mt-0.5">
+            {formatAreaValueVi(data.congLon, 'cong_lon')}
+          </div>
+        </div>
+        <div className="p-3 rounded-xl bg-[#F8FAF9] border border-[#DCEAE1]">
+          <div className="text-[12.5px] font-medium text-[#475569]">Công nhỏ (1.000 m²)</div>
+          <div className="text-[15px] font-bold text-[#0F172A] tabular-nums mt-0.5">
+            {formatAreaValueVi(data.congNho, 'cong_nho')}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+
+  const renderAllocationBlock = (
+    alloc: {
+      totalAreaSqm: number
+      plantableAreaSqm: number
+      nonPlantableAreaSqm: number
+      plantablePct: number
+      nonPlantablePct: number
+    },
+    usableLabel: string,
+    nonUsableLabel: string,
+    totalSubLabel?: string
+  ) => (
+    <div
+      data-testid="design-area-allocation"
+      className="farming-tools-print-avoid-break rounded-xl border border-[#DCEAE1] bg-[#F8FBF9] p-4 space-y-3"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[13.5px] font-bold text-[#063D2C]">Phân bổ diện tích sử dụng</span>
+        <span className="text-[12.5px] font-semibold text-[#475569] tabular-nums">
+          Trồng {formatViNumber(alloc.plantablePct, 1)}% · Mương/lối đi{' '}
+          {formatViNumber(alloc.nonPlantablePct, 1)}%
+        </span>
+      </div>
+
+      {/* Real Proportional Allocation Bar */}
+      <div
+        className="w-full h-3 rounded-full overflow-hidden bg-[#E2E8F0] flex"
+        role="img"
+        aria-label={`Phân bổ diện tích: ${formatViNumber(alloc.plantablePct, 1)}% trồng cây, ${formatViNumber(alloc.nonPlantablePct, 1)}% mương và lối đi`}
+      >
+        <div
+          className="h-full bg-[#166534] transition-[width] duration-200"
+          style={{ width: `${alloc.plantablePct}%` }}
+        />
+        <div
+          className="h-full bg-[#60A5FA] transition-[width] duration-200"
+          style={{ width: `${alloc.nonPlantablePct}%` }}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div className="rounded-xl bg-white border border-[#DCEAE1] p-3">
+          <div className="text-[12.5px] font-medium text-[#475569]">Tổng diện tích đất</div>
+          <div className="text-[16px] font-extrabold text-[#0F172A] tabular-nums mt-0.5">
+            {formatAreaValueVi(alloc.totalAreaSqm, 'm2')} m²
+          </div>
+          {totalSubLabel && (
+            <div className="text-[12.5px] text-[#64748B] tabular-nums mt-0.5">{totalSubLabel}</div>
+          )}
+        </div>
+
+        <div className="rounded-xl bg-white border border-[#B7DEC4] p-3">
+          <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#14532D]">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#166534] shrink-0" aria-hidden="true" />
+            <span>{usableLabel}</span>
+          </div>
+          <div className="text-[16px] font-extrabold text-[#166534] tabular-nums mt-0.5">
+            {formatAreaValueVi(alloc.plantableAreaSqm, 'm2')} m²
+          </div>
+          <div className="text-[12.5px] font-semibold text-[#166534] tabular-nums mt-0.5">
+            Chiếm {formatViNumber(alloc.plantablePct, 1)}%
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-white border border-[#BFDBFE] p-3">
+          <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#1E3A8A]">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#60A5FA] shrink-0" aria-hidden="true" />
+            <span>{nonUsableLabel}</span>
+          </div>
+          <div className="text-[16px] font-extrabold text-[#1E3A8A] tabular-nums mt-0.5">
+            {formatAreaValueVi(alloc.nonPlantableAreaSqm, 'm2')} m²
+          </div>
+          <div className="text-[12.5px] font-semibold text-[#1D4ED8] tabular-nums mt-0.5">
+            Chiếm {formatViNumber(alloc.nonPlantablePct, 1)}%
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+
   return (
-    <div className="space-y-5">
+    <div className="farming-tools-printable space-y-5">
+      {/* Print-Only Header & Input Parameters Summary Sheet */}
+      <section
+        aria-label="Thông tin phiếu in thiết kế vùng trồng"
+        className="farming-tools-print-only rounded-xl border border-[#CBD5E1] p-4 space-y-3 bg-white"
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-[#E2E8F0] pb-2.5">
+          <div>
+            <div className="text-[12px] font-bold uppercase tracking-wider text-[#166534]">
+              MEKAGREEN · Phiếu thiết kế vùng trồng
+            </div>
+            <h2 className="font-heading font-extrabold text-[22px] text-[#063D2C] mt-0.5">
+              {workspace.cropName}
+              {workspace.activeAreaName ? ` — ${workspace.activeAreaName}` : ''}
+            </h2>
+          </div>
+          <div className="text-right text-[12.5px] text-[#475569] tabular-nums">
+            <div>Ngày in: {printDateVi}</div>
+            <div>
+              {isRice
+                ? 'Chế độ: Lúa nước (kg/ha)'
+                : isAreaOnly
+                  ? 'Chế độ: Quy đổi diện tích'
+                  : subMode === 'layout'
+                    ? 'Chế độ: Bố trí liếp & mương (2D)'
+                    : 'Chế độ: Ước tính nhanh'}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-[13px] text-[#334155]">
+          <div>
+            <strong>Diện tích nhập:</strong> {workspace.areaInput || '—'}{' '}
+            {AREA_UNIT_LABELS[workspace.areaUnit].shortLabel}{' '}
+            <span className="text-[#64748B]">(Người dùng nhập)</span>
+          </div>
+          <div>
+            <strong>Giống dự phòng:</strong> {workspace.reservePercent || '0'}%
+          </div>
+          {isRowSpacing && (
+            <>
+              <div>
+                <strong>Khoảng cách trồng:</strong> Hàng {workspace.rowSpacingM || '—'} m × Cây{' '}
+                {workspace.plantSpacingM || '—'} m{' '}
+                <span className="text-[#64748B]">
+                  ({spacingIsFromSource ? 'Dữ liệu tham chiếu' : 'Người dùng nhập'})
+                </span>
+              </div>
+              {subMode === 'layout' && (
+                <>
+                  <div>
+                    <strong>Kích thước đất:</strong> Dài {workspace.lengthM || '—'} m × Rộng{' '}
+                    {workspace.widthM || '—'} m
+                  </div>
+                  <div>
+                    <strong>Liếp / Mương / Lối đi:</strong> {workspace.bedWidthM || '0'} m /{' '}
+                    {workspace.canalWidthM || '0'} m / {workspace.pathWidthM || '0'} m
+                  </div>
+                  <div>
+                    <strong>Kiểu bố trí:</strong>{' '}
+                    {workspace.pattern === 'staggered' ? 'So le (nanh sấu)' : 'Hàng thẳng'}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+          {isRice && (
+            <>
+              <div>
+                <strong>Lượng lúa giống:</strong> {workspace.riceRateKgHa || '—'} kg/ha
+              </div>
+              <div>
+                <strong>Trừ bờ, mương:</strong> {workspace.riceCanalLossPercent || '0'}%
+              </div>
+            </>
+          )}
+        </div>
+      </section>
+
       {/* Page Title Row + "? Hướng dẫn" button */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="farming-tools-no-print flex items-start justify-between gap-4">
         <div>
           <h1 className="font-heading font-extrabold text-[26px] sm:text-[30px] text-[#063D2C] leading-tight tracking-tight">
             {isRice
-              ? 'Tính lượng lúa giống'
+              ? 'Thiết kế vùng trồng — Lúa nước'
               : isAreaOnly
                 ? 'Quy đổi diện tích đất trồng'
-                : 'Tính số cây giống'}
+                : 'Thiết kế vùng trồng'}
           </h1>
-          <p className="text-[15px] text-[#64748B] mt-1">
+          <p className="text-[15px] text-[#475569] mt-1">
             {isRice
-              ? 'Nhập diện tích ruộng và lượng lúa giống gieo sạ.'
+              ? 'Nhập diện tích ruộng, tỷ lệ bờ mương và lượng lúa giống gieo sạ.'
               : isAreaOnly
-                ? 'Quy đổi nhanh sang ha, m², công lớn và công nhỏ.'
-                : 'Nhập diện tích và khoảng cách trồng.'}
+                ? 'Quy đổi nhanh sang ha, m², công lớn (1.296 m²) và công nhỏ (1.000 m²).'
+                : 'Ước tính nhanh số cây giống hoặc bố trí liếp, mương và xem sơ đồ 2D đúng tỷ lệ.'}
           </p>
         </div>
 
@@ -297,7 +546,7 @@ export function PlantingDesignModule({
           type="button"
           id="open-design-guide-btn"
           onClick={() => setIsGuideOpen(true)}
-          className="min-h-[42px] px-3.5 py-2 rounded-lg border border-[#DCEAE1] bg-white hover:bg-[#F4FAF6] text-[#334155] text-sm font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+          className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DCEAE1] bg-white hover:bg-[#F4FAF6] text-[#334155] text-sm font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
         >
           <HelpCircle className="w-4 h-4 text-[#64748B] shrink-0" aria-hidden="true" />
           <span>Hướng dẫn</span>
@@ -305,19 +554,99 @@ export function PlantingDesignModule({
       </div>
 
       {/* Cross-tool Soil & Water Alert (non-blocking) */}
-      <CrossToolConditionNotice
-        notice={overview.condition}
-        onGoToCondition={() => onNavigateTool('condition')}
-        onAskMekaAi={handleAskMekaAi}
-      />
+      <div className="farming-tools-no-print">
+        <CrossToolConditionNotice
+          notice={overview.condition}
+          onGoToCondition={() => onNavigateTool('condition')}
+          onAskMekaAi={handleAskMekaAi}
+        />
+      </div>
 
       {/* 2 Clean Side-by-Side White Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* LEFT CARD: Core Inputs */}
+      <div className="farming-tools-print-grid grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* LEFT CARD: Mode Switcher + Core Inputs */}
         <section
           aria-label="Nhập thông số trồng"
-          className="lg:col-span-5 bg-white rounded-2xl border border-[#E2ECE6] p-5 sm:p-6 space-y-4"
+          className="farming-tools-no-print lg:col-span-5 bg-white rounded-2xl border border-[#DCEAE1] shadow-[0_1px_3px_rgba(6,61,44,0.05)] p-5 sm:p-6 space-y-4"
         >
+          {/* Prominent 2-Mode Switcher for Spaced-Row Crops (Never hidden in accordion) */}
+          {isRowSpacing && (
+            <div className="space-y-1.5">
+              <span className="block text-[13.5px] font-bold text-[#063D2C]">
+                Chế độ thiết kế
+              </span>
+              <div
+                role="tablist"
+                aria-label="Chọn chế độ thiết kế vùng trồng"
+                className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#F4FAF6] border border-[#CFE7D7]"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  id="mode-quick-btn"
+                  aria-selected={subMode === 'quick'}
+                  onClick={() => onPatchDesign({ designSubMode: 'quick' })}
+                  className={`min-h-[54px] px-3 py-2 rounded-lg text-left transition-colors cursor-pointer flex items-start gap-2 ${
+                    subMode === 'quick'
+                      ? 'bg-[#166534] text-white shadow-xs'
+                      : 'bg-transparent text-[#334155] hover:bg-white/80'
+                  }`}
+                >
+                  <SlidersHorizontal
+                    className={`w-4 h-4 shrink-0 mt-0.5 ${
+                      subMode === 'quick' ? 'text-emerald-100' : 'text-[#166534]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-[14px] font-bold leading-tight">
+                      Ước tính nhanh
+                    </span>
+                    <span
+                      className={`block text-[12px] leading-snug mt-0.5 ${
+                        subMode === 'quick' ? 'text-emerald-100' : 'text-[#475569]'
+                      }`}
+                    >
+                      Diện tích &amp; mật độ
+                    </span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  id="open-2d-layout-btn"
+                  aria-selected={subMode === 'layout'}
+                  onClick={() => onPatchDesign({ designSubMode: 'layout' })}
+                  className={`min-h-[54px] px-3 py-2 rounded-lg text-left transition-colors cursor-pointer flex items-start gap-2 ${
+                    subMode === 'layout'
+                      ? 'bg-[#166534] text-white shadow-xs'
+                      : 'bg-transparent text-[#334155] hover:bg-white/80'
+                  }`}
+                >
+                  <LayoutGrid
+                    className={`w-4 h-4 shrink-0 mt-0.5 ${
+                      subMode === 'layout' ? 'text-emerald-100' : 'text-[#166534]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-[14px] font-bold leading-tight">
+                      Liếp &amp; mương (2D)
+                    </span>
+                    <span
+                      className={`block text-[12px] leading-snug mt-0.5 ${
+                        subMode === 'layout' ? 'text-emerald-100' : 'text-[#475569]'
+                      }`}
+                    >
+                      Sơ đồ đúng tỷ lệ
+                    </span>
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {isFarmer && farmerAreas.length > 0 && (
             <div className="space-y-1.5">
               <label
@@ -331,7 +660,7 @@ export function PlantingDesignModule({
                 id="planting-farmer-area"
                 value={selectedFarmerAreaId}
                 onChange={(e) => handleLoadFarmerArea(e.target.value)}
-                className="w-full h-11 px-3 text-sm font-medium bg-[#FAFCFB] border border-[#CBD5E1] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#15803D]"
+                className="w-full h-12 px-3 text-sm font-medium bg-[#FAFCFB] border border-[#CBD5E1] rounded-xl text-[#0F172A] focus:outline-none focus:border-[#15803D]"
               >
                 <option value="">-- Nhập thủ công --</option>
                 {farmerAreas.map((area) => (
@@ -345,17 +674,28 @@ export function PlantingDesignModule({
 
           {/* 1. Crop Selector */}
           <div className="space-y-1.5">
-            <span className="block text-sm font-semibold text-[#334155]">Cây trồng</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="block text-sm font-semibold text-[#334155]">Cây trồng</span>
+              <span
+                className={`inline-flex px-2 py-0.5 rounded-full text-[12px] font-semibold ${
+                  workspace.hasVerifiedProfile
+                    ? 'bg-[#DCFCE7] text-[#166534]'
+                    : 'bg-[#FEF3C7] text-[#92400E]'
+                }`}
+              >
+                {workspace.hasVerifiedProfile ? 'Hồ sơ chuẩn' : 'Cây tham chiếu'}
+              </span>
+            </div>
             <button
               type="button"
               id="open-crop-picker-btn"
               onClick={onOpenCropPicker}
-              className="w-full h-12 px-3.5 rounded-lg border border-[#CBD5E1] bg-white hover:border-[#166534] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+              className="w-full h-12 px-3.5 rounded-xl border border-[#CBD5E1] bg-white hover:border-[#166534] flex items-center justify-between gap-2 transition-colors cursor-pointer"
             >
               <span className="font-bold text-base text-[#0F172A] truncate">
                 {workspace.cropName}
               </span>
-              <span className="text-sm font-medium text-[#475569] inline-flex items-center gap-1 shrink-0">
+              <span className="text-sm font-semibold text-[#14532D] inline-flex items-center gap-1 shrink-0">
                 <span>Đổi cây</span>
                 <ChevronDown className="w-4 h-4" aria-hidden="true" />
               </span>
@@ -364,9 +704,14 @@ export function PlantingDesignModule({
 
           {/* 2. Area & Unit */}
           <div className="space-y-1.5">
-            <label htmlFor="design-area-input" className="block text-sm font-semibold text-[#334155]">
-              Diện tích đất
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="design-area-input" className="block text-sm font-semibold text-[#334155]">
+                Diện tích đất
+              </label>
+              <span className="inline-flex px-2 py-0.5 rounded-full bg-[#F1F5F9] text-[#475569] text-[12px] font-semibold">
+                Người dùng nhập
+              </span>
+            </div>
             <div className="grid grid-cols-12 gap-2.5">
               <input
                 id="design-area-input"
@@ -375,7 +720,7 @@ export function PlantingDesignModule({
                 value={workspace.areaInput}
                 onChange={(e) => onUpdateArea(e.target.value, workspace.areaUnit)}
                 placeholder="VD: 2400"
-                className={`col-span-7 h-12 px-3.5 text-base font-bold bg-white border rounded-lg text-[#0F172A] tabular-nums focus:outline-none focus:ring-2 ${
+                className={`col-span-7 h-12 px-3.5 text-base font-bold bg-white border rounded-xl text-[#0F172A] tabular-nums focus:outline-none focus:ring-2 ${
                   areaErrorText
                     ? 'border-[#DC2626] focus:ring-[#DC2626]/20'
                     : 'border-[#CBD5E1] focus:border-[#15803D] focus:ring-[#15803D]/15'
@@ -386,7 +731,7 @@ export function PlantingDesignModule({
                 aria-label="Đơn vị diện tích"
                 value={workspace.areaUnit}
                 onChange={(e) => onSwitchAreaUnit(e.target.value as SouthernAreaUnit)}
-                className="col-span-5 h-12 px-2.5 text-sm font-semibold bg-white border border-[#CBD5E1] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#15803D]"
+                className="col-span-5 h-12 px-2.5 text-sm font-semibold bg-white border border-[#CBD5E1] rounded-xl text-[#0F172A] focus:outline-none focus:border-[#15803D]"
               >
                 {(Object.keys(AREA_UNIT_LABELS) as SouthernAreaUnit[]).map((unitKey) => (
                   <option key={unitKey} value={unitKey}>
@@ -406,58 +751,92 @@ export function PlantingDesignModule({
           {isRowSpacing && (
             <>
               {hasMissingSpacing && (
-                <p className="text-sm text-[#92400E] bg-[#FFFBEB] border border-[#FCD34D] rounded-lg px-3 py-2">
+                <p className="text-sm text-[#92400E] bg-[#FFFBEB] border border-[#FCD34D] rounded-xl px-3.5 py-2.5">
                   {workspace.cropName} chưa có khoảng cách gợi ý — hãy tự nhập theo thực tế vườn.
                 </p>
               )}
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label htmlFor="design-row-spacing" className="block text-sm font-semibold text-[#334155]">
-                    Hàng cách hàng (m)
-                  </label>
-                  <input
-                    id="design-row-spacing"
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="VD: 5"
-                    value={workspace.rowSpacingM}
-                    onChange={(e) => onPatchDesign({ rowSpacingM: e.target.value })}
-                    className={`w-full h-12 px-3.5 text-base font-bold bg-white border rounded-lg text-[#0F172A] tabular-nums focus:outline-none focus:ring-2 ${
-                      (subMode === 'layout' ? layoutOutcome.errors.rowSpacingM : quickOutcome.errors.rowSpacingM)
-                        ? 'border-[#DC2626] focus:ring-[#DC2626]/20'
-                        : 'border-[#CBD5E1] focus:border-[#15803D] focus:ring-[#15803D]/15'
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-[#334155]">Khoảng cách trồng</span>
+                  <span
+                    data-testid="design-spacing-origin-badge"
+                    className={`inline-flex px-2 py-0.5 rounded-full text-[12px] font-semibold ${
+                      spacingIsFromSource
+                        ? 'bg-[#DCFCE7] text-[#166534]'
+                        : 'bg-[#F1F5F9] text-[#475569]'
                     }`}
-                  />
-                  {(subMode === 'layout' ? layoutOutcome.errors.rowSpacingM : quickOutcome.errors.rowSpacingM) && (
-                    <p role="alert" className="text-xs font-medium text-[#B91C1C]">
-                      {subMode === 'layout' ? layoutOutcome.errors.rowSpacingM : quickOutcome.errors.rowSpacingM}
-                    </p>
-                  )}
+                  >
+                    {spacingIsFromSource ? 'Dữ liệu tham chiếu' : 'Người dùng nhập'}
+                  </span>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label htmlFor="design-plant-spacing" className="block text-sm font-semibold text-[#334155]">
-                    Cây cách cây (m)
-                  </label>
-                  <input
-                    id="design-plant-spacing"
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="VD: 4"
-                    value={workspace.plantSpacingM}
-                    onChange={(e) => onPatchDesign({ plantSpacingM: e.target.value })}
-                    className={`w-full h-12 px-3.5 text-base font-bold bg-white border rounded-lg text-[#0F172A] tabular-nums focus:outline-none focus:ring-2 ${
-                      (subMode === 'layout' ? layoutOutcome.errors.plantSpacingM : quickOutcome.errors.plantSpacingM)
-                        ? 'border-[#DC2626] focus:ring-[#DC2626]/20'
-                        : 'border-[#CBD5E1] focus:border-[#15803D] focus:ring-[#15803D]/15'
-                    }`}
-                  />
-                  {(subMode === 'layout' ? layoutOutcome.errors.plantSpacingM : quickOutcome.errors.plantSpacingM) && (
-                    <p role="alert" className="text-xs font-medium text-[#B91C1C]">
-                      {subMode === 'layout' ? layoutOutcome.errors.plantSpacingM : quickOutcome.errors.plantSpacingM}
-                    </p>
-                  )}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="design-row-spacing"
+                      className="block text-[13.5px] font-semibold text-[#334155]"
+                    >
+                      Hàng cách hàng (m)
+                    </label>
+                    <input
+                      id="design-row-spacing"
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="VD: 5"
+                      value={workspace.rowSpacingM}
+                      onChange={(e) => onPatchDesign({ rowSpacingM: e.target.value })}
+                      className={`w-full h-12 px-3.5 text-base font-bold bg-white border rounded-xl text-[#0F172A] tabular-nums focus:outline-none focus:ring-2 ${
+                        (subMode === 'layout'
+                          ? layoutOutcome.errors.rowSpacingM
+                          : quickOutcome.errors.rowSpacingM)
+                          ? 'border-[#DC2626] focus:ring-[#DC2626]/20'
+                          : 'border-[#CBD5E1] focus:border-[#15803D] focus:ring-[#15803D]/15'
+                      }`}
+                    />
+                    {(subMode === 'layout'
+                      ? layoutOutcome.errors.rowSpacingM
+                      : quickOutcome.errors.rowSpacingM) && (
+                      <p role="alert" className="text-xs font-medium text-[#B91C1C]">
+                        {subMode === 'layout'
+                          ? layoutOutcome.errors.rowSpacingM
+                          : quickOutcome.errors.rowSpacingM}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="design-plant-spacing"
+                      className="block text-[13.5px] font-semibold text-[#334155]"
+                    >
+                      Cây cách cây (m)
+                    </label>
+                    <input
+                      id="design-plant-spacing"
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="VD: 4"
+                      value={workspace.plantSpacingM}
+                      onChange={(e) => onPatchDesign({ plantSpacingM: e.target.value })}
+                      className={`w-full h-12 px-3.5 text-base font-bold bg-white border rounded-xl text-[#0F172A] tabular-nums focus:outline-none focus:ring-2 ${
+                        (subMode === 'layout'
+                          ? layoutOutcome.errors.plantSpacingM
+                          : quickOutcome.errors.plantSpacingM)
+                          ? 'border-[#DC2626] focus:ring-[#DC2626]/20'
+                          : 'border-[#CBD5E1] focus:border-[#15803D] focus:ring-[#15803D]/15'
+                      }`}
+                    />
+                    {(subMode === 'layout'
+                      ? layoutOutcome.errors.plantSpacingM
+                      : quickOutcome.errors.plantSpacingM) && (
+                      <p role="alert" className="text-xs font-medium text-[#B91C1C]">
+                        {subMode === 'layout'
+                          ? layoutOutcome.errors.plantSpacingM
+                          : quickOutcome.errors.plantSpacingM}
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -472,9 +851,9 @@ export function PlantingDesignModule({
                       key={preset}
                       type="button"
                       onClick={() => onPatchDesign({ reservePercent: preset })}
-                      className={`h-11 rounded-lg text-sm font-bold border transition-colors cursor-pointer ${
+                      className={`h-11 rounded-xl text-sm font-bold border transition-colors cursor-pointer ${
                         workspace.reservePercent === preset
-                          ? 'bg-[#ECF8F0] text-[#14532D] border-[#86C9A2]'
+                          ? 'bg-[#ECF8F0] text-[#14532D] border-[#166534]'
                           : 'bg-white text-[#334155] border-[#CBD5E1] hover:border-[#86C9A2]'
                       }`}
                     >
@@ -488,124 +867,129 @@ export function PlantingDesignModule({
                     aria-label="Phần trăm giống dự phòng tùy chỉnh"
                     value={workspace.reservePercent}
                     onChange={(e) => onPatchDesign({ reservePercent: e.target.value })}
-                    className="h-11 px-2 text-center text-sm font-bold bg-white border border-[#CBD5E1] rounded-lg text-[#0F172A] tabular-nums focus:outline-none focus:border-[#15803D]"
+                    className="h-11 px-2 text-center text-sm font-bold bg-white border border-[#CBD5E1] rounded-xl text-[#0F172A] tabular-nums focus:outline-none focus:border-[#15803D]"
                   />
                 </div>
               </div>
 
-              {/* Collapsible Accordion: "Bố trí vườn có liếp, mương   +" */}
-              <div className="pt-2 border-t border-[#E6EFE9]">
-                <button
-                  type="button"
-                  id="open-2d-layout-btn"
-                  aria-expanded={subMode === 'layout'}
-                  onClick={() =>
-                    onPatchDesign({ designSubMode: subMode === 'layout' ? 'quick' : 'layout' })
-                  }
-                  className="w-full min-h-[44px] flex items-center justify-between gap-2 text-[15px] font-semibold text-[#0F172A] hover:text-[#166534] transition-colors cursor-pointer"
+              {/* 2D Bed & Canal Inputs Panel (Directly visible whenever in `layout` mode) */}
+              {subMode === 'layout' && (
+                <div
+                  data-testid="design-2d-inputs-panel"
+                  className="rounded-xl border border-[#CFE7D7] bg-[#F8FBF9] p-4 space-y-3.5"
                 >
-                  <span>Bố trí vườn có liếp, mương</span>
-                  {subMode === 'layout' ? (
-                    <Minus className="w-4 h-4 text-[#475569] shrink-0" aria-hidden="true" />
-                  ) : (
-                    <Plus className="w-4 h-4 text-[#475569] shrink-0" aria-hidden="true" />
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[14px] font-bold text-[#063D2C]">
+                      Thông số bố trí liếp &amp; mương (2D)
+                    </span>
+                    <span
+                      className={`inline-flex px-2 py-0.5 rounded-full text-[12px] font-semibold ${
+                        bedCanalIsFromSource
+                          ? 'bg-[#DCFCE7] text-[#166534]'
+                          : 'bg-white border border-[#CBD5E1] text-[#475569]'
+                      }`}
+                    >
+                      {bedCanalIsFromSource ? 'Gợi ý tham chiếu' : 'Người dùng nhập'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label htmlFor="design-length-m" className="block text-[13.5px] font-semibold text-[#334155]">
+                        Chiều dài đất (m)
+                      </label>
+                      <input
+                        id="design-length-m"
+                        type="text"
+                        inputMode="decimal"
+                        value={workspace.lengthM}
+                        onChange={(e) => onUpdateDimensions(e.target.value, workspace.widthM)}
+                        className={`w-full h-12 px-3 text-base font-bold bg-white border rounded-xl tabular-nums focus:outline-none ${
+                          layoutOutcome.errors.lengthM
+                            ? 'border-[#DC2626]'
+                            : 'border-[#CBD5E1] focus:border-[#15803D]'
+                        }`}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="design-width-m" className="block text-[13.5px] font-semibold text-[#334155]">
+                        Chiều rộng đất (m)
+                      </label>
+                      <input
+                        id="design-width-m"
+                        type="text"
+                        inputMode="decimal"
+                        value={workspace.widthM}
+                        onChange={(e) => onUpdateDimensions(workspace.lengthM, e.target.value)}
+                        className={`w-full h-12 px-3 text-base font-bold bg-white border rounded-xl tabular-nums focus:outline-none ${
+                          layoutOutcome.errors.widthM
+                            ? 'border-[#DC2626]'
+                            : 'border-[#CBD5E1] focus:border-[#15803D]'
+                        }`}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div className="space-y-1">
+                      <label htmlFor="design-bed-width" className="block text-[13.5px] font-semibold text-[#334155]">
+                        Liếp (m)
+                      </label>
+                      <input
+                        id="design-bed-width"
+                        type="text"
+                        inputMode="decimal"
+                        value={workspace.bedWidthM}
+                        onChange={(e) => onPatchDesign({ bedWidthM: e.target.value })}
+                        className="w-full h-12 px-3 text-base font-bold bg-white border border-[#CBD5E1] rounded-xl tabular-nums focus:outline-none focus:border-[#15803D]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="design-canal-width" className="block text-[13.5px] font-semibold text-[#334155]">
+                        Mương (m)
+                      </label>
+                      <input
+                        id="design-canal-width"
+                        type="text"
+                        inputMode="decimal"
+                        value={workspace.canalWidthM}
+                        onChange={(e) => onPatchDesign({ canalWidthM: e.target.value })}
+                        className="w-full h-12 px-3 text-base font-bold bg-white border border-[#CBD5E1] rounded-xl tabular-nums focus:outline-none focus:border-[#15803D]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="design-path-width" className="block text-[13.5px] font-semibold text-[#334155]">
+                        Lối đi (m)
+                      </label>
+                      <input
+                        id="design-path-width"
+                        type="text"
+                        inputMode="decimal"
+                        value={workspace.pathWidthM}
+                        onChange={(e) => onPatchDesign({ pathWidthM: e.target.value })}
+                        className="w-full h-12 px-3 text-base font-bold bg-white border border-[#CBD5E1] rounded-xl tabular-nums focus:outline-none focus:border-[#15803D]"
+                      />
+                    </div>
+                  </div>
+
+                  {(layoutOutcome.errors.lengthM ||
+                    layoutOutcome.errors.widthM ||
+                    layoutOutcome.errors.bedWidthM ||
+                    layoutOutcome.errors.canalWidthM ||
+                    layoutOutcome.errors.pathWidthM) && (
+                    <p role="alert" className="text-[13px] font-medium text-[#B91C1C]">
+                      {layoutOutcome.errors.lengthM ||
+                        layoutOutcome.errors.widthM ||
+                        layoutOutcome.errors.bedWidthM ||
+                        layoutOutcome.errors.canalWidthM ||
+                        layoutOutcome.errors.pathWidthM}
+                    </p>
                   )}
-                </button>
 
-                {subMode === 'layout' && (
-                  <div className="pt-3 space-y-3">
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label htmlFor="design-length-m" className="block text-sm font-semibold text-[#334155]">
-                          Chiều dài đất (m)
-                        </label>
-                        <input
-                          id="design-length-m"
-                          type="text"
-                          inputMode="decimal"
-                          value={workspace.lengthM}
-                          onChange={(e) => onUpdateDimensions(e.target.value, workspace.widthM)}
-                          className={`w-full h-11 px-3 text-base font-bold bg-white border rounded-lg tabular-nums focus:outline-none ${
-                            layoutOutcome.errors.lengthM
-                              ? 'border-[#DC2626]'
-                              : 'border-[#CBD5E1] focus:border-[#15803D]'
-                          }`}
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label htmlFor="design-width-m" className="block text-sm font-semibold text-[#334155]">
-                          Chiều rộng đất (m)
-                        </label>
-                        <input
-                          id="design-width-m"
-                          type="text"
-                          inputMode="decimal"
-                          value={workspace.widthM}
-                          onChange={(e) => onUpdateDimensions(workspace.lengthM, e.target.value)}
-                          className={`w-full h-11 px-3 text-base font-bold bg-white border rounded-lg tabular-nums focus:outline-none ${
-                            layoutOutcome.errors.widthM
-                              ? 'border-[#DC2626]'
-                              : 'border-[#CBD5E1] focus:border-[#15803D]'
-                          }`}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-2.5">
-                      <div className="space-y-1">
-                        <label htmlFor="design-bed-width" className="block text-sm font-semibold text-[#334155]">
-                          Liếp (m)
-                        </label>
-                        <input
-                          id="design-bed-width"
-                          type="text"
-                          inputMode="decimal"
-                          value={workspace.bedWidthM}
-                          onChange={(e) => onPatchDesign({ bedWidthM: e.target.value })}
-                          className="w-full h-11 px-3 text-base font-bold bg-white border border-[#CBD5E1] rounded-lg tabular-nums focus:outline-none focus:border-[#15803D]"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label htmlFor="design-canal-width" className="block text-sm font-semibold text-[#334155]">
-                          Mương (m)
-                        </label>
-                        <input
-                          id="design-canal-width"
-                          type="text"
-                          inputMode="decimal"
-                          value={workspace.canalWidthM}
-                          onChange={(e) => onPatchDesign({ canalWidthM: e.target.value })}
-                          className="w-full h-11 px-3 text-base font-bold bg-white border border-[#CBD5E1] rounded-lg tabular-nums focus:outline-none focus:border-[#15803D]"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label htmlFor="design-path-width" className="block text-sm font-semibold text-[#334155]">
-                          Lối đi (m)
-                        </label>
-                        <input
-                          id="design-path-width"
-                          type="text"
-                          inputMode="decimal"
-                          value={workspace.pathWidthM}
-                          onChange={(e) => onPatchDesign({ pathWidthM: e.target.value })}
-                          className="w-full h-11 px-3 text-base font-bold bg-white border border-[#CBD5E1] rounded-lg tabular-nums focus:outline-none focus:border-[#15803D]"
-                        />
-                      </div>
-                    </div>
-                    {(layoutOutcome.errors.lengthM ||
-                      layoutOutcome.errors.widthM ||
-                      layoutOutcome.errors.bedWidthM ||
-                      layoutOutcome.errors.canalWidthM ||
-                      layoutOutcome.errors.pathWidthM) && (
-                      <p role="alert" className="text-xs font-medium text-[#B91C1C]">
-                        {layoutOutcome.errors.lengthM ||
-                          layoutOutcome.errors.widthM ||
-                          layoutOutcome.errors.bedWidthM ||
-                          layoutOutcome.errors.canalWidthM ||
-                          layoutOutcome.errors.pathWidthM}
-                      </p>
-                    )}
-
+                  <div className="space-y-1.5">
+                    <span className="block text-[13.5px] font-semibold text-[#334155]">
+                      Kiểu bố trí hàng cây
+                    </span>
                     <div className="grid grid-cols-2 gap-2.5">
                       {(
                         [
@@ -617,9 +1001,9 @@ export function PlantingDesignModule({
                           key={opt.key}
                           type="button"
                           onClick={() => onPatchDesign({ pattern: opt.key })}
-                          className={`h-10 rounded-lg text-sm font-semibold border transition-colors cursor-pointer ${
+                          className={`min-h-[44px] rounded-xl text-sm font-bold border transition-colors cursor-pointer ${
                             workspace.pattern === opt.key
-                              ? 'bg-[#ECF8F0] border-[#86C9A2] text-[#14532D]'
+                              ? 'bg-[#ECF8F0] border-[#166534] text-[#063D2C]'
                               : 'bg-white border-[#CBD5E1] text-[#334155] hover:border-[#86C9A2]'
                           }`}
                         >
@@ -628,8 +1012,8 @@ export function PlantingDesignModule({
                       ))}
                     </div>
                   </div>
-                )}
-              </div>
+                </div>
+              )}
             </>
           )}
 
@@ -646,7 +1030,7 @@ export function PlantingDesignModule({
                   inputMode="decimal"
                   value={workspace.riceRateKgHa}
                   onChange={(e) => onPatchDesign({ riceRateKgHa: e.target.value })}
-                  className="w-full h-12 px-3.5 text-base font-bold bg-white border border-[#CBD5E1] rounded-lg tabular-nums focus:outline-none focus:border-[#15803D]"
+                  className="w-full h-12 px-3.5 text-base font-bold bg-white border border-[#CBD5E1] rounded-xl tabular-nums focus:outline-none focus:border-[#15803D]"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -660,7 +1044,7 @@ export function PlantingDesignModule({
                     inputMode="decimal"
                     value={workspace.riceCanalLossPercent}
                     onChange={(e) => onPatchDesign({ riceCanalLossPercent: e.target.value })}
-                    className="w-full h-12 px-3.5 text-base font-bold bg-white border border-[#CBD5E1] rounded-lg tabular-nums focus:outline-none focus:border-[#15803D]"
+                    className="w-full h-12 px-3.5 text-base font-bold bg-white border border-[#CBD5E1] rounded-xl tabular-nums focus:outline-none focus:border-[#15803D]"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -673,7 +1057,7 @@ export function PlantingDesignModule({
                     inputMode="decimal"
                     value={workspace.reservePercent}
                     onChange={(e) => onPatchDesign({ reservePercent: e.target.value })}
-                    className="w-full h-12 px-3.5 text-base font-bold bg-white border border-[#CBD5E1] rounded-lg tabular-nums focus:outline-none focus:border-[#15803D]"
+                    className="w-full h-12 px-3.5 text-base font-bold bg-white border border-[#CBD5E1] rounded-xl tabular-nums focus:outline-none focus:border-[#15803D]"
                   />
                 </div>
               </div>
@@ -682,24 +1066,45 @@ export function PlantingDesignModule({
 
           {/* 3C. Area-Only Crop Notice */}
           {isAreaOnly && (
-            <p className="text-sm text-[#78350F] bg-[#FFFBEB] border border-[#FCD34D] rounded-lg px-3.5 py-2.5 leading-relaxed">
+            <p className="text-sm text-[#78350F] bg-[#FFFBEB] border border-[#FCD34D] rounded-xl px-3.5 py-2.5 leading-relaxed">
               <strong>{workspace.cropName}</strong> thường trồng dày theo luống, chưa áp dụng công
               thức hàng cây ăn trái.
             </p>
           )}
         </section>
 
-        {/* RIGHT CARD: Big Result + Clean Diagram + Print / Copy */}
+        {/* RIGHT CARD: Upgraded Results + Allocation + 2D Diagram + Print / Copy */}
         <section
           aria-label="Kết quả tính toán"
-          className="lg:col-span-7 bg-white rounded-2xl border border-[#E2ECE6] p-5 sm:p-6 space-y-4"
+          className="farming-tools-print-sheet lg:col-span-7 bg-white rounded-2xl border border-[#DCEAE1] shadow-[0_1px_3px_rgba(6,61,44,0.05)] p-5 sm:p-6 space-y-5"
         >
+          {/* Clear Result Provenance Header */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E6EFE9]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex px-2.5 py-1 rounded-full bg-[#ECF8F0] border border-[#CFE7D7] text-[12.5px] font-bold text-[#166534]">
+                Kết quả ước tính
+              </span>
+              {isRowSpacing && (
+                <span className="inline-flex px-2.5 py-1 rounded-full bg-[#F1F5F9] text-[12.5px] font-semibold text-[#475569]">
+                  {subMode === 'layout'
+                    ? 'Đã trừ liếp, mương & lối đi'
+                    : 'Chưa trừ mương và lối đi'}
+                </span>
+              )}
+            </div>
+            {workspace.activeAreaName && (
+              <span className="text-[12.5px] font-semibold text-[#065F46] bg-[#E8F5EC] px-2.5 py-1 rounded-full">
+                Vườn: {workspace.activeAreaName}
+              </span>
+            )}
+          </div>
+
           {/* A. Quick Orchard Result */}
           {isRowSpacing && subMode === 'quick' && (
-            <>
-              <div className="space-y-1">
-                <div className="text-sm font-medium text-[#475569]">
-                  Cây giống cần chuẩn bị (ước tính)
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <div className="text-[14px] font-semibold text-[#475569]">
+                  Cây giống cần chuẩn bị — {workspace.cropName}
                 </div>
                 {quickOutcome.status === 'valid' && quickOutcome.data ? (
                   <>
@@ -708,8 +1113,9 @@ export function PlantingDesignModule({
                       <span className="text-2xl font-bold">cây</span>
                     </div>
                     <div className="text-[15px] font-semibold text-[#1E293B] tabular-nums">
-                      {formatViNumber(quickOutcome.data.basePlants, 0)} cây trồng ·{' '}
-                      {formatViNumber(quickOutcome.data.reservePlants, 0)} cây dự phòng
+                      {formatViNumber(quickOutcome.data.basePlants, 0)} cây trồng chính ·{' '}
+                      {formatViNumber(quickOutcome.data.reservePlants, 0)} cây dự phòng (
+                      {workspace.reservePercent || '0'}%)
                     </div>
                   </>
                 ) : (
@@ -717,67 +1123,75 @@ export function PlantingDesignModule({
                     Nhập diện tích và khoảng cách trồng bên trái để xem số cây giống.
                   </p>
                 )}
-                {areaOutcome.status === 'valid' && areaOutcome.data && (
-                  <p className="text-sm text-[#64748B] pt-0.5 tabular-nums">
-                    Chưa trừ mương và lối đi · {formatAreaValueVi(areaOutcome.data.sqm, 'm2')} m² (
-                    {formatAreaValueVi(areaOutcome.data.ha, 'ha')} ha ·{' '}
-                    {formatAreaValueVi(areaOutcome.data.congLon, 'cong_lon')} công lớn).
-                  </p>
-                )}
               </div>
 
-              {/* Clean Illustrative Orchard Dot Grid (Exact match to reference image!) */}
-              <div className="rounded-xl bg-[#F6FAF7] border border-[#E6EFE9] p-5 flex items-center justify-center">
-                <svg
-                  viewBox="0 0 340 120"
-                  className="w-full max-w-[360px] h-auto block"
-                  role="img"
-                  aria-label="Sơ đồ minh họa hàng cây trồng"
-                >
-                  <rect
-                    x="10"
-                    y="10"
-                    width="320"
-                    height="100"
-                    rx="10"
-                    fill="#EBF6EE"
-                    stroke="#C5E4CE"
-                    strokeWidth="1.2"
-                  />
-                  {[34, 60, 86].map((cy) =>
-                    [44, 86, 128, 170, 212, 254, 296].map((cx) => (
-                      <g key={`${cx}-${cy}`}>
-                        <circle cx={cx} cy={cy} r="9" fill="#9FD9B6" opacity="0.55" />
-                        <circle cx={cx} cy={cy} r="5.5" fill="#166534" />
-                      </g>
-                    ))
-                  )}
-                </svg>
+              {areaOutcome.status === 'valid' &&
+                areaOutcome.data &&
+                renderConversionStrip(areaOutcome.data, 'Quy đổi tổng diện tích (chưa trừ mương, lối đi)')}
+
+              {/* Clean Illustrative Dot Grid + Direct Switch to 2D */}
+              <div className="rounded-xl bg-[#F6FAF7] border border-[#DCEAE1] p-4 space-y-3">
+                <div className="flex items-center justify-center py-1">
+                  <svg
+                    viewBox="0 0 340 120"
+                    className="w-full max-w-[360px] h-auto block"
+                    role="img"
+                    aria-label="Sơ đồ minh họa hàng cây trồng"
+                  >
+                    <rect
+                      x="10"
+                      y="10"
+                      width="320"
+                      height="100"
+                      rx="10"
+                      fill="#EBF6EE"
+                      stroke="#C5E4CE"
+                      strokeWidth="1.2"
+                    />
+                    {[34, 60, 86].map((cy) =>
+                      [44, 86, 128, 170, 212, 254, 296].map((cx) => (
+                        <g key={`${cx}-${cy}`}>
+                          <circle cx={cx} cy={cy} r="9" fill="#9FD9B6" opacity="0.55" />
+                          <circle cx={cx} cy={cy} r="5.5" fill="#166534" />
+                        </g>
+                      ))
+                    )}
+                  </svg>
+                </div>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-1 border-t border-[#E6EFE9]">
+                  <p className="text-[13.5px] text-[#475569]">
+                    Sơ đồ minh họa ước tính nhanh, chưa trừ diện tích mương và lối đi.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onPatchDesign({ designSubMode: 'layout' })}
+                    className="farming-tools-no-print min-h-[40px] px-3.5 py-1.5 rounded-xl bg-white border border-[#166534] hover:bg-[#ECF8F0] text-[#063D2C] text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                  >
+                    <LayoutGrid className="w-4 h-4 text-[#166534]" aria-hidden="true" />
+                    <span>Vẽ sơ đồ liếp &amp; mương 2D</span>
+                  </button>
+                </div>
               </div>
-              <p className="text-xs text-[#64748B] -mt-2">
-                Sơ đồ minh họa, không theo tỷ lệ. Mở mục “Bố trí vườn có liếp, mương” bên trái để
-                xem sơ đồ đúng tỷ lệ đất.
-              </p>
-            </>
+            </div>
           )}
 
           {/* B. Detailed 2D Layout Result */}
           {isRowSpacing && subMode === 'layout' && (
             <div className="space-y-4">
-              <div className="space-y-1">
-                <div className="text-sm font-medium text-[#475569]">
-                  Cây giống cần chuẩn bị (đã trừ liếp, mương)
+              <div className="space-y-1.5">
+                <div className="text-[14px] font-semibold text-[#475569]">
+                  Cây giống cần chuẩn bị (đã trừ liếp, mương &amp; lối đi) — {workspace.cropName}
                 </div>
                 {layoutOutcome.status === 'valid' && layoutOutcome.metrics ? (
                   <>
-                    <div className="font-heading font-extrabold text-[38px] sm:text-[42px] text-[#166534] leading-tight tabular-nums">
+                    <div className="font-heading font-extrabold text-[40px] sm:text-[44px] text-[#166534] leading-tight tabular-nums">
                       {formatViNumber(layoutOutcome.metrics.totalSeedlings, 0)}{' '}
                       <span className="text-2xl font-bold">cây</span>
                     </div>
                     <div className="text-[15px] font-semibold text-[#1E293B] tabular-nums">
-                      {formatViNumber(layoutOutcome.metrics.plantedTrees, 0)} cây bố trí ·{' '}
-                      {formatViNumber(layoutOutcome.metrics.reserveTrees, 0)} dự phòng · Mương &amp;
-                      lối đi {formatAreaValueVi(layoutOutcome.metrics.nonPlantableAreaSqm, 'm2')} m²
+                      {formatViNumber(layoutOutcome.metrics.plantedTrees, 0)} cây bố trí trên{' '}
+                      {layoutOutcome.metrics.bedCount} liếp ·{' '}
+                      {formatViNumber(layoutOutcome.metrics.reserveTrees, 0)} cây dự phòng
                     </div>
                   </>
                 ) : (
@@ -786,6 +1200,18 @@ export function PlantingDesignModule({
                   </p>
                 )}
               </div>
+
+              {layoutAllocation &&
+                layoutOutcome.metrics &&
+                renderAllocationBlock(
+                  layoutAllocation,
+                  'Diện tích trồng (trên liếp)',
+                  'Mương & lối đi',
+                  `Khu đất ${layoutOutcome.metrics.lengthM} × ${layoutOutcome.metrics.widthM} m`
+                )}
+
+              {layoutAreaConversion &&
+                renderConversionStrip(layoutAreaConversion, 'Quy đổi tổng diện tích khu đất')}
 
               <PlantingDesign2DCanvas
                 mode="orchard"
@@ -799,8 +1225,8 @@ export function PlantingDesignModule({
           {/* C. Rice Mode Result */}
           {isRice && (
             <div className="space-y-4">
-              <div className="space-y-1">
-                <div className="text-sm font-medium text-[#475569]">
+              <div className="space-y-1.5">
+                <div className="text-[14px] font-semibold text-[#475569]">
                   Tổng lượng lúa giống cần chuẩn bị
                 </div>
                 {riceOutcome.status === 'valid' && riceOutcome.data ? (
@@ -822,6 +1248,18 @@ export function PlantingDesignModule({
                 )}
               </div>
 
+              {riceAllocation &&
+                renderAllocationBlock(
+                  riceAllocation,
+                  'Diện tích gieo sạ',
+                  'Bờ & mương trừ',
+                  `Trừ bờ mương ${workspace.riceCanalLossPercent || '0'}%`
+                )}
+
+              {areaOutcome.status === 'valid' &&
+                areaOutcome.data &&
+                renderConversionStrip(areaOutcome.data, 'Quy đổi tổng diện tích ruộng')}
+
               <PlantingDesign2DCanvas
                 mode="rice"
                 orchardSvg={null}
@@ -833,75 +1271,58 @@ export function PlantingDesignModule({
 
           {/* D. Area-Only Result */}
           {isAreaOnly && (
-            <div className="space-y-3">
-              <div className="text-sm font-medium text-[#475569]">
-                Quy đổi diện tích — {workspace.cropName}
-              </div>
-              {areaOutcome.status === 'valid' && areaOutcome.data ? (
-                <>
+            <div className="space-y-4">
+              <div className="space-y-1">
+                <div className="text-[14px] font-semibold text-[#475569]">
+                  Quy đổi diện tích — {workspace.cropName}
+                </div>
+                {areaOutcome.status === 'valid' && areaOutcome.data ? (
                   <div className="font-heading font-extrabold text-[40px] text-[#166534] leading-tight tabular-nums">
                     {formatAreaValueVi(areaOutcome.data.sqm, 'm2')}{' '}
                     <span className="text-2xl font-bold">m²</span>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
-                    <div className="p-3 rounded-lg bg-[#F8FAF9] border border-[#E2ECE6]">
-                      <div className="text-xs text-[#64748B]">Hecta</div>
-                      <div className="text-base font-bold text-[#0F172A] tabular-nums">
-                        {formatAreaValueVi(areaOutcome.data.ha, 'ha')} ha
-                      </div>
-                    </div>
-                    <div className="p-3 rounded-lg bg-[#F8FAF9] border border-[#E2ECE6]">
-                      <div className="text-xs text-[#64748B]">Mét vuông</div>
-                      <div className="text-base font-bold text-[#0F172A] tabular-nums">
-                        {formatAreaValueVi(areaOutcome.data.sqm, 'm2')} m²
-                      </div>
-                    </div>
-                    <div className="p-3 rounded-lg bg-[#F8FAF9] border border-[#E2ECE6]">
-                      <div className="text-xs text-[#64748B]">Công lớn</div>
-                      <div className="text-base font-bold text-[#0F172A] tabular-nums">
-                        {formatAreaValueVi(areaOutcome.data.congLon, 'cong_lon')}
-                      </div>
-                    </div>
-                    <div className="p-3 rounded-lg bg-[#F8FAF9] border border-[#E2ECE6]">
-                      <div className="text-xs text-[#64748B]">Công nhỏ</div>
-                      <div className="text-base font-bold text-[#0F172A] tabular-nums">
-                        {formatAreaValueVi(areaOutcome.data.congNho, 'cong_nho')}
-                      </div>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <p className="text-base text-[#64748B]">Nhập diện tích hợp lệ bên trái.</p>
-              )}
+                ) : (
+                  <p className="text-base text-[#64748B]">Nhập diện tích hợp lệ bên trái.</p>
+                )}
+              </div>
+
+              {areaOutcome.status === 'valid' &&
+                areaOutcome.data &&
+                renderConversionStrip(areaOutcome.data, 'Bảng quy đổi đơn vị Nam Bộ')}
             </div>
           )}
 
-          {/* Action Row: "In kết quả" | "Sao chép kết quả" (Exact match to reference image) */}
-          <div className="pt-3 border-t border-[#E6EFE9] grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Action Row: "In / Lưu PDF" | "Sao chép kết quả" */}
+          <div className="farming-tools-no-print pt-3 border-t border-[#E6EFE9] grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
+              id="design-print-btn"
               onClick={handlePrint}
-              className="min-h-[46px] px-4 py-2.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAF9] text-[#1E293B] text-[15px] font-semibold transition-colors cursor-pointer"
+              className="min-h-[48px] px-4 py-2.5 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F4FAF6] hover:border-[#166534] text-[#0F172A] text-[15px] font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              In kết quả
+              <Printer className="w-4 h-4 text-[#166534] shrink-0" aria-hidden="true" />
+              <span>In / Lưu PDF</span>
             </button>
             <button
               type="button"
+              id="design-copy-btn"
               onClick={() => void handleCopyResult()}
-              className="min-h-[46px] px-4 py-2.5 rounded-lg bg-[#166534] hover:bg-[#14532D] text-white text-[15px] font-semibold transition-colors cursor-pointer"
+              className="min-h-[48px] px-4 py-2.5 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-[15px] font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              Sao chép kết quả
+              <Copy className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Sao chép kết quả</span>
             </button>
           </div>
 
           {isFarmer && prefillParams && (
-            <div className="pt-1 text-right">
+            <div className="farming-tools-no-print pt-1 flex justify-end">
               <button
                 type="button"
+                id="design-save-farmer-area-btn"
                 onClick={handleGoToCreateArea}
-                className="text-sm font-semibold text-[#166534] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                className="min-h-[40px] px-3 py-1.5 rounded-lg text-[14.5px] font-bold text-[#166534] hover:bg-[#ECF8F0] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                <span>Lưu vào Cổng Nông dân</span>
+                <span>Lưu diện tích vào Cổng Nông dân</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
@@ -910,14 +1331,14 @@ export function PlantingDesignModule({
       </div>
 
       {/* Quiet Bottom Cross-Links (with right clearance so floating Meka AI button never covers links) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-1 sm:pr-44 2xl:pr-0 text-[15px] font-semibold text-[#14532D]">
+      <div className="farming-tools-no-print flex flex-wrap items-center justify-between gap-3 pt-1 sm:pr-44 2xl:pr-0 text-[15px] font-semibold text-[#14532D]">
         <button
           type="button"
-          onClick={() => onNavigateTool('condition')}
+          onClick={() => onNavigateTool('season')}
           className="hover:underline inline-flex items-center gap-1 cursor-pointer"
         >
-          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          <span>Kiểm tra đất và nước</span>
+          <span>Kế hoạch mùa vụ</span>
+          <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </button>
 
         <button
@@ -926,17 +1347,16 @@ export function PlantingDesignModule({
           onClick={handleAskMekaAi}
           className="hover:underline inline-flex items-center gap-1.5 text-[#087F5B] cursor-pointer"
         >
-          <Sparkles className="w-4 h-4" aria-hidden="true" />
-          <span>Hỏi Meka AI</span>
+          <span>Hỏi Meka AI về {workspace.cropName}</span>
         </button>
 
         <button
           type="button"
-          onClick={() => onNavigateTool('season')}
+          onClick={() => onNavigateTool('condition')}
           className="hover:underline inline-flex items-center gap-1 cursor-pointer"
         >
-          <span>Lập lịch mùa vụ</span>
-          <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+          <span>Đánh giá điều kiện canh tác</span>
         </button>
       </div>
 
@@ -1032,7 +1452,7 @@ export function PlantingDesignModule({
           role="dialog"
           aria-modal="true"
           aria-labelledby="design-guide-modal-title"
-          className="fixed inset-0 z-50 bg-[#063D2C]/45 flex items-center justify-center p-4"
+          className="farming-tools-no-print fixed inset-0 z-50 bg-[#063D2C]/45 flex items-center justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsGuideOpen(false)
           }}

@@ -36,7 +36,7 @@ export function ToolEcosystemSection({
     <section
       aria-labelledby={`continue-${tool}-heading`}
       data-aos="fade-up"
-      className="border-t border-[#DCEAE1] pt-7 space-y-5"
+      className="farming-tools-no-print border-t border-[#DCEAE1] pt-7 space-y-5"
     >
       <div className="space-y-1">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -104,17 +104,15 @@ export function ToolEcosystemSection({
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-[#475569]">
         <span>
-          Ngữ cảnh cây trồng đồng bộ qua URL{' '}
-          <code className="px-1.5 py-0.5 rounded bg-white border border-[#DCEAE1] text-[#14532D] break-all">
-            /farming-tools?tool={tool}&amp;crop={workspace.catalogCropSlug}
-          </code>
+          Ngữ cảnh cây trồng <strong className="text-[#063D2C]">{workspace.cropName}</strong> được
+          giữ nguyên khi chuyển sang các phân hệ trên.
         </span>
-        <span className="font-semibold">
+        <span className="font-semibold text-[#334155]">
           {workspace.hasVerifiedProfile
-            ? 'Cây có hồ sơ chuẩn (MySQL)'
-            : 'Cây tham chiếu · không tạo hồ sơ giả'}
+            ? 'Thuộc 10 cây có hồ sơ kỹ thuật chuẩn'
+            : 'Thuộc 42 cây tham chiếu · tự nhập thông số theo vườn'}
         </span>
       </div>
     </section>
