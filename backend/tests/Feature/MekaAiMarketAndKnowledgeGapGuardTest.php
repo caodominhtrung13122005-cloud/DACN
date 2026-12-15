@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\AgronomyKnowledgeChunk;
 use App\Models\Crop;
 use App\Services\MekaAi\MekaAiService;
 use App\Services\MekaAi\MekaRagRetriever;
@@ -331,5 +332,184 @@ class MekaAiMarketAndKnowledgeGapGuardTest extends TestCase
         $this->assertStringContainsString('1 - 2 nụ khỏe', $r6['summary']);
         $this->assertStringContainsString('chưa hướng dẫn chi tiết', $r6['summary']);
         $this->assertStringContainsString('thời lượng chong đèn', $r6['summary']);
+    }
+
+    public function test_lighting_query_without_lighting_chunk_avoids_off_topic_soil_ph_and_spurious_sources(): void
+    {
+        $this->seedBaselineRag();
+
+        // Simulate production state after archiving chunk #104 (`thanh-long--stage-02`)
+        AgronomyKnowledgeChunk::query()
+            ->where('crop_slug', 'thanh-long')
+            ->where('chunk_code', 'like', 'thanh-long--stage-02%')
+            ->update([
+                'verification_status' => 'archived',
+                'is_active' => false,
+                'archived_at' => now(),
+            ]);
+
+        $question = 'Quy trình chong đèn thanh long trái vụ như thế nào?';
+        $rag = MekaRagRetriever::retrieve('Thanh long', $question, 'fruit');
+
+        $this->assertTrue($rag['usedRag']);
+        $this->assertTrue((bool) $rag['coverageGap']);
+        $this->assertStringContainsString('quy trình chong đèn xử lý ra hoa trái vụ', (string) $rag['coverageGapNote']);
+
+        // Also verify bud-thinning procedure query triggers coverageGap when #104 is archived
+        $ragBud = MekaRagRetriever::retrieve('Thanh long', 'Cách tỉa nụ và xử lý ra nụ thanh long', 'fruit');
+        $this->assertTrue((bool) $ragBud['coverageGap']);
+        $this->assertStringContainsString('quy trình tỉa nụ, ra nụ và thụ phấn', (string) $ragBud['coverageGapNote']);
+
+        $capturedPrompts = [];
+        $apiCalls = 0;
+        $focusedGapReply = (string) json_encode([
+            'domain' => 'agronomy',
+            'responseStyle' => 'medium',
+            'includeReferences' => false,
+            'summary' => 'Tài liệu hiện có trong MEKAGREEN chưa hướng dẫn về quy trình chong đèn xử lý ra hoa trái vụ cho cây thanh long. Meka AI sẽ cập nhật ngay khi có văn bản quy trình được đối chiếu.',
+            'observedContext' => [],
+            'careRecommendations' => [],
+            'preventionMeasures' => [],
+            'safetyDisclaimer' => '',
+            'usedEvidenceIds' => [],
+            'claimCitations' => [],
+        ], JSON_UNESCAPED_UNICODE);
+
+        $service = $this->makeStubAiService(fn () => $focusedGapReply, $capturedPrompts, $apiCalls);
+        $res = $service->handleChat([
+            'crop_name' => 'Thanh long',
+            'question' => $question,
+        ]);
+
+        // Prompt must instruct first-sentence disclosure, forbid off-topic soil/pH/drainage filler, and allow empty arrays
+        $this->assertStringContainsString('<coverage_guard>', $capturedPrompts[0]);
+        $this->assertStringContainsString('Ngay câu đầu tiên của summary', $capturedPrompts[0]);
+        $this->assertStringContainsString('đặc điểm đất, độ pH, thoát nước', $capturedPrompts[0]);
+        $this->assertStringContainsString('careRecommendations=[], preventionMeasures=[]', $capturedPrompts[0]);
+
+        // Output stays strictly on-topic: no off-topic soil/pH/drainage, empty recommendation arrays, zero spurious sources
+        $lowerSummary = mb_strtolower($res['summary']);
+        $this->assertStringContainsString('chưa hướng dẫn', $lowerSummary);
+        $this->assertStringNotContainsString('ph', $lowerSummary);
+        $this->assertStringNotContainsString('thoát nước', $lowerSummary);
+        $this->assertStringNotContainsString('đất thịt', $lowerSummary);
+        $this->assertSame([], $res['careRecommendations']);
+        $this->assertSame([], $res['preventionMeasures']);
+        $this->assertSame([], $res['sources']);
+    }
+
+    public function test_partial_coverage_keeps_relevant_documented_guidance_and_discloses_missing_part(): void
+    {
+        $this->seedBaselineRag();
+
+        // With thanh-long--stage-02 active: lighting/bud-thinning steps ARE present, but quantitative hours/nights are NOT.
+        $question = 'Chong đèn thanh long trái vụ thắp mấy tiếng mỗi đêm và cách tỉa nụ ra sao?';
+        $rag = MekaRagRetriever::retrieve('Thanh long', $question, 'fruit');
+
+        $this->assertTrue($rag['usedRag']);
+        $this->assertTrue((bool) $rag['coverageGap']);
+        $this->assertStringContainsString('thời lượng chong đèn chi tiết', (string) $rag['coverageGapNote']);
+        $this->assertStringNotContainsString('quy trình chong đèn xử lý ra hoa trái vụ', (string) $rag['coverageGapNote']);
+
+        $capturedPrompts = [];
+        $apiCalls = 0;
+        $partialReply = (string) json_encode([
+            'domain' => 'agronomy',
+            'responseStyle' => 'medium',
+            'includeReferences' => true,
+            'summary' => 'Tài liệu hiện có trong MEKAGREEN chưa hướng dẫn chi tiết về thời lượng chong đèn cụ thể (số giờ mỗi đêm và số đêm kéo dài). Tuy nhiên, tài liệu có hướng dẫn bước tỉa chọn giữ 1 - 2 nụ khỏe trên mỗi cành mang quả trong giai đoạn xử lý trái vụ theo lịch thắp đèn [E1].',
+            'observedContext' => [],
+            'careRecommendations' => ['Tỉa chọn giữ 1 - 2 nụ khỏe trên mỗi cành mang quả [E1].'],
+            'preventionMeasures' => ['Kiểm soát kiến, bọ trĩ và rệp sáp tấn công nụ hoa [E1].'],
+            'safetyDisclaimer' => '',
+            'usedEvidenceIds' => ['E1'],
+            'claimCitations' => [],
+        ], JSON_UNESCAPED_UNICODE);
+
+        $service = $this->makeStubAiService(fn () => $partialReply, $capturedPrompts, $apiCalls);
+        $res = $service->handleChat([
+            'crop_name' => 'Thanh long',
+            'question' => $question,
+        ]);
+
+        $this->assertStringContainsString('chưa hướng dẫn chi tiết về thời lượng chong đèn', $res['summary']);
+        $this->assertStringContainsString('1 - 2 nụ khỏe', $res['summary']);
+        $this->assertNotEmpty($res['careRecommendations']);
+        $this->assertNotEmpty($res['sources']);
+    }
+
+    public function test_procedure_query_when_documented_does_not_falsely_trigger_coverage_gap(): void
+    {
+        $this->seedBaselineRag();
+
+        // thanh-long--stage-02 IS active and contains both "thắp đèn" and "tỉa chọn giữ 1 - 2 nụ ... thụ phấn"
+        $ragLighting = MekaRagRetriever::retrieve('Thanh long', 'Quy trình chong đèn thanh long trái vụ như thế nào?', 'fruit');
+        $this->assertTrue($ragLighting['usedRag']);
+        $this->assertFalse((bool) $ragLighting['coverageGap']);
+        $this->assertSame('', (string) $ragLighting['coverageGapNote']);
+
+        $ragBud = MekaRagRetriever::retrieve('Thanh long', 'Cách tỉa nụ và xử lý ra nụ thanh long?', 'fruit');
+        $this->assertTrue($ragBud['usedRag']);
+        $this->assertFalse((bool) $ragBud['coverageGap']);
+        $this->assertSame('', (string) $ragBud['coverageGapNote']);
+
+        // Xoài harvest procedure IS documented in QĐ 115 chunks
+        $ragMango = MekaRagRetriever::retrieve('Xoài', 'Quy trình thu hoạch xoài Cát Hòa Lộc như thế nào?', 'fruit');
+        $this->assertTrue($ragMango['usedRag']);
+        $this->assertFalse((bool) $ragMango['coverageGap']);
+    }
+
+    public function test_combined_duration_and_procedure_query_without_docs_discloses_both_missing_parts(): void
+    {
+        $this->seedBaselineRag();
+
+        // Archive lighting chunk to simulate live MySQL state after archiving #104
+        AgronomyKnowledgeChunk::query()
+            ->where('crop_slug', 'thanh-long')
+            ->where('chunk_code', 'like', 'thanh-long--stage-02%')
+            ->update([
+                'verification_status' => 'archived',
+                'is_active' => false,
+                'archived_at' => now(),
+            ]);
+
+        $combinedQuestion = '"Chong đèn thanh long trái vụ thắp mấy tiếng mỗi đêm?" "Quy trình chong đèn thanh long trái vụ như thế nào?"';
+        $rag = MekaRagRetriever::retrieve('Thanh long', $combinedQuestion, 'fruit');
+
+        $this->assertTrue($rag['usedRag']);
+        $this->assertTrue((bool) $rag['coverageGap']);
+        $note = (string) $rag['coverageGapNote'];
+        $this->assertStringContainsString('quy trình chong đèn xử lý ra hoa trái vụ', $note);
+        $this->assertStringContainsString('thời lượng chong đèn chi tiết', $note);
+
+        $capturedPrompts = [];
+        $apiCalls = 0;
+        $bothGapsReply = (string) json_encode([
+            'domain' => 'agronomy',
+            'responseStyle' => 'medium',
+            'includeReferences' => false,
+            'summary' => 'Tài liệu hiện có trong MEKAGREEN chưa hướng dẫn cả quy trình chong đèn xử lý ra hoa trái vụ lẫn thời lượng chong đèn cụ thể (số giờ mỗi đêm và số đêm kéo dài) cho cây thanh long.',
+            'observedContext' => [],
+            'careRecommendations' => [],
+            'preventionMeasures' => [],
+            'safetyDisclaimer' => '',
+            'usedEvidenceIds' => [],
+            'claimCitations' => [],
+        ], JSON_UNESCAPED_UNICODE);
+
+        $service = $this->makeStubAiService(fn () => $bothGapsReply, $capturedPrompts, $apiCalls);
+        $res = $service->handleChat([
+            'crop_name' => 'Thanh long',
+            'question' => $combinedQuestion,
+        ]);
+
+        // Both missing intents are explicitly present in prompt guard AND final answer; zero off-topic drift or spurious sources
+        $this->assertStringContainsString('quy trình chong đèn xử lý ra hoa trái vụ', $capturedPrompts[0]);
+        $this->assertStringContainsString('thời lượng chong đèn chi tiết', $capturedPrompts[0]);
+        $this->assertStringContainsString('quy trình chong đèn', mb_strtolower($res['summary']));
+        $this->assertStringContainsString('thời lượng chong đèn', mb_strtolower($res['summary']));
+        $this->assertSame([], $res['careRecommendations']);
+        $this->assertSame([], $res['preventionMeasures']);
+        $this->assertSame([], $res['sources']);
     }
 }

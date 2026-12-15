@@ -939,13 +939,23 @@ class MekaRagRetriever
         string $groundingText
     ): array {
         $groundingAscii = self::normalizeAscii($groundingText);
+        // Inspect ONLY actual chunk titles + bodies (excluding `Nguồn:` citation titles) when checking
+        // whether a requested farming procedure is truly covered in retrieved documents.
+        $contentPieces = [];
         $presentTopics = [];
         foreach ($evidenceItems as $item) {
             $tk = (string) ($item['topicKey'] ?? ($item['topic_key'] ?? ''));
             if ($tk !== '') {
                 $presentTopics[$tk] = true;
             }
+            $piece = trim(((string) ($item['title'] ?? '')) . ' ' . ((string) ($item['content'] ?? '')));
+            if ($piece !== '') {
+                $contentPieces[] = $piece;
+            }
         }
+        $contentOnlyAscii = count($contentPieces) > 0
+            ? self::normalizeAscii(implode(' ', $contentPieces))
+            : $groundingAscii;
 
         $missingParts = [];
 
@@ -960,10 +970,10 @@ class MekaRagRetriever
         $pesticideSafetyGuard = false;
         if ($mentionsPesticideOrPgr) {
             $mentionsPaclo = self::matchesWordBoundary($questionAscii, 'paclobutrazol') || self::matchesWordBoundary($questionAscii, 'pbz');
-            $hasPacloInDocs = self::matchesWordBoundary($groundingAscii, 'paclobutrazol');
+            $hasPacloInDocs = self::matchesWordBoundary($contentOnlyAscii, 'paclobutrazol');
             $hasChemicalDosageInDocs = (bool) preg_match(
                 '/(?:^|[^a-z0-9])(?:\d+(?:[.,]\d+)?\s*(?:ml|g|gr|cc|ppm)\s*\/\s*(?:l|lit|binh|ha)|ngay\s+cach\s+ly|thoi\s+gian\s+cach\s+ly|hoat\s+chat)(?:$|[^a-z0-9])/',
-                $groundingAscii
+                $contentOnlyAscii
             );
 
             if (($mentionsPaclo && ! $hasPacloInDocs) || ! $hasChemicalDosageInDocs) {
@@ -974,21 +984,60 @@ class MekaRagRetriever
             }
         }
 
-        // 2. Quantitative lighting / water-stress forcing protocols (e.g. "chong đèn mấy tiếng", "siết nước mấy ngày")
-        if (
-            self::containsAnyKeyword($questionAscii, ['chong den', 'thap den', 'den trai vu'])
-            && self::containsAnyKeyword($questionAscii, ['may tieng', 'bao nhieu tieng', 'bao nhieu gio', 'may gio', 'bao lau', 'may dem', 'keo dai'])
-            && ! preg_match('/\d+\s*(?:gio|tieng|dem)/', $groundingAscii)
-        ) {
-            $missingParts[] = 'thời lượng chong đèn chi tiết (số giờ/đêm và số đêm kéo dài)';
+        // 2. Lighting / bud-thinning / water-stress forcing protocols — covers BOTH procedure/how-to AND quantitative duration queries
+        $asksProcedureCue = self::containsAnyKeyword(
+            $questionAscii,
+            ['quy trinh', 'cach', 'ky thuat', 'huong dan', 'nhu the nao', 'ra sao', 'the nao', 'luu y', 'xu ly']
+        );
+
+        if (self::containsAnyKeyword($questionAscii, ['chong den', 'thap den', 'den trai vu'])) {
+            $asksLightingDuration = self::containsAnyKeyword(
+                $questionAscii,
+                ['may tieng', 'bao nhieu tieng', 'bao nhieu gio', 'may gio', 'bao lau', 'may dem', 'keo dai']
+            );
+            $asksLightingProcedure = $asksProcedureCue || ! $asksLightingDuration;
+            $hasLightingProcedureInDocs = self::containsAnyKeyword(
+                $contentOnlyAscii,
+                ['chong den', 'thap den', 'bong den', 'den led', 'den compact', 'chieu sang']
+            );
+            $hasLightingHoursInDocs = (bool) preg_match('/\d+\s*(?:gio|tieng|dem)/', $contentOnlyAscii);
+
+            if ($asksLightingProcedure && ! $hasLightingProcedureInDocs) {
+                $missingParts[] = 'quy trình chong đèn xử lý ra hoa trái vụ';
+            }
+            if ($asksLightingDuration && ! $hasLightingHoursInDocs) {
+                $missingParts[] = 'thời lượng chong đèn chi tiết (số giờ/đêm và số đêm kéo dài)';
+            }
         }
 
-        if (
-            self::containsAnyKeyword($questionAscii, ['siet nuoc', 'cat nuoc', 'tao kho han'])
-            && self::containsAnyKeyword($questionAscii, ['may ngay', 'bao nhieu ngay', 'bao lau'])
-            && ! preg_match('/siet nuoc.{0,40}\d+\s*ngay|\d+\s*ngay.{0,30}siet nuoc/', $groundingAscii)
-        ) {
-            $missingParts[] = 'số ngày siết nước tạo khô hạn định lượng';
+        if (self::containsAnyKeyword($questionAscii, ['tia nu', 'ra nu', 'xu ly ra nu', 'thu phan'])) {
+            $hasBudOrPollinationInDocs = self::containsAnyKeyword(
+                $contentOnlyAscii,
+                ['tia nu', 'ra nu', 'giu 1 - 2 nu', 'chon giu 1', 'thu phan']
+            );
+            if (! $hasBudOrPollinationInDocs) {
+                $missingParts[] = 'quy trình tỉa nụ, ra nụ và thụ phấn';
+            }
+        }
+
+        if (self::containsAnyKeyword($questionAscii, ['siet nuoc', 'cat nuoc', 'tao kho han'])) {
+            $asksWaterStressDays = self::containsAnyKeyword($questionAscii, ['may ngay', 'bao nhieu ngay', 'bao lau']);
+            $asksWaterStressProcedure = $asksProcedureCue || ! $asksWaterStressDays;
+            $hasWaterStressProcedureInDocs = self::containsAnyKeyword(
+                $contentOnlyAscii,
+                ['siet nuoc', 'cat nuoc', 'tao kho han', 'rut can nuoc', 'ngung tuoi']
+            );
+            $hasWaterStressDaysInDocs = (bool) preg_match(
+                '/(?:siet nuoc|cat nuoc|ngung tuoi).{0,40}\d+\s*ngay|\d+\s*ngay.{0,30}(?:siet nuoc|cat nuoc|ngung tuoi)/',
+                $contentOnlyAscii
+            );
+
+            if ($asksWaterStressProcedure && ! $hasWaterStressProcedureInDocs) {
+                $missingParts[] = 'quy trình xiết nước tạo khô hạn xử lý ra hoa';
+            }
+            if ($asksWaterStressDays && ! $hasWaterStressDaysInDocs) {
+                $missingParts[] = 'số ngày siết nước tạo khô hạn định lượng';
+            }
         }
 
         // 3. Fertilizer NPK ratio / dosage gap (ONLY when <documents> lacks NPK or kg/cây figures!)
