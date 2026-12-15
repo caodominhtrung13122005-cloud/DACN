@@ -1225,6 +1225,7 @@ class MekaRagRetriever
 
         // Locate the nearest substantive topic turn by walking backward over consecutive challenge-only turns
         $anchorTurn = null;
+        $anchorIndex = -1;
         for ($i = count($turns) - 1; $i >= 0; $i--) {
             $candidate = $turns[$i];
             $candQ = trim((string) ($candidate['question'] ?? ''));
@@ -1233,6 +1234,7 @@ class MekaRagRetriever
                 continue;
             }
             $anchorTurn = $candidate;
+            $anchorIndex = $i;
             break;
         }
 
@@ -1260,18 +1262,75 @@ class MekaRagRetriever
 
         $lastCrop = self::findPublishedCropInText($lastAscii, $lastCombined);
         $lastStaticKey = SouthernAgronomyKnowledgeBase::findMatchingProfileKey($lastCombined);
-        $lastIntents = VietnamAgronomyLexicon::detectIntentsDiacriticSafe(mb_strtolower($lastCombined), $lastAscii);
+        // Inherit intents ONLY from the user's prior question (never from bot summary side-bullets like "nấm bệnh")
+        $lastQuestionIntents = VietnamAgronomyLexicon::detectIntentsDiacriticSafe(mb_strtolower($lastQuestion), $lastQuestionAscii);
+        $lastSummaryIntents = VietnamAgronomyLexicon::detectIntentsDiacriticSafe(mb_strtolower($lastSummary), self::normalizeAscii($lastSummary));
         $lastWasAgronomy = $lastCrop instanceof Crop
             || $lastStaticKey !== null
-            || count($lastIntents) > 0
+            || count($lastQuestionIntents) > 0
+            || count($lastSummaryIntents) > 0
             || self::containsAnyKeyword($lastAscii, self::GENERAL_AGRONOMY_TERMS);
 
         if (! $lastWasAgronomy) {
             return $empty;
         }
 
+        // Multi-turn agronomy follow-up crop inheritance (e.g. C1 Xoài -> C2 "Vậy bón lúc nào?" -> C3 "Liều lượng bao nhiêu?"):
+        // Walk backward within the contiguous agronomy block ONLY; stop immediately on any non-agronomy turn boundary.
+        $lastIntents = $lastQuestionIntents;
+        if ($lastCrop === null && $lastStaticKey === null && $anchorIndex > 0) {
+            for ($j = $anchorIndex - 1; $j >= 0; $j--) {
+                $prev = $turns[$j];
+                $prevQ = trim((string) ($prev['question'] ?? ''));
+                $prevSummary = trim((string) ($prev['summary'] ?? ''));
+                $prevCombined = trim($prevQ . ' ' . $prevSummary);
+                if ($prevCombined === '') {
+                    continue;
+                }
+
+                $prevQAscii = self::normalizeAscii($prevQ);
+                if ($prevQ !== '' && self::isPureVerificationChallenge($prevQ, $prevQAscii)) {
+                    continue;
+                }
+
+                if (
+                    self::hasStrongNonAgronomySignal($prevQAscii, $prevQ)
+                    && ! self::containsAnyKeyword($prevQAscii, self::GENERAL_AGRONOMY_TERMS)
+                    && self::findPublishedCropInText($prevQAscii, $prevQ) === null
+                ) {
+                    break;
+                }
+
+                $prevAscii = self::normalizeAscii($prevCombined);
+                $prevCrop = self::findPublishedCropInText($prevAscii, $prevCombined);
+                $prevStatic = SouthernAgronomyKnowledgeBase::findMatchingProfileKey($prevCombined);
+                $prevQIntents = VietnamAgronomyLexicon::detectIntentsDiacriticSafe(mb_strtolower($prevQ), $prevQAscii);
+                $prevWasAgronomy = $prevCrop instanceof Crop
+                    || $prevStatic !== null
+                    || count($prevQIntents) > 0
+                    || self::containsAnyKeyword($prevAscii, self::GENERAL_AGRONOMY_TERMS);
+
+                if (! $prevWasAgronomy) {
+                    break;
+                }
+
+                if (count($lastIntents) === 0 && count($prevQIntents) > 0) {
+                    $lastIntents = $prevQIntents;
+                }
+                if ($prevCrop instanceof Crop) {
+                    $lastCrop = $prevCrop;
+                    break;
+                }
+                if ($prevStatic !== null) {
+                    $lastStaticKey = $prevStatic;
+                    break;
+                }
+            }
+        }
+
         $hasContinuationCue = self::containsAnyKeyword($questionAscii, [
             'thi sao', 'con neu', 'neu', 'vay thi', 'vay bon', 'vay phun', 'vay tuoi', 'vay cat',
+            'bon luc nao', 'bon khi nao', 'lieu luong',
             'tiep theo', 'dot tiep', 'con gi', 'them gi', 'co nen', 'xu ly', 'phong', 'tri',
             'khi nao', 'luc nao', 'bao gio', 'bao lau', 'con bao lau', 'bao nhieu',
             'keo dai', 'troi nang', 'troi mua', 'nang nong', 'gio lon', 'suong muoi',
@@ -1285,6 +1344,20 @@ class MekaRagRetriever
 
         if (! $hasContinuationCue && ! $hasAgronomySignal && ! $isPureChallenge) {
             return $empty;
+        }
+
+        // If the current follow-up explicitly asks about fertilization/dosage without pest/disease cues,
+        // do NOT carry over a prior pest_disease intent onto a nutrition question.
+        $isNutritionFollowUp = (
+            VietnamAgronomyLexicon::matchesUnicodeWordBoundary(mb_strtolower($rawQuestion), 'bón')
+            || self::containsAnyKeyword($questionAscii, ['bon luc nao', 'bon khi nao', 'vay bon', 'lieu luong', 'bon phan', 'phan bon'])
+        ) && ! in_array('pest_disease', $followUpLexicon['intents'], true);
+
+        if ($isNutritionFollowUp) {
+            $lastIntents = array_values(array_unique(array_merge(
+                array_values(array_filter($lastIntents, static fn (string $intent): bool => $intent !== 'pest_disease')),
+                ['growth_stage']
+            )));
         }
 
         return [

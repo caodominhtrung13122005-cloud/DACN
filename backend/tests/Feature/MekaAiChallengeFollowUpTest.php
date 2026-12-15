@@ -222,4 +222,114 @@ class MekaAiChallengeFollowUpTest extends TestCase
             $this->assertSame([], $ragCasual['sources']);
         }
     }
+
+    public function test_multiturn_agronomy_followup_preserves_crop_without_inheriting_pest_intent_from_bot_summary(): void
+    {
+        $this->seedBaselineRag();
+
+        // C1: Xoài post-harvest care (bot summary incidentally mentions nấm bệnh/thán thư)
+        $c1Summary = 'Sau thu hoạch xoài cần tỉa cành, bón vôi 1 - 5 kg/cây sau tỉa cành 1 - 2 ngày, bón phân hữu cơ 10 - 30 kg/cây và vệ sinh tàn dư để diệt nguồn nấm bệnh thán thư.';
+        $historyAfterC1 = [
+            ['question' => 'Sau thu hoạch xoài cần chăm sóc và tỉa cành thế nào?', 'summary' => $c1Summary],
+        ];
+
+        // C2: "Vậy bón lúc nào?" -> must inherit Xoài, MUST NOT inherit pest_disease from C1 summary, MUST NOT fire pest coverageGap
+        $ragC2 = MekaRagRetriever::retrieve('Cây trồng Nam Bộ', 'Vậy bón lúc nào?', 'other', ['history' => $historyAfterC1]);
+        $this->assertTrue($ragC2['usedRag']);
+        $this->assertSame('Xoài', $ragC2['resolvedCropName']);
+        $this->assertSame('xoai', $ragC2['matchedMySqlCrop']?->slug);
+        $this->assertGreaterThan(0, $ragC2['chunkCount']);
+        $this->assertNotContains('pest_disease', $ragC2['intents']);
+        $this->assertFalse((bool) $ragC2['coverageGap'], 'Nutrition follow-up C2 must not trigger spurious pest_disease coverageGap.');
+
+        // C3: "Liều lượng bao nhiêu?" after C2 (C2 question & summary do NOT repeat "xoài")
+        $historyAfterC2 = array_merge($historyAfterC1, [
+            ['question' => 'Vậy bón lúc nào?', 'summary' => 'Nên bón vôi sau khi cắt tỉa cành từ 1 - 2 ngày.'],
+        ]);
+
+        $ragC3 = MekaRagRetriever::retrieve('Cây trồng Nam Bộ', 'Liều lượng bao nhiêu?', 'other', ['history' => $historyAfterC2]);
+        $this->assertTrue($ragC3['usedRag']);
+        $this->assertSame('Xoài', $ragC3['resolvedCropName']);
+        $this->assertSame('xoai', $ragC3['matchedMySqlCrop']?->slug);
+        $this->assertGreaterThan(0, $ragC3['chunkCount']);
+        $this->assertNotEmpty($ragC3['sources']);
+        $this->assertNotContains('pest_disease', $ragC3['intents']);
+        $this->assertFalse((bool) $ragC3['coverageGap']);
+
+        // Boundary isolation: MUST NOT steal an older crop across a non-agronomy turn
+        $historyCrossBoundary = [
+            ['question' => 'Thanh long trồng trên đất pH bao nhiêu?', 'summary' => 'Thanh long thích hợp đất thoát nước tốt pH 5,5 - 6,5.'],
+            ['question' => 'Giải thích sự khác nhau giữa HTTP GET và HTTP POST?', 'summary' => 'HTTP GET dùng lấy dữ liệu còn HTTP POST gửi dữ liệu trong body.'],
+            ['question' => 'Bón vôi lúc nào?', 'summary' => 'Bón vôi sau khi tỉa cành 1 - 2 ngày.'],
+        ];
+        $ragBoundary = MekaRagRetriever::retrieve('Cây trồng Nam Bộ', 'Liều lượng bao nhiêu?', 'other', ['history' => $historyCrossBoundary]);
+        $this->assertNull($ragBoundary['matchedMySqlCrop'], 'Multi-turn walk-back must stop at non-agronomy turn boundary.');
+
+        // Topic switch inside agronomy chain: inherits nearest crop (Xoài), not older Sầu riêng
+        $historySwitchedCrop = [
+            ['question' => 'Sầu riêng chịu mặn bao nhiêu?', 'summary' => 'Sầu riêng rất nhạy cảm với mặn.'],
+            ['question' => 'Sau thu hoạch xoài cần chăm sóc thế nào?', 'summary' => 'Tỉa cành, bón vôi và phân hữu cơ.'],
+            ['question' => 'Vậy bón lúc nào?', 'summary' => 'Bón vôi sau khi tỉa cành 1 - 2 ngày.'],
+        ];
+        $ragSwitched = MekaRagRetriever::retrieve('Cây trồng Nam Bộ', 'Liều lượng bao nhiêu?', 'other', ['history' => $historySwitchedCrop]);
+        $this->assertSame('xoai', $ragSwitched['matchedMySqlCrop']?->slug);
+    }
+
+    public function test_orphan_evidence_tags_are_stripped_when_sources_empty_and_preserved_when_sources_valid(): void
+    {
+        $this->seedBaselineRag();
+
+        // 1. When sources = [] (unpublished crop tier2_unverified_fallback), strip orphan [E1]/[E2, E3] cleanly without mangling numbers
+        $capturedEmpty = [];
+        $serviceEmpty = $this->makeStubAiService(
+            fn () => json_encode([
+                'domain' => 'agronomy',
+                'responseStyle' => 'medium',
+                'summary' => 'Liều lượng bón vôi tham khảo là 1 - 5 kg/cây [E1] và hữu cơ 10 - 30 kg/cây [E2, E3].',
+                'careRecommendations' => ['Bón sau tỉa cành 1 - 2 ngày [E1][E2].'],
+                'preventionMeasures' => ['Giữ thoát nước tốt [E3].'],
+                'safetyDisclaimer' => 'Cần đo pH trước khi bón [E1].',
+                'usedEvidenceIds' => ['E1'],
+                'claimCitations' => [],
+            ], JSON_UNESCAPED_UNICODE),
+            $capturedEmpty
+        );
+
+        $resEmpty = $serviceEmpty->handleChat([
+            'crop_name' => 'Kiwi',
+            'question' => 'Kỹ thuật bón phân cho cây kiwi thế nào?',
+            'bypass_cache' => true,
+        ]);
+
+        $this->assertSame([], $resEmpty['sources']);
+        $this->assertSame('Liều lượng bón vôi tham khảo là 1 - 5 kg/cây và hữu cơ 10 - 30 kg/cây.', $resEmpty['summary']);
+        $this->assertSame(['Bón sau tỉa cành 1 - 2 ngày.'], $resEmpty['careRecommendations']);
+        $this->assertSame(['Giữ thoát nước tốt.'], $resEmpty['preventionMeasures']);
+        $this->assertDoesNotMatchRegularExpression('/\[\s*E\d+/i', (string) $resEmpty['safetyDisclaimer']);
+
+        // 2. When sources[] is valid, preserve inline [E1] citation
+        $capturedValid = [];
+        $serviceValid = $this->makeStubAiService(
+            fn () => json_encode([
+                'domain' => 'agronomy',
+                'responseStyle' => 'medium',
+                'summary' => 'Xoài Cát Hòa Lộc thu hoạch từ 80 - 85 ngày sau nở hoa và cắt cuống dài 5 - 10 cm [E1].',
+                'careRecommendations' => [],
+                'preventionMeasures' => [],
+                'safetyDisclaimer' => '',
+                'usedEvidenceIds' => ['E1'],
+                'claimCitations' => [],
+            ], JSON_UNESCAPED_UNICODE),
+            $capturedValid
+        );
+
+        $resValid = $serviceValid->handleChat([
+            'crop_name' => 'Cây trồng Nam Bộ',
+            'question' => 'Xoài Cát Hòa Lộc thu hoạch lúc bao nhiêu ngày sau nở hoa và cắt cuống dài bao nhiêu cm?',
+            'bypass_cache' => true,
+        ]);
+
+        $this->assertNotEmpty($resValid['sources']);
+        $this->assertStringContainsString('[E1]', (string) $resValid['summary']);
+    }
 }

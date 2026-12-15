@@ -1657,6 +1657,21 @@ PROMPT;
             }
         }
 
+        // Strip orphan [E1]/[E2]/[E1, E3] citation tokens whenever no verified sources are returned
+        // (keeps valid citations intact when sources[] is non-empty and never alters normal numbers/punctuation).
+        if (count($sources) === 0) {
+            $summary = $this->stripOrphanEvidenceTags($summary);
+            $care = array_values(array_filter(
+                array_map(fn (string $item): string => $this->stripOrphanEvidenceTags($item), $care),
+                static fn (string $item): bool => $item !== ''
+            ));
+            $prevention = array_values(array_filter(
+                array_map(fn (string $item): string => $this->stripOrphanEvidenceTags($item), $prevention),
+                static fn (string $item): bool => $item !== ''
+            ));
+            $disclaimer = $this->stripOrphanEvidenceTags($disclaimer);
+        }
+
         // Strip redundant leading "Lưu ý:" / "Chú ý:" prefix because the UI already renders a bold "Lưu ý:" label.
         if ($disclaimer !== '') {
             $disclaimer = trim((string) preg_replace('/^(?:(?:lưu\s*ý|chú\s*ý)\s*[:：\-]\s*)+/iu', '', $disclaimer));
@@ -1673,6 +1688,22 @@ PROMPT;
             'sources' => $sources,
             'answeredAt' => gmdate('c'),
         ];
+    }
+
+    /**
+     * Remove orphan inline citation tokens ([E1], [E1][E2], [E1, E3]) without altering numbers or line structure.
+     */
+    private function stripOrphanEvidenceTags(string $text): string
+    {
+        if ($text === '' || ! preg_match('/\[\s*E\d+/i', $text)) {
+            return $text;
+        }
+
+        $cleaned = (string) preg_replace('/(?:[ \t]*\[\s*E\d+(?:\s*[,;]\s*E\d+)*\s*\])+/i', '', $text);
+        $cleaned = (string) preg_replace('/[ \t]+([.,;:!?])/u', '$1', $cleaned);
+        $cleaned = (string) preg_replace('/[ \t]{2,}/', ' ', $cleaned);
+
+        return trim($cleaned);
     }
 
     /**

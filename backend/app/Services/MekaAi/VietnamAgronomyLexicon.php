@@ -331,6 +331,14 @@ class VietnamAgronomyLexicon
             }
         }
 
+        // Diacritic-safe fertilization cue ("bón" != "bốn"/"bồn"/"bòn")
+        if (
+            self::matchesUnicodeWordBoundary($lowerUtf8, 'bón')
+            || self::containsAnyAsciiKeyword($ascii, ['bon luc nao', 'bon khi nao', 'vay bon'])
+        ) {
+            $detected[] = 'growth_stage';
+        }
+
         // Pest/disease check MUST use diacritic-aware matching for Vietnamese words like "sâu" vs "sầu"/"sau"
         foreach (self::DIACRITIC_PEST_DISEASE_TERMS as $term) {
             if (self::matchesUnicodeWordBoundary($lowerUtf8, $term)) {
@@ -374,7 +382,10 @@ class VietnamAgronomyLexicon
         if (self::containsAnyAsciiKeyword($ascii, ['tia canh', 'tao tan', 'ra hoa', 'tuyen trai', 'bao trai', 'chong den', 'cat tia', 'thu phan', 'tuot la'])) {
             $addWeight('pruning_canopy_flowering', 1.1);
         }
-        if (self::containsAnyAsciiKeyword($ascii, ['bon phan', 'phan bon', 'huu co', 'npk', 'n-p-k', 'canxi-bo', 'kali', 'dinh duong', 'vi luong', 'nuoi trai'])) {
+        if (
+            self::matchesUnicodeWordBoundary($lowerUtf8, 'bón')
+            || self::containsAnyAsciiKeyword($ascii, ['bon phan', 'phan bon', 'bon luc nao', 'bon khi nao', 'vay bon', 'lieu luong', 'huu co', 'npk', 'n-p-k', 'canxi-bo', 'kali', 'dinh duong', 'vi luong', 'nuoi trai'])
+        ) {
             $addWeight('nutrition_fertilizer', 1.1);
         }
         if (self::matchesAnyUnicodeTerm($lowerUtf8, ['sâu', 'rầy', 'rệp', 'nhện', 'bọ trĩ', 'ruồi đục quả', 'bọ cánh cứng', 'kiến vương', 'kiến vàng', 'sùng', 'bọ hà', 'bọ xít', 'bọ nhảy', 'tuyến trùng', 'ốc bươu vàng', 'thiên địch', 'ong ký sinh'])) {
