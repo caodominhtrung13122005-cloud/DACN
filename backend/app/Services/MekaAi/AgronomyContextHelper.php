@@ -228,18 +228,28 @@ class AgronomyContextHelper
         $rawCurrent = $data['conversation_history'] ?? $data['conversationHistory'] ?? null;
         $current = is_array($rawCurrent) ? $rawCurrent : [];
         if (count($current) > 0) {
-            $lines[] = 'Lịch sử hội thoại hiện tại:';
-            foreach (array_slice($current, -6) as $turn) {
+            $recentTurns = array_values(array_slice($current, -6));
+            $totalTurns = count($recentTurns);
+            $lines[] = 'Lịch sử hội thoại hiện tại (theo thứ tự thời gian; các câu ngắn như "chắc ko", "sai rồi", "đúng không" luôn bám vào lượt GẦN NHẤT):';
+            foreach ($recentTurns as $idx => $turn) {
                 if (! is_array($turn)) {
                     continue;
                 }
                 $q = self::truncateText((string) ($turn['question'] ?? ''), self::MAX_HISTORY_TURN_CHARS);
                 $s = self::truncateText((string) ($turn['summary'] ?? ''), self::MAX_HISTORY_TURN_CHARS);
+                if ($q === '' && $s === '') {
+                    continue;
+                }
+                $turnNo = $idx + 1;
+                $label = ($idx === $totalTurns - 1)
+                    ? "[Lượt {$turnNo} — GẦN NHẤT]"
+                    : "[Lượt {$turnNo}]";
+                $lines[] = $label;
                 if ($q !== '') {
-                    $lines[] = "- Người dùng đã hỏi: {$q}";
+                    $lines[] = "- Người dùng: {$q}";
                 }
                 if ($s !== '') {
-                    $lines[] = "  Meka AI đã gợi ý: {$s}";
+                    $lines[] = "- Meka AI: {$s}";
                 }
             }
         }

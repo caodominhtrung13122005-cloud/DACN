@@ -292,8 +292,10 @@ class AgronomyChunkSyncService
     }
 
     /**
-     * Select the most topic-appropriate KnowledgeSource for a chunk.
-     * Prevents attaching general plant-protection bulletins or pruning-only decisions to salinity/soil chunks.
+     * Select the most topic-appropriate KnowledgeSource for a chunk deterministically.
+     * - Independent of MySQL InnoDB join scan order or seed insertion order.
+     * - Excludes generic `plant-protection` / `pest-research` bulletins from all non-pest topics
+     *   (including `harvest_postharvest` and `pruning_canopy_flowering`).
      *
      * @param Collection<int, KnowledgeSource> $sources
      */
@@ -307,7 +309,41 @@ class AgronomyChunkSyncService
             return null;
         }
 
-        $byCode = $sources->keyBy('code');
+        $tierRanks = [
+            'legal_decision' => 0,
+            'research_institute' => 1,
+            'extension_center' => 2,
+            'university_reference' => 3,
+        ];
+        $slugLower = strtolower(trim($slug));
+
+        // Deterministic sort completely independent of DB primary key / InnoDB scan order
+        $orderedSources = $sources->sort(static function (KnowledgeSource $a, KnowledgeSource $b) use ($tierRanks, $slugLower): int {
+            $codeA = strtolower((string) $a->code);
+            $codeB = strtolower((string) $b->code);
+
+            $matchesSlugA = ($slugLower !== '' && str_contains($codeA, $slugLower)) ? 0 : 1;
+            $matchesSlugB = ($slugLower !== '' && str_contains($codeB, $slugLower)) ? 0 : 1;
+            if ($matchesSlugA !== $matchesSlugB) {
+                return $matchesSlugA <=> $matchesSlugB;
+            }
+
+            $isGenericPestA = (str_contains($codeA, 'plant-protection') || str_contains($codeA, 'pest-research')) ? 1 : 0;
+            $isGenericPestB = (str_contains($codeB, 'plant-protection') || str_contains($codeB, 'pest-research')) ? 1 : 0;
+            if ($isGenericPestA !== $isGenericPestB) {
+                return $isGenericPestA <=> $isGenericPestB;
+            }
+
+            $tierA = $tierRanks[(string) $a->source_tier] ?? 4;
+            $tierB = $tierRanks[(string) $b->source_tier] ?? 4;
+            if ($tierA !== $tierB) {
+                return $tierA <=> $tierB;
+            }
+
+            return strcmp($codeA, $codeB);
+        })->values();
+
+        $byCode = $orderedSources->keyBy('code');
 
         // Durian QĐ 362 is strictly for flower/fruit pruning and harvest
         if ($slug === 'sau-rieng') {
@@ -319,7 +355,7 @@ class AgronomyChunkSyncService
             }
         }
 
-        // Mango pest/disease chunks can cite SOFRI pest research; salinity/soil/overview MUST cite QĐ 115 general mango
+        // Mango pest/disease chunks can cite SOFRI pest research; all other topics MUST cite QĐ 115 general mango
         if ($slug === 'xoai') {
             if (in_array($topicKey, ['pests_insects', 'diseases_pathology'], true) && $byCode->has('src-sofri-pest-research')) {
                 return $byCode->get('src-sofri-pest-research');
@@ -329,9 +365,22 @@ class AgronomyChunkSyncService
             }
         }
 
-        // For salinity, soil, overview, planting_density, nutrition: NEVER choose generic NAEC plant-protection bulletin
-        if (in_array($topicKey, ['salinity_water_climate', 'soil_land_prep', 'overview_varieties', 'planting_density', 'nutrition_fertilizer', 'growth_stages'], true)) {
-            $nonPlantProtection = $sources->first(static function (KnowledgeSource $s): bool {
+        // For all 10 non-pest topics (including harvest_postharvest & pruning_canopy_flowering):
+        // NEVER choose generic NAEC plant-protection / pest-research bulletins when a crop source exists.
+        $nonPestTopics = [
+            'overview_varieties',
+            'soil_land_prep',
+            'salinity_water_climate',
+            'planting_density',
+            'growth_stages',
+            'pruning_canopy_flowering',
+            'nutrition_fertilizer',
+            'physiological_disorders',
+            'harvest_postharvest',
+            'standards_output_safety',
+        ];
+        if (in_array($topicKey, $nonPestTopics, true)) {
+            $nonPlantProtection = $orderedSources->first(static function (KnowledgeSource $s): bool {
                 $code = strtolower((string) $s->code);
 
                 return ! str_contains($code, 'plant-protection') && ! str_contains($code, 'pest-research');
@@ -341,9 +390,9 @@ class AgronomyChunkSyncService
             }
         }
 
-        // For pest/disease topics, prefer dedicated pest/IPM source if present, else primary crop source
+        // For pest/disease topics, prefer dedicated pest/IPM source deterministically, else primary crop source
         if (in_array($topicKey, ['pests_insects', 'diseases_pathology'], true)) {
-            $pestSource = $sources->first(static function (KnowledgeSource $s): bool {
+            $pestSource = $orderedSources->first(static function (KnowledgeSource $s): bool {
                 $code = strtolower((string) $s->code);
 
                 return str_contains($code, 'pest') || str_contains($code, 'plant-protection');
@@ -353,7 +402,7 @@ class AgronomyChunkSyncService
             }
         }
 
-        return $sources->first();
+        return $orderedSources->first();
     }
 
     /**

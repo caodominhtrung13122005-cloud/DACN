@@ -261,13 +261,17 @@ class MekaRagRetriever
         // 3. Evaluate contextual follow-up & crop inheritance from recent conversation history
         $inheritedCropFromHistory = null;
         $isAgronomyFollowUp = false;
+        $isPureChallengeFollowUp = false;
+        $challengeAnchorQuestion = '';
 
         if (! $hasStrongNonAgronomy && count($history) > 0) {
-            $followUp = self::inspectAgronomyFollowUp($questionAscii, $history, $cleanQuestion);
+            $followUp = self::inspectAgronomyFollowUp($questionAscii, $history, $cleanQuestion, $hasExplicitAgronomy);
             if ($followUp['isAgronomy']) {
                 $inheritedCropFromHistory = $followUp['matchedMySqlCrop'];
                 if (! $hasExplicitAgronomy) {
                     $isAgronomyFollowUp = true;
+                    $isPureChallengeFollowUp = (bool) ($followUp['isPureChallenge'] ?? false);
+                    $challengeAnchorQuestion = trim((string) ($followUp['anchorQuestion'] ?? ''));
                     if (count($followUp['intents']) > 0) {
                         $intents = $followUp['intents'];
                     }
@@ -295,9 +299,22 @@ class MekaRagRetriever
             $matchedMySqlCrop = self::findPublishedCropInText($cropAscii, $cleanCrop);
         }
 
+        // When the turn is a pure short verification/challenge follow-up ("chắc ko", "sai rồi") immediately
+        // challenging an agronomy answer, anchor retrieval & coverage analysis to the nearest substantive
+        // agronomy question so ChunkReranker re-fetches the exact documents being challenged.
+        $effectiveQuestion = ($isPureChallengeFollowUp && $challengeAnchorQuestion !== '')
+            ? $challengeAnchorQuestion
+            : $cleanQuestion;
+        $effectiveQuestionAscii = ($isPureChallengeFollowUp && $challengeAnchorQuestion !== '')
+            ? self::normalizeAscii($challengeAnchorQuestion)
+            : $questionAscii;
+        if ($isPureChallengeFollowUp && $challengeAnchorQuestion !== '') {
+            $queryTokens = self::extractSearchTokens($effectiveQuestionAscii);
+        }
+
         // Re-run lexicon with resolved crop slug so Layer 4 (rice AWD vs orchard water stress) scopes accurately!
         $resolvedSlug = $matchedMySqlCrop instanceof Crop ? (string) $matchedMySqlCrop->slug : null;
-        $lexiconAnalysis = VietnamAgronomyLexicon::analyze($cleanQuestion, $resolvedSlug);
+        $lexiconAnalysis = VietnamAgronomyLexicon::analyze($effectiveQuestion, $resolvedSlug);
         if (count($lexiconAnalysis['intents']) > 0) {
             $intents = $lexiconAnalysis['intents'];
         } elseif ($isAgronomyFollowUp && count($intents) > 0) {
@@ -395,7 +412,7 @@ class MekaRagRetriever
         // 7. Fetch verified candidate chunks from `agronomy_knowledge_chunks` (double-locked on verified chunk + verified source)
         $candidates = self::fetchVerifiedCandidates(
             $matchedMySqlCrop,
-            $questionAscii,
+            $effectiveQuestionAscii,
             $lexiconAnalysis
         );
 
@@ -418,7 +435,7 @@ class MekaRagRetriever
         }
 
         $coverageAnalysis = self::analyzeCoverageAndSafety(
-            $questionAscii,
+            $effectiveQuestionAscii,
             $lexiconAnalysis,
             $assembled['evidenceItems'],
             $groundingText
@@ -1096,23 +1113,138 @@ class MekaRagRetriever
     }
 
     /**
-     * Evaluate whether an ambiguous follow-up message continues an immediately preceding agronomy turn.
+     * Detect whether a message is a pure short verification/challenge turn (e.g. "chắc ko", "sai rồi",
+     * "đúng không", "căn cứ vào đâu") containing NO new crop or technical topic.
      *
-     * @param array<int, array{question?: string, summary?: string}> $history
-     * @return array{isAgronomy: bool, matchedMySqlCrop: ?Crop, staticCropText: ?string, intents: array<int, string>}
+     * Diacritic-safe: "căn cứ" is matched with diacritics when present so "cần củ giống" NEVER false-matches.
      */
-    private static function inspectAgronomyFollowUp(string $questionAscii, array $history, string $rawQuestion = ''): array
-    {
-        $lastTurn = end($history);
-        if (! is_array($lastTurn)) {
-            return ['isAgronomy' => false, 'matchedMySqlCrop' => null, 'staticCropText' => null, 'intents' => []];
+    private static function isPureVerificationChallenge(
+        string $rawQuestion,
+        string $questionAscii,
+        ?bool $hasExplicitAgronomyOverride = null
+    ): bool {
+        $trimmed = trim($rawQuestion);
+        if ($trimmed === '' || $questionAscii === '') {
+            return false;
         }
 
-        $lastQuestion = trim((string) ($lastTurn['question'] ?? ''));
-        $lastSummary = trim((string) ($lastTurn['summary'] ?? ''));
+        // Pure verification/challenge turns are short utterances without a new substantive topic
+        $words = preg_split('/\s+/u', trim($questionAscii)) ?: [];
+        if (count($words) > 8 || mb_strlen($trimmed) > 48) {
+            return false;
+        }
+
+        if ($hasExplicitAgronomyOverride === true) {
+            return false;
+        }
+
+        if ($hasExplicitAgronomyOverride === null) {
+            $matchedCrop = self::findPublishedCropInText($questionAscii, $trimmed);
+            $staticCrop = SouthernAgronomyKnowledgeBase::findMatchingProfileKey($trimmed);
+            $unverifiedCrop = $matchedCrop === null
+                && self::containsAnyKeyword($questionAscii, self::UNVERIFIED_SPECIFIC_CROPS);
+            $lex = VietnamAgronomyLexicon::analyze($trimmed, $matchedCrop?->slug);
+
+            if (
+                $matchedCrop instanceof Crop
+                || $staticCrop !== null
+                || $unverifiedCrop
+                || (bool) ($lex['hasAgronomySignal'] ?? false)
+                || self::containsAnyKeyword($questionAscii, self::GENERAL_AGRONOMY_TERMS)
+                || self::containsAnyKeyword($questionAscii, self::TECHNICAL_AGRONOMY_OVERRIDE_TERMS)
+            ) {
+                return false;
+            }
+        }
+
+        // Diacritic-safe check for "căn cứ" vs homograph "cần củ" ("cần củ giống")
+        $lowerUtf8 = mb_strtolower($trimmed);
+        $hasDiacritics = $lowerUtf8 !== $questionAscii;
+        if ($hasDiacritics) {
+            if (
+                VietnamAgronomyLexicon::matchesUnicodeWordBoundary($lowerUtf8, 'căn cứ')
+                || VietnamAgronomyLexicon::matchesUnicodeWordBoundary($lowerUtf8, 'căn cứ vào đâu')
+                || VietnamAgronomyLexicon::matchesUnicodeWordBoundary($lowerUtf8, 'cơ sở nào')
+            ) {
+                return true;
+            }
+        } elseif (self::containsAnyKeyword($questionAscii, ['can cu vao dau', 'co so nao'])) {
+            return true;
+        }
+
+        return self::containsAnyKeyword($questionAscii, [
+            'chac ko', 'chac khong', 'chac chan', 'chac chua', 'co chac',
+            'dung ko', 'dung khong', 'co dung', 'that ko', 'that khong', 'thiet ko', 'thiet khong',
+            'sai roi', 'sai nha', 'hinh nhu sai', 'khong dung', 'ko dung',
+            'nham roi', 'co nham', 'bi nham',
+            'lay o dau', 'nguon nao', 'tu nguon nao', 'tai sao lai vay', 'sao lai vay',
+        ]);
+    }
+
+    /**
+     * Evaluate whether an ambiguous follow-up message continues an immediately preceding agronomy turn.
+     * For consecutive short verification/challenge turns ("chắc ko" -> "sai rồi"), walks back past
+     * trailing challenge-only turns to anchor on the nearest substantive topic turn (never skipping
+     * past a non-agronomy substantive turn like "tôi tên gì" into an older crop turn).
+     *
+     * @param array<int, array{question?: string, summary?: string}> $history
+     * @return array{
+     *   isAgronomy: bool,
+     *   matchedMySqlCrop: ?Crop,
+     *   staticCropText: ?string,
+     *   intents: array<int, string>,
+     *   isPureChallenge: bool,
+     *   anchorQuestion: string
+     * }
+     */
+    private static function inspectAgronomyFollowUp(
+        string $questionAscii,
+        array $history,
+        string $rawQuestion = '',
+        bool $hasExplicitAgronomy = false
+    ): array {
+        $empty = [
+            'isAgronomy' => false,
+            'matchedMySqlCrop' => null,
+            'staticCropText' => null,
+            'intents' => [],
+            'isPureChallenge' => false,
+            'anchorQuestion' => '',
+        ];
+
+        $turns = array_values(array_filter($history, static fn ($t): bool => is_array($t)));
+        if (count($turns) === 0) {
+            return $empty;
+        }
+
+        $isPureChallenge = self::isPureVerificationChallenge(
+            $rawQuestion !== '' ? $rawQuestion : $questionAscii,
+            $questionAscii,
+            $hasExplicitAgronomy
+        );
+
+        // Locate the nearest substantive topic turn by walking backward over consecutive challenge-only turns
+        $anchorTurn = null;
+        for ($i = count($turns) - 1; $i >= 0; $i--) {
+            $candidate = $turns[$i];
+            $candQ = trim((string) ($candidate['question'] ?? ''));
+            $candQAscii = self::normalizeAscii($candQ);
+            if ($candQ !== '' && self::isPureVerificationChallenge($candQ, $candQAscii)) {
+                continue;
+            }
+            $anchorTurn = $candidate;
+            break;
+        }
+
+        if (! is_array($anchorTurn)) {
+            return $empty;
+        }
+
+        $lastQuestion = trim((string) ($anchorTurn['question'] ?? ''));
+        $lastSummary = trim((string) ($anchorTurn['summary'] ?? ''));
         $lastCombined = trim($lastQuestion . ' ' . $lastSummary);
         if ($lastCombined === '') {
-            return ['isAgronomy' => false, 'matchedMySqlCrop' => null, 'staticCropText' => null, 'intents' => []];
+            return $empty;
         }
 
         $lastAscii = self::normalizeAscii($lastCombined);
@@ -1123,7 +1255,7 @@ class MekaRagRetriever
             && ! self::containsAnyKeyword($lastQuestionAscii, self::GENERAL_AGRONOMY_TERMS)
             && self::findPublishedCropInText($lastQuestionAscii, $lastQuestion) === null
         ) {
-            return ['isAgronomy' => false, 'matchedMySqlCrop' => null, 'staticCropText' => null, 'intents' => []];
+            return $empty;
         }
 
         $lastCrop = self::findPublishedCropInText($lastAscii, $lastCombined);
@@ -1135,7 +1267,7 @@ class MekaRagRetriever
             || self::containsAnyKeyword($lastAscii, self::GENERAL_AGRONOMY_TERMS);
 
         if (! $lastWasAgronomy) {
-            return ['isAgronomy' => false, 'matchedMySqlCrop' => null, 'staticCropText' => null, 'intents' => []];
+            return $empty;
         }
 
         $hasContinuationCue = self::containsAnyKeyword($questionAscii, [
@@ -1151,8 +1283,8 @@ class MekaRagRetriever
         $hasAgronomySignal = $followUpLexicon['hasAgronomySignal']
             || self::containsAnyKeyword($questionAscii, self::TECHNICAL_AGRONOMY_OVERRIDE_TERMS);
 
-        if (! $hasContinuationCue && ! $hasAgronomySignal) {
-            return ['isAgronomy' => false, 'matchedMySqlCrop' => null, 'staticCropText' => null, 'intents' => []];
+        if (! $hasContinuationCue && ! $hasAgronomySignal && ! $isPureChallenge) {
+            return $empty;
         }
 
         return [
@@ -1160,6 +1292,8 @@ class MekaRagRetriever
             'matchedMySqlCrop' => $lastCrop,
             'staticCropText' => $lastStaticKey !== null ? $lastQuestion : null,
             'intents' => $lastIntents,
+            'isPureChallenge' => $isPureChallenge,
+            'anchorQuestion' => $lastQuestion,
         ];
     }
 

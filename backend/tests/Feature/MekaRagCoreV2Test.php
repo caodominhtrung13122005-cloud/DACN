@@ -457,4 +457,68 @@ class MekaRagCoreV2Test extends TestCase
             AgronomyKnowledgeChunk::verifiedActive()->where('crop_slug', 'xoai')->where('stage_code', 'stage-01')->count()
         );
     }
+
+    public function test_select_source_for_topic_excludes_plant_protection_for_harvest_pruning_and_is_order_independent(): void
+    {
+        $sync = new AgronomyChunkSyncService();
+        $method = new \ReflectionMethod(AgronomyChunkSyncService::class, 'selectSourceForTopic');
+        $method->setAccessible(true);
+
+        $naec = new KnowledgeSource([
+            'code' => 'src-naec-plant-protection',
+            'title' => 'Bản tin Khuyến nông 03/2023',
+            'source_tier' => 'extension_center',
+        ]);
+        $sofri304 = new KnowledgeSource([
+            'code' => 'src-sofri-thanh-long-304',
+            'title' => 'Quy trình canh tác thanh long T-Bar (QĐ 304)',
+            'source_tier' => 'legal_decision',
+        ]);
+
+        // Reversing collection order simulates MySQL InnoDB returning id=2 (naec) before id=11 (sofri-304)
+        $orderA = collect([$naec, $sofri304]);
+        $orderB = collect([$sofri304, $naec]);
+
+        $nonPestTopics = [
+            'overview_varieties',
+            'soil_land_prep',
+            'salinity_water_climate',
+            'planting_density',
+            'growth_stages',
+            'pruning_canopy_flowering',
+            'nutrition_fertilizer',
+            'physiological_disorders',
+            'harvest_postharvest',
+            'standards_output_safety',
+        ];
+
+        foreach ($nonPestTopics as $topic) {
+            $pickedA = $method->invoke($sync, $orderA, 'thanh-long', $topic, null);
+            $pickedB = $method->invoke($sync, $orderB, 'thanh-long', $topic, null);
+
+            $this->assertSame('src-sofri-thanh-long-304', $pickedA?->code, "Topic {$topic} (order A) must NEVER pick plant-protection.");
+            $this->assertSame('src-sofri-thanh-long-304', $pickedB?->code, "Topic {$topic} (order B) must be deterministic.");
+        }
+
+        foreach (['pests_insects', 'diseases_pathology'] as $pestTopic) {
+            $pickedA = $method->invoke($sync, $orderA, 'thanh-long', $pestTopic, null);
+            $pickedB = $method->invoke($sync, $orderB, 'thanh-long', $pestTopic, null);
+
+            $this->assertSame('src-naec-plant-protection', $pickedA?->code);
+            $this->assertSame($pickedA?->code, $pickedB?->code);
+        }
+
+        // End-to-end seeder sync verification: Thanh long harvest & pruning chunks always receive QĐ 304
+        $this->seedBaselineRag();
+
+        $harvestChunk = AgronomyKnowledgeChunk::with('knowledgeSource')
+            ->where('chunk_code', 'thanh-long--stage-04')
+            ->firstOrFail();
+        $this->assertSame('src-sofri-thanh-long-304', $harvestChunk->knowledgeSource?->code);
+
+        $pruningChunk = AgronomyKnowledgeChunk::with('knowledgeSource')
+            ->where('chunk_code', 'thanh-long--stage-01')
+            ->firstOrFail();
+        $this->assertSame('src-sofri-thanh-long-304', $pruningChunk->knowledgeSource?->code);
+    }
 }
