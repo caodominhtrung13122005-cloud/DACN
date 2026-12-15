@@ -5,8 +5,10 @@ import {
   cropLibraryService,
   type PublicCropDetailApiResponse,
 } from '../../services/api/cropLibraryService'
+import { farmerPortalService } from '../../services/api/farmerPortalService'
 import { productionAreaService } from '../../services/api/productionAreaService'
 import type { ApiPublicCrop } from '../../features/farming/types/apiContract'
+import type { FarmerDashboardData } from '../../types/farmerPortal'
 import type { ProductionArea } from '../../types/productionArea'
 import type { SouthernAreaUnit } from '../../features/farming-tools/calculators'
 import {
@@ -17,7 +19,9 @@ import {
 import {
   createInitialWorkspaceState,
   deriveWorkspaceOverview,
+  readPersistedCropSlug,
   reevaluateWorkspaceCondition,
+  resolvePreferredCropSlug,
   selectWorkspaceCrop,
   switchWorkspaceAreaUnit,
   switchWorkspaceProductionArea,
@@ -26,6 +30,7 @@ import {
   updateWorkspaceDimensions,
   updateWorkspaceSeasonDraft,
   updateWorkspaceSpacing,
+  writePersistedCropSlug,
   type FarmingToolsWorkspaceState,
   type WorkspaceConditionAreaSnapshot,
   type WorkspaceConditionInput,
@@ -51,13 +56,16 @@ function resolveToolFromQuery(rawTool: string | null): FarmingToolKey | null {
   return null
 }
 
-function resolveInitialWorkspace(rawCropSlug: string | null): FarmingToolsWorkspaceState {
+function resolveInitialWorkspace(
+  rawCropSlug: string | null,
+  usePersistedFallback = true
+): FarmingToolsWorkspaceState {
   const initialDir = buildUnifiedCropDirectory()
   const base = createInitialWorkspaceState(initialDir)
-  if (!rawCropSlug) return base
-  const matched = findUnifiedCropBySlug(initialDir, rawCropSlug.trim().toLowerCase())
-  if (!matched) return base
-  return selectWorkspaceCrop(base, matched.catalogSlug, initialDir)
+  const storedSlug = usePersistedFallback ? readPersistedCropSlug() : null
+  const preferredSlug = resolvePreferredCropSlug(initialDir, rawCropSlug, storedSlug)
+  if (!preferredSlug) return base
+  return selectWorkspaceCrop(base, preferredSlug, initialDir)
 }
 
 export function FarmingToolsPage() {
@@ -78,6 +86,11 @@ export function FarmingToolsPage() {
   const [failedDetailSlugs, setFailedDetailSlugs] = useState<Record<string, boolean>>({})
   const [farmerAreas, setFarmerAreas] = useState<ProductionArea[]>([])
   const [selectedFarmerAreaId, setSelectedFarmerAreaId] = useState<string>('')
+  const [farmerDashboardState, setFarmerDashboardState] = useState<{
+    userKey: string | null
+    data: FarmerDashboardData | null
+    error: boolean
+  }>({ userKey: null, data: null, error: false })
   const areaConditionCacheRef = useRef<Record<string, WorkspaceConditionAreaSnapshot>>({})
   const previousUserKeyRef = useRef<string>(activeUserKey)
 
@@ -87,9 +100,30 @@ export function FarmingToolsPage() {
   )
 
   const [workspace, setWorkspace] = useState<FarmingToolsWorkspaceState>(() =>
-    resolveInitialWorkspace(urlCropSlug)
+    resolveInitialWorkspace(urlCropSlug, true)
   )
+  const [syncedUrlCrop, setSyncedUrlCrop] = useState<string | null>(urlCropSlug)
   const [isCropPickerOpen, setIsCropPickerOpen] = useState<boolean>(false)
+
+  // Adjust workspace cleanly during render when URL `?crop=` changes externally (React 19 pattern)
+  if (urlCropSlug !== syncedUrlCrop) {
+    setSyncedUrlCrop(urlCropSlug)
+    if (urlCropSlug) {
+      const matched = findUnifiedCropBySlug(cropDirectory, urlCropSlug.trim().toLowerCase())
+      if (matched && workspace.catalogCropSlug !== matched.catalogSlug) {
+        setWorkspace((prev) => selectWorkspaceCrop(prev, matched.catalogSlug, cropDirectory))
+      }
+    }
+  }
+
+  // Persist URL `?crop=` side-effect into localStorage when valid
+  useEffect(() => {
+    if (!urlCropSlug) return
+    const matched = findUnifiedCropBySlug(cropDirectory, urlCropSlug.trim().toLowerCase())
+    if (matched) {
+      writePersistedCropSlug(matched.catalogSlug)
+    }
+  }, [urlCropSlug, cropDirectory])
 
   // Strictly isolate Farmer workspace on account switch or logout (zero cross-account / Guest leak)
   useEffect(() => {
@@ -98,7 +132,7 @@ export function FarmingToolsPage() {
       areaConditionCacheRef.current = {}
       setFarmerAreas([])
       setSelectedFarmerAreaId('')
-      setWorkspace(resolveInitialWorkspace(urlCropSlug))
+      setWorkspace(resolveInitialWorkspace(urlCropSlug, false))
     }
   }, [activeUserKey, urlCropSlug])
 
@@ -117,6 +151,7 @@ export function FarmingToolsPage() {
   }
 
   const handleSelectSharedCrop = (item: UnifiedCropDirectoryItem) => {
+    writePersistedCropSlug(item.catalogSlug)
     setWorkspace((prev) => selectWorkspaceCrop(prev, item.catalogSlug, cropDirectory))
     syncUrlParams(activeTool, item.catalogSlug)
   }
@@ -210,10 +245,11 @@ export function FarmingToolsPage() {
     failedDetailSlugs,
   ])
 
-  // Load Farmer production areas ONLY when authenticated as FARMER
+  // Load Farmer production areas & dashboard summary ONLY when authenticated as FARMER
   useEffect(() => {
     if (!isFarmer) return
     let active = true
+
     productionAreaService
       .getProductionAreas(1, 30)
       .then((res) => {
@@ -222,12 +258,30 @@ export function FarmingToolsPage() {
       .catch(() => {
         if (active) setFarmerAreas([])
       })
+
+    farmerPortalService
+      .getDashboard()
+      .then((data) => {
+        if (active) {
+          setFarmerDashboardState({ userKey: activeUserKey, data, error: false })
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setFarmerDashboardState({ userKey: activeUserKey, data: null, error: true })
+        }
+      })
+
     return () => {
       active = false
     }
-  }, [isFarmer])
+  }, [isFarmer, activeUserKey])
 
   const visibleFarmerAreas = isFarmer ? farmerAreas : []
+  const isCurrentFarmerDashboard = isFarmer && farmerDashboardState.userKey === activeUserKey
+  const visibleFarmerDashboard = isCurrentFarmerDashboard ? farmerDashboardState.data : null
+  const visibleFarmerDashboardLoading = isFarmer && !isCurrentFarmerDashboard
+  const visibleFarmerDashboardError = isCurrentFarmerDashboard && farmerDashboardState.error
   const selectedPublishedCrop = useMemo(
     () =>
       workspace.hasVerifiedProfile
@@ -248,9 +302,20 @@ export function FarmingToolsPage() {
   return (
     <div className="bg-[#FAFAF7] min-h-[calc(100vh-80px)] pt-5 pb-24 sm:pt-6 text-stone-900">
       <div className="max-w-7xl xl:max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
-        {/* 1. Preserved Hub Banner OR Flat Tool Navigation Bar */}
+        {/* 1. Hub Hero Banner OR Flat Tool Navigation Bar */}
         {activeTool === null ? (
-          <FarmingToolsBanner />
+          <FarmingToolsBanner
+            cropName={workspace.cropName}
+            hasVerifiedProfile={workspace.hasVerifiedProfile}
+            isFarmer={isFarmer}
+            isBuyer={isBuyer}
+            onOpenCropPicker={() => setIsCropPickerOpen(true)}
+            onScrollToTools={() => {
+              document
+                .getElementById('hub-core-tools')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }}
+          />
         ) : (
           <FarmingToolsWorkspaceToolbar
             activeTool={activeTool}
@@ -269,7 +334,11 @@ export function FarmingToolsPage() {
             isAuthenticated={isAuthenticated}
             cropDirectory={cropDirectory}
             workspace={workspace}
+            workspaceOverview={workspaceOverview}
             selectedPublishedCrop={selectedPublishedCrop}
+            farmerDashboard={visibleFarmerDashboard}
+            farmerDashboardLoading={visibleFarmerDashboardLoading}
+            farmerDashboardError={visibleFarmerDashboardError}
             onSelectTool={(tool) => handleSelectTool(tool)}
             onSelectCropOnHub={handleSelectSharedCrop}
             onOpenCropPicker={() => setIsCropPickerOpen(true)}

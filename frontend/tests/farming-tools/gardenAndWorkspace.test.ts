@@ -16,10 +16,13 @@ import {
 } from '../../src/data/farming/cropCatalog.ts'
 import { evaluateGardenLayout } from '../../src/features/farming-tools/gardenLayoutEngine.ts'
 import {
+  FARMING_TOOLS_CROP_STORAGE_KEY,
   buildWorkspaceMekaAiPrompt,
   createInitialWorkspaceState,
   deriveWorkspaceOverview,
+  readPersistedCropSlug,
   reevaluateWorkspaceCondition,
+  resolvePreferredCropSlug,
   selectWorkspaceCrop,
   switchWorkspaceAreaUnit,
   switchWorkspaceProductionArea,
@@ -28,6 +31,7 @@ import {
   updateWorkspaceDimensions,
   updateWorkspaceSeasonDraft,
   updateWorkspaceSpacing,
+  writePersistedCropSlug,
   type WorkspaceConditionAreaSnapshot,
 } from '../../src/features/farming-tools/workspaceState.ts'
 
@@ -566,4 +570,46 @@ test('Cross-Tool Workspace Linking: persists inputs, invalidates stale evaluatio
   assert.notEqual(beforeTrees, 'Chưa tính')
   assert.notEqual(beforeTrees, afterTrees)
   assert.equal(state.seasonDraft.startDateIso, '2026-12-15')
+})
+
+test('GĐ3 Hub Crop Persistence: strict priority (?crop= > localStorage > default), alias resolution & safe storage handling', () => {
+  const dir = buildUnifiedCropDirectory()
+
+  // 1. URL `?crop=` ALWAYS beats localStorage
+  assert.equal(resolvePreferredCropSlug(dir, 'sau-rieng', 'xoai'), 'sau-rieng')
+  assert.equal(resolvePreferredCropSlug(dir, 'buoi-da-xanh', 'xoai'), 'buoi')
+
+  // 2. Falls back to valid localStorage slug when URL `?crop=` is absent or invalid
+  assert.equal(resolvePreferredCropSlug(dir, null, 'xoai'), 'xoai')
+  assert.equal(resolvePreferredCropSlug(dir, 'invalid-crop-xyz', 'oi'), 'oi')
+  assert.equal(resolvePreferredCropSlug(dir, '   ', 'lua-nuoc'), 'lua-nuoc')
+
+  // 3. Returns null (default crop fallback) when both URL and localStorage are empty/invalid
+  assert.equal(resolvePreferredCropSlug(dir, null, null), null)
+  assert.equal(resolvePreferredCropSlug(dir, 'non-existent', 'also-invalid'), null)
+
+  // 4. Read/write persistence with in-memory storage
+  const store = new Map<string, string>()
+  const mockStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      store.set(k, v)
+    },
+  }
+  assert.equal(readPersistedCropSlug(mockStorage), null)
+  writePersistedCropSlug('Sau-Rieng', mockStorage)
+  assert.equal(store.get(FARMING_TOOLS_CROP_STORAGE_KEY), 'sau-rieng')
+  assert.equal(readPersistedCropSlug(mockStorage), 'sau-rieng')
+
+  // 5. Throwing storage (private browsing / quota exceeded) never crashes
+  const brokenStorage = {
+    getItem: () => {
+      throw new Error('SecurityError')
+    },
+    setItem: () => {
+      throw new Error('QuotaExceededError')
+    },
+  }
+  assert.doesNotThrow(() => writePersistedCropSlug('xoai', brokenStorage))
+  assert.equal(readPersistedCropSlug(brokenStorage), null)
 })

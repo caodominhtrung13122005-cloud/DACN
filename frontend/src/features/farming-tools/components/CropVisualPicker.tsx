@@ -33,6 +33,7 @@ export function CropVisualPickerModal({
 }: CropVisualPickerModalProps) {
   const [query, setQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<CropCategoryKey | 'all'>('all')
+  const [profileFilter, setProfileFilter] = useState<'all' | 'verified'>('all')
   const searchRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
@@ -50,13 +51,19 @@ export function CropVisualPickerModal({
     }
   }, [isOpen, onClose])
 
+  const verifiedCount = useMemo(
+    () => directory.filter((item) => item.hasVerifiedProfile).length,
+    [directory]
+  )
+
   const filteredCrops = useMemo(
     () =>
       filterUnifiedCropDirectory(directory, {
         query,
         categoryKey: categoryFilter,
+        profileFilter,
       }),
-    [directory, query, categoryFilter]
+    [directory, query, categoryFilter, profileFilter]
   )
 
   const groupedCrops = useMemo(() => {
@@ -144,9 +151,24 @@ export function CropVisualPickerModal({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setCategoryFilter('all')}
+              onClick={() => setProfileFilter(profileFilter === 'verified' ? 'all' : 'verified')}
+              aria-pressed={profileFilter === 'verified'}
+              className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-sm sm:text-[15px] font-bold border transition-colors cursor-pointer ${
+                profileFilter === 'verified'
+                  ? 'bg-[#ECF8F0] border-[#166534] text-[#063D2C]'
+                  : 'bg-white border-[#CFE7D7] text-[#14532D] hover:bg-[#F4FAF6]'
+              }`}
+            >
+              Chỉ {verifiedCount} cây chuẩn
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCategoryFilter('all')
+                setProfileFilter('all')
+              }}
               className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-sm sm:text-[15px] font-semibold transition-colors cursor-pointer ${
-                categoryFilter === 'all'
+                categoryFilter === 'all' && profileFilter === 'all'
                   ? 'bg-[#166534] text-white'
                   : 'bg-[#F1F5F9] text-[#1E293B] hover:bg-[#ECF8F0]'
               }`}

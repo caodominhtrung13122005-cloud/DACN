@@ -9,9 +9,9 @@ const TOOLBAR_ITEMS: Array<{
   key: FarmingToolKey
   label: string
 }> = [
-  { key: 'condition', label: 'Đất & nước' },
-  { key: 'design', label: 'Tính số cây' },
+  { key: 'design', label: 'Thiết kế vườn' },
   { key: 'season', label: 'Lịch mùa vụ' },
+  { key: 'condition', label: 'Đất & nước' },
 ]
 
 interface FarmingToolsWorkspaceToolbarProps {
@@ -93,7 +93,7 @@ export function FarmingToolsWorkspaceToolbar({
           className="min-h-[40px] px-1 py-1.5 text-[15px] font-medium text-[#475569] hover:text-[#063D2C] inline-flex items-center gap-1.5 self-start transition-colors cursor-pointer shrink-0"
         >
           <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Công cụ nông vụ</span>
+          <span>Trung tâm nông vụ</span>
         </button>
         {activeAreaName && (
           <span className="text-xs font-semibold text-[#065F46] bg-[#E8F5EC] border border-[#CBEAD5] px-2.5 py-1 rounded-full truncate max-w-[220px]">

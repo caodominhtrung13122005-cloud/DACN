@@ -935,3 +935,65 @@ export function buildWorkspaceMekaAiPrompt(
   }
   return `Tôi đang lập lịch mùa vụ dự kiến cho ${state.cropName}${contextSuffix}. Nhờ Meka AI tư vấn những mốc chăm sóc quan trọng và lưu ý rủi ro cần theo dõi.`
 }
+
+export const FARMING_TOOLS_CROP_STORAGE_KEY = 'mekagreen_farming_tools_crop_v1'
+
+interface MinimalKeyValueStorage {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+}
+
+function getSafeBrowserStorage(): MinimalKeyValueStorage | null {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+/**
+ * Resolve preferred crop slug with strict priority:
+ * 1. Explicit URL `?crop=<slug>` (preserves deep links from /farming-solutions)
+ * 2. Persisted catalog slug in localStorage (remembers farmer's last selected crop)
+ * 3. null (caller falls back to default crop in createInitialWorkspaceState)
+ */
+export function resolvePreferredCropSlug(
+  directory: ReadonlyArray<UnifiedCropDirectoryItem>,
+  urlCropSlug: string | null | undefined,
+  storedCropSlug: string | null | undefined
+): string | null {
+  for (const candidate of [urlCropSlug, storedCropSlug]) {
+    if (!candidate || !candidate.trim()) continue
+    const matched = findUnifiedCropBySlug(directory, candidate.trim().toLowerCase())
+    if (matched) return matched.catalogSlug
+  }
+  return null
+}
+
+export function readPersistedCropSlug(
+  storage: MinimalKeyValueStorage | null = getSafeBrowserStorage()
+): string | null {
+  if (!storage) return null
+  try {
+    const raw = storage.getItem(FARMING_TOOLS_CROP_STORAGE_KEY)
+    const trimmed = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+    return trimmed || null
+  } catch {
+    return null
+  }
+}
+
+export function writePersistedCropSlug(
+  catalogSlug: string,
+  storage: MinimalKeyValueStorage | null = getSafeBrowserStorage()
+): void {
+  if (!storage || !catalogSlug.trim()) return
+  try {
+    storage.setItem(FARMING_TOOLS_CROP_STORAGE_KEY, catalogSlug.trim().toLowerCase())
+  } catch {
+    // Ignore storage quota or private browsing errors cleanly
+  }
+}
