@@ -14,7 +14,10 @@ import type {
   AiSavedConversationSummary,
 } from '../../types/aiAssistant'
 import { normalizeAssistantResponse } from './mekaAiResponseNormalizer'
-import { classifyMekaAiError } from './mekaAiUxHelpers'
+import {
+  buildGuestConversationHistory,
+  classifyMekaAiError,
+} from './mekaAiUxHelpers'
 
 export interface FloatingChatMessage {
   id: string
@@ -382,17 +385,11 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
 
       setPendingRetry(retryPayload)
 
-      // Build bounded guest history from prior turns (ignored server-side for saved DB conversations)
-      const guestHistory: Array<{ question: string; summary: string }> = []
-      if (!activeConversationId && messages.length > 0) {
-        for (let i = 0; i < messages.length; i += 2) {
-          const u = messages[i]
-          const a = messages[i + 1]
-          if (u?.role === 'user' && !u.stopped && a?.role === 'assistant') {
-            guestHistory.push({ question: u.text, summary: a.text })
-          }
-        }
-      }
+      // Build bounded guest history sequentially so stopped/failed turns never misalign later pairs
+      const guestHistory =
+        !activeConversationId && messages.length > 0
+          ? buildGuestConversationHistory(messages, MEKA_AI_MAX_HISTORY_TURNS)
+          : []
 
       const effectiveCropName = overrides?.cropName ?? cropName
       const effectiveCropSlug = overrides?.cropSlug ?? cropSlug
@@ -413,7 +410,7 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
             attachedImageName: imageName || undefined,
             conversationId: activeConversationId,
             clientRequestId,
-            conversationHistory: guestHistory.slice(-MEKA_AI_MAX_HISTORY_TURNS),
+            conversationHistory: guestHistory,
             productionAreaId: user?.role === 'FARMER' ? effectiveAreaId : undefined,
             cropSeasonId: user?.role === 'FARMER' ? effectiveSeasonId : undefined,
             buyerDemandId: user?.role === 'BUYER' ? effectiveDemandId : undefined,

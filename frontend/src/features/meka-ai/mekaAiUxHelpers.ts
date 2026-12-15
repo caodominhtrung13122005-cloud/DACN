@@ -419,3 +419,52 @@ export function shouldShowBotAvatarForTrailing(
   if (!last) return true
   return last.role !== 'assistant'
 }
+
+export interface GuestHistoryMessageLike {
+  role: 'user' | 'assistant'
+  text: string
+  stopped?: boolean
+}
+
+export interface GuestHistoryTurn {
+  question: string
+  summary: string
+}
+
+/**
+ * Sequentially pair completed user/assistant turns for guest conversation history.
+ * Unlike rigid `i += 2` indexing, a stopped or failed user bubble without a bot reply
+ * will never misalign or drop subsequent completed turns.
+ */
+export function buildGuestConversationHistory(
+  messages: readonly GuestHistoryMessageLike[],
+  maxTurns = 6
+): GuestHistoryTurn[] {
+  const turns: GuestHistoryTurn[] = []
+  let pendingUserText: string | null = null
+
+  for (const msg of messages) {
+    if (msg.role === 'user') {
+      if (msg.stopped) {
+        pendingUserText = null
+        continue
+      }
+      const trimmed = msg.text.trim()
+      pendingUserText = trimmed !== '' ? trimmed : null
+      continue
+    }
+
+    if (msg.role === 'assistant' && pendingUserText !== null) {
+      const trimmedSummary = msg.text.trim()
+      if (trimmedSummary !== '') {
+        turns.push({
+          question: pendingUserText,
+          summary: trimmedSummary,
+        })
+      }
+      pendingUserText = null
+    }
+  }
+
+  return maxTurns > 0 ? turns.slice(-maxTurns) : []
+}

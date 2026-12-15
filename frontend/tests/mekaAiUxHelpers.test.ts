@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  buildGuestConversationHistory,
   buildSuggestedPrompts,
   classifyMekaAiError,
   DAILY_LIMIT_FRONTEND_MESSAGE,
@@ -235,4 +236,30 @@ test('classifyMekaAiError replaces backend DAILY_LIMIT message containing "miễ
   assert.equal(res.message, DAILY_LIMIT_FRONTEND_MESSAGE)
   assert.doesNotMatch(res.message, /miễn phí/i)
   assert.match(res.message, /Meka AI hôm nay đã hết lượt hỏi\./)
+})
+
+test('buildGuestConversationHistory pairs completed turns sequentially even after stopped or failed user bubbles', () => {
+  const messages = [
+    { role: 'user' as const, text: 'Câu bị dừng giữa chừng', stopped: true },
+    { role: 'user' as const, text: 'tôi tên trung' },
+    { role: 'assistant' as const, text: 'Chào Trung!' },
+    { role: 'user' as const, text: 'Câu bị lỗi mạng không có phản hồi bot' },
+    { role: 'user' as const, text: 'tôi tên gì' },
+    { role: 'assistant' as const, text: 'Bạn tên là Trung.' },
+    { role: 'assistant' as const, text: 'Tin bot lẻ không có câu hỏi trước' },
+    { role: 'user' as const, text: 'chắc ko' },
+    { role: 'assistant' as const, text: 'Đúng, ở lượt trước bạn có giới thiệu tên là Trung.' },
+  ]
+
+  assert.deepEqual(buildGuestConversationHistory(messages, 6), [
+    { question: 'tôi tên trung', summary: 'Chào Trung!' },
+    { question: 'tôi tên gì', summary: 'Bạn tên là Trung.' },
+    { question: 'chắc ko', summary: 'Đúng, ở lượt trước bạn có giới thiệu tên là Trung.' },
+  ])
+
+  // Respects maxTurns limit keeping the most recent turns
+  assert.deepEqual(buildGuestConversationHistory(messages, 2), [
+    { question: 'tôi tên gì', summary: 'Bạn tên là Trung.' },
+    { question: 'chắc ko', summary: 'Đúng, ở lượt trước bạn có giới thiệu tên là Trung.' },
+  ])
 })
