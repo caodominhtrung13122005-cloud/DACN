@@ -1,20 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../features/auth'
+import { buyerDemandService } from '../../services/api/buyerDemandService'
 import {
   cropLibraryService,
   type PublicCropDetailApiResponse,
 } from '../../services/api/cropLibraryService'
 import { farmerPortalService } from '../../services/api/farmerPortalService'
 import { productionAreaService } from '../../services/api/productionAreaService'
-import type { ApiPublicCrop } from '../../features/farming/types/apiContract'
-import type { FarmerDashboardData } from '../../types/farmerPortal'
+import type { ApiBuyerDemand, ApiPublicCrop } from '../../features/farming/types/apiContract'
+import type { FarmerDashboardData, FarmerReminder } from '../../types/farmerPortal'
 import type { ProductionArea } from '../../types/productionArea'
 import {
   buildUnifiedCropDirectory,
   findUnifiedCropBySlug,
   type UnifiedCropDirectoryItem,
 } from '../../features/farming-tools/cropDirectoryBridge'
+import { resolveAreaExactCatalogCrop } from '../../features/farming-tools/dashboardHelpers'
 import {
   createInitialWorkspaceState,
   deriveWorkspaceOverview,
@@ -31,10 +33,7 @@ import {
   type WorkspaceConditionInput,
   type WorkspaceSeasonDraft,
 } from '../../features/farming-tools/workspaceState'
-import {
-  FarmingToolsBanner,
-  type FarmingToolKey,
-} from '../../features/farming-tools/components/FarmingToolsBanner'
+import type { FarmingToolKey } from '../../features/farming-tools/components/FarmingToolsBanner'
 import { FarmingToolsHubOverview } from '../../features/farming-tools/components/FarmingToolsHubOverview'
 import { FarmingToolsWorkspaceToolbar } from '../../features/farming-tools/components/FarmingToolsWorkspaceToolbar'
 import { CropVisualPickerModal } from '../../features/farming-tools/components/CropVisualPicker'
@@ -84,6 +83,16 @@ export function FarmingToolsPage() {
     data: FarmerDashboardData | null
     error: boolean
   }>({ userKey: null, data: null, error: false })
+  const [farmerRemindersState, setFarmerRemindersState] = useState<{
+    fetchKey: string | null
+    items: FarmerReminder[]
+    error: boolean
+  }>({ fetchKey: null, items: [], error: false })
+  const [farmerDemandsState, setFarmerDemandsState] = useState<{
+    fetchKey: string | null
+    items: ApiBuyerDemand[]
+    error: boolean
+  }>({ fetchKey: null, items: [], error: false })
   const areaConditionCacheRef = useRef<Record<string, WorkspaceConditionAreaSnapshot>>({})
   const previousUserKeyRef = useRef<string>(activeUserKey)
 
@@ -152,6 +161,7 @@ export function FarmingToolsPage() {
   const handleSelectFarmerArea = (nextAreaId: string) => {
     setSelectedFarmerAreaId(nextAreaId)
     const matchedArea = farmerAreas.find((a) => String(a.id) === nextAreaId) ?? null
+    const exactCrop = resolveAreaExactCatalogCrop(matchedArea, cropDirectory)
 
     setWorkspace((prev) => {
       const { nextState, nextCache } = switchWorkspaceProductionArea(
@@ -161,8 +171,15 @@ export function FarmingToolsPage() {
         areaConditionCacheRef.current
       )
       areaConditionCacheRef.current = nextCache
-      return nextState
+      return exactCrop
+        ? selectWorkspaceCrop(nextState, exactCrop.catalogSlug, cropDirectory)
+        : nextState
     })
+
+    if (exactCrop) {
+      writePersistedCropSlug(exactCrop.catalogSlug)
+      syncUrlParams(activeTool, exactCrop.catalogSlug)
+    }
   }
 
   const handleUpdateCondition = (patch: Partial<WorkspaceConditionInput>) => {
@@ -262,11 +279,92 @@ export function FarmingToolsPage() {
     }
   }, [isFarmer, activeUserKey])
 
+  const remindersFetchKey = `${activeUserKey}|${selectedFarmerAreaId}`
+  // Load Farmer reminders ONLY when authenticated as FARMER (filtered by selected production_area_id)
+  useEffect(() => {
+    if (!isFarmer || activeTool !== null) return
+    let active = true
+
+    farmerPortalService
+      .getReminders({
+        status: 'ALL',
+        production_area_id: selectedFarmerAreaId || undefined,
+        per_page: 20,
+      })
+      .then((res) => {
+        if (active) {
+          setFarmerRemindersState({
+            fetchKey: remindersFetchKey,
+            items: res.data || [],
+            error: false,
+          })
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setFarmerRemindersState({
+            fetchKey: remindersFetchKey,
+            items: [],
+            error: true,
+          })
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [isFarmer, activeTool, selectedFarmerAreaId, remindersFetchKey])
+
+  const demandsFetchKey = `${activeUserKey}|${workspace.catalogCropSlug}`
+  // Load Farmer approved buyer demands ONLY when authenticated as FARMER (matched by active crop)
+  useEffect(() => {
+    if (!isFarmer || activeTool !== null) return
+    let active = true
+
+    buyerDemandService
+      .getApprovedDemandsForFarmer({
+        q: workspace.cropName,
+        per_page: 10,
+      })
+      .then((res) => {
+        if (active) {
+          setFarmerDemandsState({
+            fetchKey: demandsFetchKey,
+            items: res.data || [],
+            error: false,
+          })
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setFarmerDemandsState({
+            fetchKey: demandsFetchKey,
+            items: [],
+            error: true,
+          })
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [isFarmer, activeTool, workspace.cropName, demandsFetchKey])
+
   const visibleFarmerAreas = isFarmer ? farmerAreas : []
   const isCurrentFarmerDashboard = isFarmer && farmerDashboardState.userKey === activeUserKey
   const visibleFarmerDashboard = isCurrentFarmerDashboard ? farmerDashboardState.data : null
   const visibleFarmerDashboardLoading = isFarmer && !isCurrentFarmerDashboard
   const visibleFarmerDashboardError = isCurrentFarmerDashboard && farmerDashboardState.error
+
+  const isCurrentFarmerReminders = isFarmer && farmerRemindersState.fetchKey === remindersFetchKey
+  const visibleFarmerReminders = isCurrentFarmerReminders ? farmerRemindersState.items : []
+  const visibleFarmerRemindersLoading = isFarmer && activeTool === null && !isCurrentFarmerReminders
+  const visibleFarmerRemindersError = isCurrentFarmerReminders && farmerRemindersState.error
+
+  const isCurrentFarmerDemands = isFarmer && farmerDemandsState.fetchKey === demandsFetchKey
+  const visibleFarmerDemands = isCurrentFarmerDemands ? farmerDemandsState.items : []
+  const visibleFarmerDemandsLoading = isFarmer && activeTool === null && !isCurrentFarmerDemands
+  const visibleFarmerDemandsError = isCurrentFarmerDemands && farmerDemandsState.error
   const selectedPublishedCrop = useMemo(
     () =>
       workspace.hasVerifiedProfile
@@ -287,21 +385,8 @@ export function FarmingToolsPage() {
   return (
     <div className="bg-[#FAFAF7] min-h-[calc(100vh-80px)] pt-5 pb-24 sm:pt-6 text-stone-900">
       <div className="max-w-7xl xl:max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
-        {/* 1. Hub Hero Banner OR Flat Tool Navigation Bar */}
-        {activeTool === null ? (
-          <FarmingToolsBanner
-            cropName={workspace.cropName}
-            hasVerifiedProfile={workspace.hasVerifiedProfile}
-            isFarmer={isFarmer}
-            isBuyer={isBuyer}
-            onOpenCropPicker={() => setIsCropPickerOpen(true)}
-            onScrollToTools={() => {
-              document
-                .getElementById('hub-core-tools')
-                ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-            }}
-          />
-        ) : (
+        {/* 1. Compact Tool Navigation Bar (only when inside a core tool) */}
+        {activeTool !== null && (
           <FarmingToolsWorkspaceToolbar
             activeTool={activeTool}
             overview={workspaceOverview}
@@ -312,7 +397,7 @@ export function FarmingToolsPage() {
           />
         )}
 
-        {/* 2. Hub Overview */}
+        {/* 2. Redesigned 8-Section Farming Dashboard */}
         {activeTool === null && (
           <FarmingToolsHubOverview
             user={user}
@@ -321,9 +406,18 @@ export function FarmingToolsPage() {
             workspace={workspace}
             workspaceOverview={workspaceOverview}
             selectedPublishedCrop={selectedPublishedCrop}
+            farmerAreas={visibleFarmerAreas}
+            selectedFarmerAreaId={selectedFarmerAreaId}
+            onSelectFarmerArea={(areaId) => handleSelectFarmerArea(areaId)}
             farmerDashboard={visibleFarmerDashboard}
             farmerDashboardLoading={visibleFarmerDashboardLoading}
             farmerDashboardError={visibleFarmerDashboardError}
+            farmerReminders={visibleFarmerReminders}
+            farmerRemindersLoading={visibleFarmerRemindersLoading}
+            farmerRemindersError={visibleFarmerRemindersError}
+            farmerDemands={visibleFarmerDemands}
+            farmerDemandsLoading={visibleFarmerDemandsLoading}
+            farmerDemandsError={visibleFarmerDemandsError}
             onSelectTool={(tool) => handleSelectTool(tool)}
             onSelectCropOnHub={handleSelectSharedCrop}
             onOpenCropPicker={() => setIsCropPickerOpen(true)}

@@ -1,31 +1,38 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import {
+  AlertTriangle,
   ArrowRight,
-  Bell,
   BookOpen,
   CalendarDays,
-  CheckCircle2,
-  ClipboardList,
+  ChevronDown,
+  ClipboardEdit,
+  CloudOff,
+  Droplets,
+  Info,
   MapPin,
-  Search,
-  Sprout,
-  X,
+  Store,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { MEKA_AI_AVATAR_SRC } from '../../../components/meka-ai/MekaAiAvatar'
 import { Skeleton } from '../../../components/ui'
 import { CropCatalogIcon } from '../../farming/components/CropCatalogIcon'
 import { useMekaAiChat } from '../../meka-ai/MekaAiChatContext'
-import type { ApiPublicCrop } from '../../farming/types/apiContract'
+import type { ApiBuyerDemand, ApiPublicCrop } from '../../farming/types/apiContract'
 import type { User } from '../../../types/auth'
-import type { FarmerDashboardData } from '../../../types/farmerPortal'
-import { formatViNumber } from '../calculators'
+import type { FarmerDashboardData, FarmerReminder } from '../../../types/farmerPortal'
+import type { ProductionArea } from '../../../types/productionArea'
+import { formatIsoToViDate } from '../calculators'
 import {
   QUICK_POPULAR_CROP_SLUGS,
-  filterUnifiedCropDirectory,
   findUnifiedCropBySlug,
   type UnifiedCropDirectoryItem,
 } from '../cropDirectoryBridge'
+import {
+  buildTodayAlertModel,
+  selectRelevantBuyerDemands,
+  selectTopUpcomingReminders,
+  type DashboardReminderUrgency,
+} from '../dashboardHelpers'
 import type {
   DerivedWorkspaceOverview,
   FarmingToolsWorkspaceState,
@@ -33,14 +40,10 @@ import type {
 } from '../workspaceState'
 import type { FarmingToolKey } from './FarmingToolsBanner'
 import {
-  ECOSYSTEM_PHOTOS,
   buildCropLibraryUrl,
   buildMapFilterUrl,
   buildOutputSupportUrl,
-  getCropPhotoAsset,
 } from '../ecosystemLinks'
-import seasonPlannerPhoto from '../../../assets/tools-farmer-digital-garden.webp'
-import conditionCheckPhoto from '../../../assets/tools-leaf-pest-inspection.webp'
 
 interface FarmingToolsHubOverviewProps {
   user: User | null
@@ -49,54 +52,57 @@ interface FarmingToolsHubOverviewProps {
   workspace: FarmingToolsWorkspaceState
   workspaceOverview: DerivedWorkspaceOverview
   selectedPublishedCrop: ApiPublicCrop | null
+  farmerAreas: ProductionArea[]
+  selectedFarmerAreaId: string
+  onSelectFarmerArea: (areaId: string) => void
   farmerDashboard: FarmerDashboardData | null
   farmerDashboardLoading: boolean
   farmerDashboardError: boolean
+  farmerReminders: FarmerReminder[]
+  farmerRemindersLoading: boolean
+  farmerRemindersError: boolean
+  farmerDemands: ApiBuyerDemand[]
+  farmerDemandsLoading: boolean
+  farmerDemandsError: boolean
   onSelectTool: (tool: FarmingToolKey) => void
   onSelectCropOnHub: (crop: UnifiedCropDirectoryItem) => void
   onOpenCropPicker: () => void
 }
 
-type HubCropFilterMode = 'popular' | 'verified'
-
-interface HubToolCardItem {
-  key: FarmingToolKey
-  title: string
-  description: string
-  ctaLabel: string
-  imageSrc: string
-  imageAlt: string
-  statusLabel: string
-  statusTone: WorkspaceStatusTone
-}
-
 function getStatusPillClass(tone: WorkspaceStatusTone): string {
-  if (tone === 'danger') {
-    return 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
-  }
+  if (tone === 'danger') return 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
   if (tone === 'warning' || tone === 'recheck') {
-    return 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]'
+    return 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]'
   }
-  if (tone === 'safe') {
-    return 'bg-[#DCFCE7] text-[#166534] border-[#BBF7D0]'
-  }
-  return 'bg-[#F1F5F9] text-[#475569] border-[#E2E8F0]'
+  if (tone === 'safe') return 'bg-[#ECF8F0] text-[#166534] border-[#BBF7D0]'
+  return 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0]'
 }
 
-function getStatusDotClass(tone: WorkspaceStatusTone): string {
-  if (tone === 'danger') return 'bg-[#DC2626]'
-  if (tone === 'warning' || tone === 'recheck') return 'bg-[#D97706]'
-  if (tone === 'safe') return 'bg-[#16A34A]'
-  return 'bg-[#94A3B8]'
+function getAlertSurfaceClass(tone: WorkspaceStatusTone): string {
+  if (tone === 'danger') return 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+  if (tone === 'warning' || tone === 'recheck') {
+    return 'bg-[#FFFBEB] border-[#FCD34D] text-[#92400E]'
+  }
+  if (tone === 'safe') return 'bg-[#ECF8F0] border-[#BBF7D0] text-[#14532D]'
+  return 'bg-white border-[#DCEAE1] text-[#334155]'
+}
+
+function getReminderBadgeClass(urgency: DashboardReminderUrgency): string {
+  if (urgency === 'overdue') return 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
+  if (urgency === 'today') return 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]'
+  return 'bg-[#ECF8F0] text-[#166534] border-[#CFE7D7]'
 }
 
 /**
- * GĐ3 Redesigned Hub Overview — Trung tâm Công cụ Nông vụ (Phương án C):
- * - Khối 2: Bộ chọn nhanh 52 cây trồng (ngay dưới Hero, trước 3 công cụ) với tìm kiếm & lọc inline.
- * - Khối 3 (Nhóm 1): Bộ 3 công cụ tính toán (Thiết kế vùng trồng -> Kế hoạch mùa vụ -> Đánh giá điều kiện) dùng ảnh thực tế Nam Bộ.
- * - Khối 4 (Nhóm 2): Quản lý sản xuất (Vùng trồng, Mùa vụ, Nhật ký vườn, Nhắc việc) — dữ liệu dashboard thật cho Farmer, 0 API Farmer cho Guest/Buyer.
- * - Khối 5 (Nhóm 3): Thông tin nông nghiệp theo cây đã chọn (Kỹ thuật, Bản đồ, Hỗ trợ đầu ra).
- * - Khối 6 (Nhóm 4): Trợ lý thông minh Meka AI (dùng MekaAiAvatar thật, không chạm RAG FROZEN).
+ * Redesigned 8-Section Farming Tools Dashboard (Bước 2):
+ * 1. Compact Header (greeting + synchronized Area/Crop picker — replaces large Hero banner).
+ * 2. Today Alert (real session soil/water + Farmer alerts + honest "Chưa kết nối" weather; 1-line when calm).
+ * 3. Quick Actions (Ask Meka AI · Reference Prices & Output · Log Activity — role-aware).
+ * 4. Two Core Tools (Soil & Water Check · Season Planner — top visual focus).
+ * 5. Upcoming Tasks (up to 3 Farmer reminders sorted Overdue -> Today -> Upcoming, filtered by area).
+ * 6. My Garden (clickable Farmer KPIs: Production Areas · Seasons · Logs; honest role separation).
+ * 7. Reference Prices & Output (up to 3 approved buyer demands for Farmer; Buyer Portal shortcuts; Guest CTA).
+ * 8. Technical Docs & Map (compact footer link strip — zero banner or large imagery).
  */
 export function FarmingToolsHubOverview({
   user,
@@ -105,9 +111,18 @@ export function FarmingToolsHubOverview({
   workspace,
   workspaceOverview,
   selectedPublishedCrop,
+  farmerAreas,
+  selectedFarmerAreaId,
+  onSelectFarmerArea,
   farmerDashboard,
   farmerDashboardLoading,
   farmerDashboardError,
+  farmerReminders,
+  farmerRemindersLoading,
+  farmerRemindersError,
+  farmerDemands,
+  farmerDemandsLoading,
+  farmerDemandsError,
   onSelectTool,
   onSelectCropOnHub,
   onOpenCropPicker,
@@ -116,828 +131,892 @@ export function FarmingToolsHubOverview({
   const isFarmer = isAuthenticated && user?.role === 'FARMER'
   const isBuyer = isAuthenticated && user?.role === 'BUYER'
 
-  const [cropSearchQuery, setCropSearchQuery] = useState('')
-  const [cropFilterMode, setCropFilterMode] = useState<HubCropFilterMode>('popular')
-
-  const verifiedCropCount = useMemo(
-    () => cropDirectory.filter((item) => item.hasVerifiedProfile).length,
-    [cropDirectory]
-  )
-
-  const popularCrops = useMemo(
+  const quickCrops = useMemo(
     () =>
-      QUICK_POPULAR_CROP_SLUGS.map((slug) => findUnifiedCropBySlug(cropDirectory, slug)).filter(
-        (c): c is UnifiedCropDirectoryItem => c !== null
-      ),
+      QUICK_POPULAR_CROP_SLUGS.slice(0, 6)
+        .map((slug) => findUnifiedCropBySlug(cropDirectory, slug))
+        .filter((c): c is UnifiedCropDirectoryItem => c !== null),
     [cropDirectory]
   )
 
-  const isSearchingCrops = cropSearchQuery.trim().length > 0
+  const activeDirectoryCrop = useMemo(
+    () => findUnifiedCropBySlug(cropDirectory, workspace.catalogCropSlug),
+    [cropDirectory, workspace.catalogCropSlug]
+  )
 
-  const displayedCrops = useMemo(() => {
-    if (isSearchingCrops) {
-      return filterUnifiedCropDirectory(cropDirectory, {
-        query: cropSearchQuery,
-        profileFilter: cropFilterMode === 'verified' ? 'verified' : 'all',
+  const topReminders = useMemo(
+    () => (isFarmer ? selectTopUpcomingReminders(farmerReminders, 3) : []),
+    [isFarmer, farmerReminders]
+  )
+
+  const guestDraftTasks = useMemo(() => {
+    if (isFarmer || isBuyer) return []
+    const items: Array<{ id: string; title: string; dateVi: string }> = []
+    for (const task of workspace.seasonDraft.customTasks.slice(0, 3)) {
+      items.push({
+        id: task.key,
+        title: task.title,
+        dateVi: formatIsoToViDate(task.dateIso) || task.dateIso,
       })
     }
-    if (cropFilterMode === 'verified') {
-      return filterUnifiedCropDirectory(cropDirectory, { profileFilter: 'verified' })
+    if (items.length < 3 && workspace.seasonDraft.expectedHarvestStartIso) {
+      items.push({
+        id: 'draft-harvest',
+        title: `Dự kiến thu hoạch ${workspace.cropName}`,
+        dateVi:
+          formatIsoToViDate(workspace.seasonDraft.expectedHarvestStartIso) ||
+          workspace.seasonDraft.expectedHarvestStartIso,
+      })
     }
-    return popularCrops
-  }, [cropDirectory, cropSearchQuery, cropFilterMode, isSearchingCrops, popularCrops])
+    return items.slice(0, 3)
+  }, [isFarmer, isBuyer, workspace.seasonDraft, workspace.cropName])
 
-  const toolCards: HubToolCardItem[] = [
-    {
-      key: 'condition',
-      title: 'Kiểm tra đất & nước',
-      description:
-        'Đối chiếu độ mặn nước tưới (‰, g/L, EC) và độ pH đất theo ngưỡng khuyến cáo của từng loại cây.',
-      ctaLabel: 'Mở kiểm tra đất & nước',
-      imageSrc: conditionCheckPhoto,
-      imageAlt: 'Kiểm tra tình trạng lá và điều kiện đất nước canh tác tại vườn Nam Bộ',
-      statusLabel:
-        workspaceOverview.condition.tone === 'neutral'
-          ? 'Chưa nhập số đo'
-          : workspaceOverview.condition.shortLabel,
-      statusTone: workspaceOverview.condition.tone,
-    },
-    {
-      key: 'season',
-      title: 'Kế hoạch mùa vụ',
-      description:
-        'Lập lịch chăm sóc theo giai đoạn sinh trưởng, dự kiến ngày thu hoạch và lưu nhắc việc tại vườn.',
-      ctaLabel: 'Mở kế hoạch mùa vụ',
-      imageSrc: seasonPlannerPhoto,
-      imageAlt: 'Nhà vườn Nam Bộ theo dõi lịch chăm sóc mùa vụ trên điện thoại ngay tại vườn',
-      statusLabel: workspaceOverview.season.hasPlan
-        ? `Kế hoạch: ${workspaceOverview.season.shortLabel}`
-        : 'Chưa lập lịch trong phiên này',
-      statusTone: workspaceOverview.season.hasPlan ? 'safe' : 'neutral',
-    },
-  ]
+  const relevantDemands = useMemo(() => {
+    if (!isFarmer) return []
+    return selectRelevantBuyerDemands(
+      farmerDemands,
+      {
+        name: workspace.cropName,
+        aliases: activeDirectoryCrop?.aliases ?? [],
+        publishedCropId: selectedPublishedCrop?.id ?? null,
+      },
+      3
+    )
+  }, [isFarmer, farmerDemands, workspace.cropName, activeDirectoryCrop, selectedPublishedCrop])
 
-  const cropPhoto = getCropPhotoAsset(
-    workspace.catalogCropSlug,
-    workspace.cropName,
-    workspace.publishedCropSlug
+  const todayAlert = useMemo(
+    () =>
+      buildTodayAlertModel({
+        conditionOverview: workspaceOverview.condition,
+        farmerDashboard,
+        topReminders,
+        cropName: workspace.cropName,
+        isFarmer,
+      }),
+    [workspaceOverview.condition, farmerDashboard, topReminders, workspace.cropName, isFarmer]
   )
+
   const cropLibraryUrl = buildCropLibraryUrl(workspace, 'overview')
   const mapUrl = buildMapFilterUrl(workspace, selectedPublishedCrop, null)
-  const outputUrl = buildOutputSupportUrl(workspace, selectedPublishedCrop, null)
-  const farmerPortalLoginUrl = `/login?redirect=${encodeURIComponent('/farmer/production-areas')}`
+  const outputSupportUrl = isFarmer
+    ? '/farmer/output-support'
+    : isBuyer
+      ? '/buyer/supplies'
+      : buildOutputSupportUrl(workspace, selectedPublishedCrop, null)
+  const logActivityUrl = isFarmer
+    ? selectedFarmerAreaId
+      ? `/farmer/logs?production_area_id=${encodeURIComponent(selectedFarmerAreaId)}`
+      : '/farmer/logs'
+    : isBuyer
+      ? '/buyer/demands'
+      : `/login?redirect=${encodeURIComponent('/farmer/logs')}`
 
-  const infoCards = [
-    {
-      key: 'technique',
-      imageSrc: cropPhoto.src,
-      imageAlt: cropPhoto.alt,
-      title: `Kỹ thuật trồng & chăm sóc ${workspace.cropName}`,
-      description: workspace.hasVerifiedProfile
-        ? `Tra cứu quy trình chăm sóc, giai đoạn sinh trưởng và sâu bệnh cho ${workspace.cropName}.`
-        : `${workspace.cropName} là cây tham chiếu — tra cứu nhóm cây tương đương trong Thư viện.`,
-      ctaLabel: workspace.hasVerifiedProfile ? 'Xem kỹ thuật' : 'Mở Thư viện cây trồng',
-      to: cropLibraryUrl,
-    },
-    {
-      key: 'map',
-      imageSrc: ECOSYSTEM_PHOTOS.mapLandscape,
-      imageAlt: 'Phân bố vùng trồng nông nghiệp Nam Bộ trên bản đồ 8 tỉnh thành',
-      title: `Vùng trồng ${workspace.cropName} tại Nam Bộ`,
-      description:
-        'Xem phân bố vùng trồng và nguồn cung đã công bố trên bản đồ nông nghiệp 8 tỉnh/thành.',
-      ctaLabel: 'Xem bản đồ',
-      to: mapUrl,
-    },
-    {
-      key: 'output',
-      imageSrc: ECOSYSTEM_PHOTOS.outputHandshake,
-      imageAlt: 'Kết nối nhu cầu thu mua nông sản Nam Bộ giữa nhà vườn và thương nhân',
-      title: `Hỗ trợ đầu ra cho ${workspace.cropName}`,
-      description:
-        'Tham khảo nhu cầu thu mua đã kiểm duyệt và chuẩn bị kết nối đầu ra trước mùa thu hoạch.',
-      ctaLabel: 'Xem Hỗ trợ đầu ra',
-      to: outputUrl,
-    },
-  ]
-
-  const aiQuickPrompts = [
-    {
-      key: 'care',
-      label: `Lưu ý đất & nước tưới cho ${workspace.cropName}`,
-      prompt: `Tôi đang trồng ${workspace.cropName} tại Nam Bộ. Nhờ Meka AI tóm tắt các lưu ý quan trọng về pH đất, độ mặn nước tưới và chăm sóc an toàn cho vườn.`,
-    },
-    {
-      key: 'harvest',
-      label: `Chăm sóc & thu hoạch ${workspace.cropName}`,
-      prompt: `Cho tôi hỏi quy trình chăm sóc giai đoạn thu hoạch và bảo quản ${workspace.cropName} theo tài liệu hiện có trên MEKAGREEN.`,
-    },
-  ]
-
-  const handleAskMekaAi = (promptText?: string) => {
+  const handleQuickAskPest = () => {
+    const areaNote = workspace.activeAreaName ? ` tại vườn "${workspace.activeAreaName}"` : ''
     openChatWithPrompt({
       cropName: workspace.cropName,
       cropSlug: workspace.publishedCropSlug,
-      prompt:
-        promptText ??
-        `Tôi đang trồng ${workspace.cropName} tại Nam Bộ. Nhờ Meka AI gợi ý các lưu ý quan trọng về đất, nước tưới và chăm sóc an toàn cho vườn.`,
+      productionAreaId: selectedFarmerAreaId ? Number(selectedFarmerAreaId) : null,
+      prompt: `Nhờ Meka AI hướng dẫn nhận biết và phòng trừ sâu bệnh hại chính trên cây ${workspace.cropName}${areaNote}.`,
     })
   }
 
-  const latestLog = farmerDashboard?.recent_logs?.[0] ?? null
+  const greetingName = user?.full_name?.trim() ? user.full_name.trim() : null
 
   return (
-    <div className="space-y-8">
-      {/* KHỐI 2: Bộ chọn nhanh 52 cây trồng (ngay dưới Hero, trước Bộ 3 công cụ) */}
-      <section
-        id="hub-crop-selector"
-        aria-labelledby="hub-quick-crops-heading"
-        data-aos="fade-up"
-        className="bg-white rounded-2xl border border-[#DCEAE1] p-5 sm:p-6 shadow-[0_1px_3px_rgba(6,61,44,0.05)] space-y-4"
+    <div className="space-y-4 sm:space-y-5">
+      {/* ==================================================================== */}
+      {/* 1. COMPACT DASHBOARD HEADER: Greeting + Unified Area/Crop Picker      */}
+      {/* ==================================================================== */}
+      <header
+        data-testid="dashboard-header"
+        className="bg-white rounded-2xl border border-[#DCEAE1] px-4 py-4 sm:px-6 sm:py-5 space-y-3.5"
       >
-        <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2
-                id="hub-quick-crops-heading"
-                className="font-heading font-extrabold text-[20px] sm:text-[22px] text-[#063D2C] tracking-tight"
-              >
-                Chọn cây bạn đang trồng
-              </h2>
-              <span
-                data-testid="hub-selected-crop-badge"
-                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[13px] font-bold ${
-                  workspace.hasVerifiedProfile
-                    ? 'bg-[#DCFCE7] text-[#166534]'
-                    : 'bg-[#FEF3C7] text-[#92400E]'
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
+          <div className="space-y-1 min-w-0">
+            <h1 className="font-heading font-extrabold text-[24px] sm:text-[28px] text-[#063D2C] tracking-[-0.015em] leading-tight">
+              {greetingName ? `Chào ${greetingName},` : 'Công cụ nông vụ'}
+            </h1>
+            <p className="text-[15px] text-[#475569] leading-relaxed">
+              Ngữ cảnh đang xem:{' '}
+              <strong className="text-[#063D2C]">{workspace.cropName}</strong>
+              {workspace.activeAreaName ? (
+                <>
+                  {' '}
+                  ·{' '}
+                  {/^vườn\b/i.test(workspace.activeAreaName.trim()) ? (
+                    <strong className="text-[#063D2C]">{workspace.activeAreaName}</strong>
+                  ) : (
+                    <>
+                      Vườn <strong className="text-[#063D2C]">{workspace.activeAreaName}</strong>
+                    </>
+                  )}
+                </>
+              ) : null}
+            </p>
+          </div>
+
+          {/* Synchronized Area (Farmer) + Crop (52 crops) Picker */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 shrink-0">
+            {isFarmer && farmerAreas.length > 0 && (
+              <div className="relative min-w-0 sm:min-w-[210px]">
+                <label htmlFor="dashboard-area-select" className="sr-only">
+                  Chọn vườn đang theo dõi
+                </label>
+                <MapPin
+                  className="w-4 h-4 text-[#166534] pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
+                  aria-hidden="true"
+                />
+                <select
+                  id="dashboard-area-select"
+                  value={selectedFarmerAreaId}
+                  onChange={(e) => onSelectFarmerArea(e.target.value)}
+                  className="w-full min-h-[48px] pl-9 pr-8 py-2 rounded-xl border border-[#CBD5E1] bg-[#FAFAF7] hover:border-[#166534] text-[15px] font-semibold text-[#063D2C] focus:outline-none focus:border-[#166534]"
+                >
+                  <option value="">Tất cả vườn ({farmerAreas.length})</option>
+                  {farmerAreas.map((area) => (
+                    <option key={area.id} value={String(area.id)}>
+                      {area.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <button
+              type="button"
+              id="dashboard-crop-picker-btn"
+              onClick={onOpenCropPicker}
+              className="min-h-[48px] px-3.5 py-2 rounded-xl border border-[#166534] bg-[#ECF8F0] hover:bg-[#DCFCE7] text-[#063D2C] text-[15px] font-bold inline-flex items-center justify-between sm:justify-center gap-2.5 transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <CropCatalogIcon slug={workspace.catalogCropSlug} className="w-6 h-6 shrink-0" />
+                <span className="truncate">{workspace.cropName}</span>
+                <span
+                  className={`hidden sm:inline-flex px-2 py-0.5 rounded-full text-[12px] font-semibold ${
+                    workspace.hasVerifiedProfile
+                      ? 'bg-white text-[#166534]'
+                      : 'bg-[#FEF3C7] text-[#92400E]'
+                  }`}
+                >
+                  {workspace.hasVerifiedProfile ? 'Chuẩn' : 'Tham chiếu'}
+                </span>
+              </span>
+              <ChevronDown className="w-4 h-4 text-[#166534] shrink-0" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        {/* 1-Tap Popular Crop Strip */}
+        <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-[#EDF4EF]">
+          <span className="text-[13.5px] font-semibold text-[#64748B] mr-0.5">Chọn nhanh:</span>
+          {quickCrops.map((crop) => {
+            const isSelected = crop.catalogSlug === workspace.catalogCropSlug
+            return (
+              <button
+                key={crop.catalogSlug}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => onSelectCropOnHub(crop)}
+                className={`min-h-[38px] px-3 py-1 rounded-full text-[14px] font-semibold border transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#166534] text-white border-[#166534]'
+                    : 'bg-[#FAFAF7] text-[#334155] border-[#DCEAE1] hover:border-[#166534] hover:text-[#063D2C]'
                 }`}
               >
-                {workspace.cropName} ·{' '}
-                {workspace.hasVerifiedProfile ? 'Hồ sơ chuẩn' : 'Cây tham chiếu'}
-              </span>
-            </div>
-            <p className="text-[15px] text-[#475569]">
-              Chọn 1 trong {cropDirectory.length} cây Nam Bộ để đồng bộ xuyên suốt 3 công cụ và tài
-              liệu kỹ thuật bên dưới.
-            </p>
-          </div>
-
+                {crop.name}
+              </button>
+            )
+          })}
           <button
             type="button"
-            id="hub-open-all-crops-btn"
             onClick={onOpenCropPicker}
-            className="min-h-[44px] px-4 py-2 rounded-xl border border-[#CFE7D7] bg-[#F4FAF6] hover:border-[#166534] hover:bg-[#E8F5E9] text-[#063D2C] text-[14px] font-bold inline-flex items-center justify-center gap-2 shrink-0 transition-colors cursor-pointer"
+            className="min-h-[38px] px-3 py-1 rounded-full text-[14px] font-bold text-[#166534] hover:bg-[#ECF8F0] transition-colors cursor-pointer"
           >
-            <Search className="w-4 h-4 text-[#166534] shrink-0" aria-hidden="true" />
-            <span>Xem đủ {cropDirectory.length} cây (6 nhóm)</span>
+            Xem 52 cây →
           </button>
         </div>
+      </header>
 
-        {/* Inline Search & Quick Filter Bar */}
-        <div className="flex flex-col md:flex-row md:items-center gap-3">
-          <div className="relative flex-1">
-            <Search
-              className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              id="hub-crop-search-input"
-              type="text"
-              value={cropSearchQuery}
-              onChange={(e) => setCropSearchQuery(e.target.value)}
-              placeholder={`Tìm nhanh trong ${cropDirectory.length} cây: xoài, sầu riêng, bưởi, lúa, thanh long...`}
-              aria-label="Tìm nhanh cây trồng trong danh mục 52 cây"
-              className="w-full h-12 pl-10 pr-10 text-[15px] bg-[#FAFAF7] border border-[#CBD5E1] rounded-xl text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-white focus:border-[#166534] focus:ring-2 focus:ring-[#166534]/15"
-            />
-            {cropSearchQuery && (
-              <button
-                type="button"
-                onClick={() => setCropSearchQuery('')}
-                aria-label="Xóa từ khóa tìm cây"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#64748B] hover:text-[#0F172A] cursor-pointer"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-
-          <div
-            role="group"
-            aria-label="Lọc nhanh danh mục cây trồng"
-            className="flex flex-wrap items-center gap-2 shrink-0"
-          >
-            <button
-              type="button"
-              id="hub-filter-popular-btn"
-              aria-pressed={cropFilterMode === 'popular'}
-              onClick={() => setCropFilterMode('popular')}
-              className={`min-h-[44px] px-4 py-2 rounded-xl text-[14px] font-bold border transition-colors cursor-pointer ${
-                cropFilterMode === 'popular'
-                  ? 'bg-[#166534] border-[#166534] text-white'
-                  : 'bg-white border-[#CBD5E1] text-[#334155] hover:border-[#166534] hover:bg-[#F4FAF6]'
-              }`}
-            >
-              Phổ biến ({popularCrops.length})
-            </button>
-            <button
-              type="button"
-              id="hub-filter-verified-btn"
-              aria-pressed={cropFilterMode === 'verified'}
-              onClick={() => setCropFilterMode('verified')}
-              className={`min-h-[44px] px-4 py-2 rounded-xl text-[14px] font-bold border transition-colors cursor-pointer ${
-                cropFilterMode === 'verified'
-                  ? 'bg-[#166534] border-[#166534] text-white'
-                  : 'bg-white border-[#CBD5E1] text-[#334155] hover:border-[#166534] hover:bg-[#F4FAF6]'
-              }`}
-            >
-              {verifiedCropCount} cây chuẩn
-            </button>
-          </div>
-        </div>
-
-        {/* Crop Grid */}
-        {displayedCrops.length === 0 ? (
-          <div className="rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] p-5 text-center space-y-2.5">
-            <p className="text-[15px] font-bold text-[#0F172A]">
-              Không tìm thấy cây &ldquo;{cropSearchQuery}&rdquo;
-            </p>
-            <p className="text-[14px] text-[#475569]">
-              Thử gõ ngắn hơn (ví dụ: xoai, sau rieng, lua, dua) hoặc mở toàn bộ 52 cây theo 6 nhóm.
-            </p>
-            <div className="flex flex-wrap justify-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setCropSearchQuery('')
-                  setCropFilterMode('popular')
-                }}
-                className="min-h-[40px] px-4 py-1.5 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F4FAF6] text-[14px] font-semibold text-[#0F172A] cursor-pointer"
-              >
-                Hiện lại cây phổ biến
-              </button>
-              <button
-                type="button"
-                onClick={onOpenCropPicker}
-                className="min-h-[40px] px-4 py-1.5 rounded-xl bg-[#166534] hover:bg-[#14532D] text-[14px] font-semibold text-white cursor-pointer"
-              >
-                Mở danh mục 52 cây
-              </button>
+      {/* ==================================================================== */}
+      {/* 2. TODAY ALERT: Collapses to 1 line when calm; zero fabricated data   */}
+      {/* ==================================================================== */}
+      <section
+        aria-label="Cảnh báo hôm nay"
+        data-testid="dashboard-today-alert"
+        data-compact={todayAlert.isCompact ? 'true' : 'false'}
+        className={`rounded-xl border px-4 py-3 ${getAlertSurfaceClass(todayAlert.overallTone)}`}
+      >
+        {todayAlert.isCompact ? (
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-[15px]">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#063D2C]">
+                <Info className="w-4 h-4 text-[#166534] shrink-0" aria-hidden="true" />
+                <span>Hôm nay chưa có cảnh báo mới</span>
+              </span>
+              <span className="text-[#475569] text-[14px]">
+                Độ mặn: <strong>{todayAlert.soilWaterValue}</strong>
+              </span>
+              <span className="text-[#475569] text-[14px]">
+                Thời tiết: <strong>{todayAlert.weatherValue}</strong>
+              </span>
             </div>
-          </div>
-        ) : isSearchingCrops || cropFilterMode === 'verified' ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-            {displayedCrops.slice(0, 15).map((crop) => {
-              const isSelected = crop.catalogSlug === workspace.catalogCropSlug
-              return (
-                <button
-                  key={crop.catalogSlug}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => onSelectCropOnHub(crop)}
-                  className={`min-h-[72px] p-3 rounded-xl border text-left flex items-center gap-2.5 transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-[#ECF8F0] border-[#166534] ring-1 ring-[#166534] text-[#063D2C]'
-                      : 'bg-white border-[#DCEAE1] text-[#0F172A] hover:border-[#86C9A2] hover:bg-[#F7FCF9]'
-                  }`}
-                >
-                  <CropCatalogIcon slug={crop.catalogSlug} className="w-9 h-9 shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[14px] sm:text-[15px] font-bold leading-snug truncate">
-                      {crop.name}
-                    </div>
-                    <div className="text-[12.5px] text-[#475569] truncate">
-                      {crop.hasVerifiedProfile ? 'Hồ sơ chuẩn' : crop.categoryName}
-                    </div>
-                  </div>
-                </button>
-              )
-            })}
-            {displayedCrops.length > 15 && (
-              <button
-                type="button"
-                onClick={onOpenCropPicker}
-                className="min-h-[72px] p-3 rounded-xl border border-dashed border-[#94A3B8] bg-[#FAFAF7] hover:bg-[#ECF8F0] hover:border-[#166534] text-[#14532D] text-[14px] font-bold flex items-center justify-center text-center cursor-pointer"
-              >
-                Xem thêm {displayedCrops.length - 15} cây khác →
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => onSelectTool('condition')}
+              className="self-start sm:self-auto text-[14.5px] font-bold text-[#166534] hover:underline inline-flex items-center gap-1 shrink-0 cursor-pointer"
+            >
+              <span>Kiểm tra đất &amp; nước</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-            {displayedCrops.map((crop) => {
-              const isSelected = crop.catalogSlug === workspace.catalogCropSlug
-              return (
-                <button
-                  key={crop.catalogSlug}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => onSelectCropOnHub(crop)}
-                  className={`min-h-[88px] p-3 rounded-xl border flex flex-col items-center justify-center gap-2 text-center transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-[#ECF8F0] border-[#166534] text-[#063D2C] ring-1 ring-[#166534]'
-                      : 'bg-white border-[#DCEAE1] text-[#1E293B] hover:border-[#86C9A2] hover:bg-[#F7FCF9]'
-                  }`}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-2 font-bold text-[15.5px]">
+                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Cảnh báo hôm nay — {workspace.cropName}</span>
+              </div>
+              {todayAlert.actionTarget === 'calendar' ? (
+                <Link
+                  to="/farmer/calendar"
+                  className="text-[14.5px] font-bold underline inline-flex items-center gap-1"
                 >
-                  <CropCatalogIcon slug={crop.catalogSlug} className="w-9 h-9 shrink-0" />
-                  <span className="text-[14px] font-bold leading-tight">{crop.name}</span>
+                  <span>{todayAlert.actionLabel}</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onSelectTool(todayAlert.actionTarget as FarmingToolKey)}
+                  className="text-[14.5px] font-bold underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>{todayAlert.actionLabel}</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </button>
-              )
-            })}
-          </div>
-        )}
+              )}
+            </div>
 
-        {/* Honest Per-Crop Data Availability Strip */}
-        <div className="rounded-xl bg-[#F4FAF6] border border-[#DCEAE1] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[13.5px] text-[#334155]">
-          <div className="flex items-center gap-2 min-w-0">
-            <CheckCircle2 className="w-4 h-4 text-[#166534] shrink-0" aria-hidden="true" />
-            <span>
-              <strong className="text-[#063D2C]">Dữ liệu hiện có cho {workspace.cropName}:</strong>{' '}
-              {workspace.fieldAvailability.summaryText}
-            </span>
-          </div>
-          <span className="text-[13px] font-semibold text-[#475569] shrink-0">
-            {workspace.hasVerifiedProfile ? 'Thuộc 10 cây hồ sơ chuẩn' : 'Thuộc 42 cây tham chiếu'}
-          </span>
-        </div>
-      </section>
-
-      {/* KHỐI 3 (NHÓM 1): Bộ 3 Công cụ tính toán (Thiết kế -> Mùa vụ -> Điều kiện) */}
-      <section
-        id="hub-core-tools"
-        aria-labelledby="hub-core-tools-heading"
-        className="space-y-4 scroll-mt-24"
-      >
-        <div className="space-y-1">
-          <div className="text-[13px] font-bold uppercase tracking-wider text-[#166534]">
-            Nhóm 1 · Công cụ tính toán
-          </div>
-          <h2
-            id="hub-core-tools-heading"
-            className="font-heading font-extrabold text-[22px] sm:text-[24px] text-[#063D2C] tracking-tight"
-          >
-            2 công cụ hỗ trợ quyết định canh tác
-          </h2>
-          <p className="text-[15px] text-[#475569]">
-            Chọn công cụ bạn cần cho{' '}
-            <strong className="text-[#063D2C]">{workspace.cropName}</strong> — không bắt buộc làm
-            theo thứ tự cố định.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-6 items-stretch">
-          {toolCards.map((card, index) => (
-            <article
-              key={card.key}
-              data-testid={`hub-tool-card-${card.key}`}
-              data-aos="fade-up"
-              data-aos-delay={index * 60}
-              className="group bg-white rounded-2xl border border-[#DCEAE1] overflow-hidden shadow-[0_1px_3px_rgba(6,61,44,0.06)] hover:border-[#86C9A2] hover:shadow-[0_8px_20px_rgba(6,61,44,0.08)] transition-all duration-200 flex flex-col h-full"
-            >
-              <div className="aspect-[16/9] w-full overflow-hidden border-b border-[#E8F1EC] bg-[#F4FAF6] shrink-0">
-                <img
-                  src={card.imageSrc}
-                  alt={card.imageAlt}
-                  loading="lazy"
-                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[14.5px]">
+              <div className="rounded-lg bg-white/85 border border-current/15 px-3 py-2">
+                <div className="text-[12.5px] opacity-80">
+                  Đất &amp; nước · {todayAlert.soilWaterSourceTag}
+                </div>
+                <div className="font-bold text-[#0F172A] mt-0.5">{todayAlert.soilWaterValue}</div>
               </div>
 
-              <div className="p-5 sm:p-6 flex flex-col flex-1 justify-between gap-4">
-                <div className="space-y-2.5">
-                  <div>
+              <div className="rounded-lg bg-white/85 border border-current/15 px-3 py-2">
+                <div className="text-[12.5px] opacity-80 inline-flex items-center gap-1">
+                  <CloudOff className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Thời tiết · {todayAlert.weatherSourceTag}</span>
+                </div>
+                <div className="font-semibold text-[#475569] mt-0.5">{todayAlert.weatherValue}</div>
+              </div>
+
+              <div className="rounded-lg bg-white/85 border border-current/15 px-3 py-2">
+                <div className="text-[12.5px] opacity-80">
+                  Việc nên làm · {todayAlert.actionSourceTag}
+                </div>
+                <div className="font-semibold text-[#0F172A] mt-0.5 leading-snug">
+                  {todayAlert.actionText}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* ==================================================================== */}
+      {/* MAIN 12-COLUMN GRID (Desktop: 8 Main + 4 Sidebar | Mobile: 1 Column) */}
+      {/* ==================================================================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* LEFT 8 COLUMNS: Core Tools (4), Quick Actions (3), Reference Prices (7) */}
+        <div className="lg:col-span-8 flex flex-col gap-5 min-w-0">
+          {/* 3. QUICK ACTIONS (Order 1 on Mobile, Order 2 on Desktop below Core Tools) */}
+          <section
+            aria-label="Thao tác nhanh"
+            data-testid="dashboard-quick-actions"
+            className="order-1 lg:order-2 space-y-2"
+          >
+            <h2 className="text-[14px] font-bold uppercase tracking-wider text-[#475569]">
+              Thao tác nhanh
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                id="dashboard-quick-ask-ai"
+                onClick={handleQuickAskPest}
+                className="min-h-[54px] px-4 py-2.5 rounded-xl border border-[#DCEAE1] bg-white hover:border-[#166534] hover:bg-[#F4FAF6] text-left flex items-center gap-3 transition-colors cursor-pointer"
+              >
+                <img
+                  src={MEKA_AI_AVATAR_SRC}
+                  alt=""
+                  aria-hidden="true"
+                  className="w-8 h-8 rounded-full border border-[#CFE7D7] bg-white object-contain shrink-0"
+                />
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-bold text-[#063D2C] leading-tight">
+                    Hỏi sâu bệnh
+                  </span>
+                  <span className="block text-[13px] text-[#475569] truncate">Meka AI</span>
+                </span>
+              </button>
+
+              <Link
+                id="dashboard-quick-output"
+                to={outputSupportUrl}
+                className="min-h-[54px] px-4 py-2.5 rounded-xl border border-[#DCEAE1] bg-white hover:border-[#166534] hover:bg-[#F4FAF6] flex items-center gap-3 transition-colors"
+              >
+                <span className="w-8 h-8 rounded-full bg-[#ECF8F0] text-[#166534] flex items-center justify-center shrink-0">
+                  <Store className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-bold text-[#063D2C] leading-tight">
+                    {isBuyer ? 'Xem nguồn cung' : 'Xem giá & đầu ra'}
+                  </span>
+                  <span className="block text-[13px] text-[#475569] truncate">
+                    {isBuyer ? 'Cổng Thương nhân' : 'Hỗ trợ đầu ra'}
+                  </span>
+                </span>
+              </Link>
+
+              <Link
+                id="dashboard-quick-log"
+                to={logActivityUrl}
+                className="min-h-[54px] px-4 py-2.5 rounded-xl border border-[#DCEAE1] bg-white hover:border-[#166534] hover:bg-[#F4FAF6] flex items-center gap-3 transition-colors"
+              >
+                <span className="w-8 h-8 rounded-full bg-[#ECF8F0] text-[#166534] flex items-center justify-center shrink-0">
+                  <ClipboardEdit className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-bold text-[#063D2C] leading-tight">
+                    {isBuyer ? 'Nhu cầu thu mua' : 'Ghi nhật ký'}
+                  </span>
+                  <span className="block text-[13px] text-[#475569] truncate">
+                    {isBuyer ? 'Cổng Thương nhân' : 'Cổng Nông dân'}
+                  </span>
+                </span>
+              </Link>
+            </div>
+          </section>
+
+          {/* 4. TWO CORE FARMING TOOLS (Primary visual centerpiece — Order 2 on Mobile, Order 1 on Desktop) */}
+          <section
+            id="hub-core-tools"
+            aria-labelledby="hub-core-tools-heading"
+            data-testid="dashboard-core-tools"
+            className="order-2 lg:order-1 space-y-3"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2
+                id="hub-core-tools-heading"
+                className="font-heading font-extrabold text-[20px] sm:text-[22px] text-[#063D2C] tracking-tight"
+              >
+                Công cụ nông vụ chính
+              </h2>
+              <span className="text-[14px] text-[#475569]">
+                Áp dụng trực tiếp cho <strong className="text-[#063D2C]">{workspace.cropName}</strong>
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Tool 1: Soil & Water Condition Check */}
+              <article
+                data-testid="hub-tool-card-condition"
+                className="bg-white rounded-2xl border-2 border-[#B7DEC4] hover:border-[#166534] p-5 flex flex-col justify-between gap-4 transition-colors"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="w-11 h-11 rounded-xl bg-[#ECF8F0] text-[#166534] flex items-center justify-center shrink-0">
+                      <Droplets className="w-5 h-5" aria-hidden="true" />
+                    </span>
                     <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[12.5px] font-semibold ${getStatusPillClass(
-                        card.statusTone
+                      className={`inline-flex items-center px-2.5 py-1 rounded-full border text-[12.5px] font-semibold ${getStatusPillClass(
+                        workspaceOverview.condition.tone
                       )}`}
                     >
-                      <span
-                        className={`w-2 h-2 rounded-full shrink-0 ${getStatusDotClass(
-                          card.statusTone
-                        )}`}
-                        aria-hidden="true"
-                      />
-                      <span>{card.statusLabel}</span>
+                      {workspaceOverview.condition.tone === 'neutral'
+                        ? 'Chưa đo'
+                        : workspaceOverview.condition.shortLabel}
                     </span>
                   </div>
 
-                  <h3 className="font-heading font-bold text-[20px] sm:text-[21px] text-[#063D2C] leading-snug">
-                    {card.title}
-                  </h3>
-                  <p className="text-[15px] text-[#475569] leading-relaxed">{card.description}</p>
+                  <div className="space-y-1">
+                    <h3 className="font-heading font-extrabold text-[19px] text-[#063D2C] leading-snug">
+                      Kiểm tra đất &amp; nước
+                    </h3>
+                    <p className="text-[15px] text-[#475569] leading-relaxed">
+                      Đối chiếu độ mặn nước tưới (‰, g/L, EC) và độ pH đất theo ngưỡng khuyến cáo của{' '}
+                      {workspace.cropName}.
+                    </p>
+                  </div>
                 </div>
 
                 <button
                   type="button"
-                  data-testid={`hub-open-tool-${card.key}`}
-                  onClick={() => onSelectTool(card.key)}
-                  className="w-full min-h-[48px] px-5 py-2.5 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-[15px] font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  onClick={() => onSelectTool('condition')}
+                  className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-[15px] font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
-                  <span>{card.ctaLabel}</span>
+                  <span>Mở kiểm tra đất &amp; nước</span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </button>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
+              </article>
 
-      {/* KHỐI 4 (NHÓM 2): Quản lý sản xuất (Vùng trồng · Mùa vụ · Nhật ký vườn · Nhắc việc) */}
-      <section
-        id="hub-farm-management"
-        aria-labelledby="hub-farm-management-heading"
-        data-aos="fade-up"
-        className="border-t border-[#DCEAE1] pt-7 space-y-4"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-          <div className="space-y-1">
-            <div className="text-[13px] font-bold uppercase tracking-wider text-[#166534]">
-              Nhóm 2 · Quản lý sản xuất dài hạn
-            </div>
-            <h2
-              id="hub-farm-management-heading"
-              className="font-heading font-extrabold text-[22px] sm:text-[24px] text-[#063D2C] tracking-tight"
-            >
-              Quản lý khu vườn trên Cổng Nông dân
-            </h2>
-            <p className="text-[15px] text-[#475569]">
-              Lưu lâu dài vùng trồng, theo dõi mùa vụ, ghi nhật ký chăm sóc và nhận nhắc việc định
-              kỳ — tách biệt với phần tính toán nhanh phía trên.
-            </p>
-          </div>
-
-          {isFarmer && (
-            <Link
-              id="open-farmer-portal-btn"
-              to="/farmer"
-              className="min-h-[44px] px-4 py-2 rounded-xl border border-[#166534] bg-[#166534] hover:bg-[#14532D] text-white text-[14px] font-bold inline-flex items-center justify-center gap-2 shrink-0 transition-colors"
-            >
-              <span>Vào Cổng Nông dân</span>
-              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-            </Link>
-          )}
-        </div>
-
-        {/* Role-Aware Content: FARMER (Real Dashboard Data) | BUYER | GUEST */}
-        {isFarmer ? (
-          <div className="space-y-3" data-testid="hub-farmer-management-panel">
-            {farmerDashboardLoading ? (
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                {[1, 2, 3, 4].map((idx) => (
-                  <Skeleton key={idx} className="h-[124px] rounded-2xl" />
-                ))}
-              </div>
-            ) : farmerDashboardError || !farmerDashboard ? (
-              <div className="bg-white rounded-2xl border border-[#DCEAE1] p-5 space-y-4">
-                <p className="text-[15px] text-[#475569]">
-                  Chưa tải được số liệu tóm tắt khu vườn lúc này. Bạn vẫn có thể mở trực tiếp từng
-                  mục trong Cổng Nông dân:
-                </p>
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                  {[
-                    { to: '/farmer/production-areas', label: 'Vùng trồng' },
-                    { to: '/farmer/seasons', label: 'Mùa vụ' },
-                    { to: '/farmer/logs', label: 'Nhật ký vườn' },
-                    { to: '/farmer/calendar', label: 'Nhắc việc chăm sóc' },
-                  ].map((item) => (
-                    <Link
-                      key={item.to}
-                      to={item.to}
-                      className="min-h-[48px] px-4 py-3 rounded-xl border border-[#CFE7D7] bg-[#F4FAF6] hover:bg-[#E8F5E9] text-[#063D2C] text-[15px] font-bold inline-flex items-center justify-between gap-2 transition-colors"
+              {/* Tool 2: Season Planner */}
+              <article
+                data-testid="hub-tool-card-season"
+                className="bg-white rounded-2xl border-2 border-[#B7DEC4] hover:border-[#166534] p-5 flex flex-col justify-between gap-4 transition-colors"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="w-11 h-11 rounded-xl bg-[#ECF8F0] text-[#166534] flex items-center justify-center shrink-0">
+                      <CalendarDays className="w-5 h-5" aria-hidden="true" />
+                    </span>
+                    <span
+                      className={`inline-flex items-center px-2.5 py-1 rounded-full border text-[12.5px] font-semibold ${getStatusPillClass(
+                        workspaceOverview.season.hasPlan ? 'safe' : 'neutral'
+                      )}`}
                     >
-                      <span>{item.label}</span>
-                      <ArrowRight className="w-4 h-4 text-[#166534] shrink-0" aria-hidden="true" />
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                  <Link
-                    to="/farmer/production-areas"
-                    className="group bg-white rounded-2xl border border-[#DCEAE1] hover:border-[#166534] p-4 sm:p-5 shadow-[0_1px_3px_rgba(6,61,44,0.05)] flex flex-col justify-between gap-3 transition-colors"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[14px] font-bold text-[#334155]">Vùng trồng</span>
-                      <MapPin className="w-4 h-4 text-[#166534] shrink-0" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <div className="font-heading font-extrabold text-[26px] text-[#063D2C] tabular-nums leading-tight">
-                        {farmerDashboard.kpis.production_areas.active}
-                      </div>
-                      <p className="text-[13.5px] text-[#475569] mt-0.5 tabular-nums">
-                        {farmerDashboard.kpis.production_areas.active > 0
-                          ? `Tổng ${formatViNumber(farmerDashboard.kpis.production_areas.active_area_ha, 2)} ha đang canh tác`
-                          : farmerDashboard.kpis.production_areas.total > 0
-                            ? `${farmerDashboard.kpis.production_areas.total} vùng đang tạm ngưng`
-                            : 'Chưa tạo vùng trồng'}
-                      </p>
-                    </div>
-                    <span className="text-[13.5px] font-bold text-[#166534] inline-flex items-center gap-1 group-hover:underline">
-                      <span>Quản lý vùng</span>
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      {workspaceOverview.season.hasPlan
+                        ? workspaceOverview.season.shortLabel
+                        : 'Chưa lập lịch'}
                     </span>
-                  </Link>
-
-                  <Link
-                    to="/farmer/seasons"
-                    className="group bg-white rounded-2xl border border-[#DCEAE1] hover:border-[#166534] p-4 sm:p-5 shadow-[0_1px_3px_rgba(6,61,44,0.05)] flex flex-col justify-between gap-3 transition-colors"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[14px] font-bold text-[#334155]">Mùa vụ</span>
-                      <Sprout className="w-4 h-4 text-[#166534] shrink-0" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <div className="font-heading font-extrabold text-[26px] text-[#063D2C] tabular-nums leading-tight">
-                        {farmerDashboard.kpis.seasons.active_tracked}
-                      </div>
-                      <p className="text-[13.5px] text-[#475569] mt-0.5 tabular-nums">
-                        {farmerDashboard.kpis.seasons.upcoming_harvest_30d > 0
-                          ? `${farmerDashboard.kpis.seasons.upcoming_harvest_30d} vụ sắp thu (30 ngày)`
-                          : `${farmerDashboard.kpis.seasons.total} vụ đã ghi nhận`}
-                      </p>
-                    </div>
-                    <span className="text-[13.5px] font-bold text-[#166534] inline-flex items-center gap-1 group-hover:underline">
-                      <span>Xem mùa vụ</span>
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </span>
-                  </Link>
-
-                  <Link
-                    to="/farmer/logs"
-                    className="group bg-white rounded-2xl border border-[#DCEAE1] hover:border-[#166534] p-4 sm:p-5 shadow-[0_1px_3px_rgba(6,61,44,0.05)] flex flex-col justify-between gap-3 transition-colors"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[14px] font-bold text-[#334155]">Nhật ký vườn</span>
-                      <BookOpen className="w-4 h-4 text-[#166534] shrink-0" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <div className="font-heading font-extrabold text-[26px] text-[#063D2C] tabular-nums leading-tight">
-                        {farmerDashboard.kpis.farming_logs_total}
-                      </div>
-                      <p className="text-[13.5px] text-[#475569] mt-0.5 truncate">
-                        {latestLog ? `Gần nhất: ${latestLog.title}` : 'Ghi chép chăm sóc hàng ngày'}
-                      </p>
-                    </div>
-                    <span className="text-[13.5px] font-bold text-[#166534] inline-flex items-center gap-1 group-hover:underline">
-                      <span>Mở nhật ký</span>
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </span>
-                  </Link>
-
-                  <Link
-                    to="/farmer/calendar"
-                    className="group bg-white rounded-2xl border border-[#DCEAE1] hover:border-[#166534] p-4 sm:p-5 shadow-[0_1px_3px_rgba(6,61,44,0.05)] flex flex-col justify-between gap-3 transition-colors"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[14px] font-bold text-[#334155]">Nhắc việc</span>
-                      <Bell className="w-4 h-4 text-[#166534] shrink-0" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <div className="font-heading font-extrabold text-[26px] text-[#063D2C] tabular-nums leading-tight">
-                        {farmerDashboard.kpis.reminders.pending}
-                      </div>
-                      <p className="text-[13.5px] text-[#475569] mt-0.5">
-                        {farmerDashboard.kpis.reminders.pending > 0
-                          ? 'Công việc đang chờ thực hiện'
-                          : 'Chưa có nhắc việc tồn đọng'}
-                      </p>
-                    </div>
-                    <span className="text-[13.5px] font-bold text-[#166534] inline-flex items-center gap-1 group-hover:underline">
-                      <span>Xem lịch việc</span>
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </span>
-                  </Link>
-                </div>
-
-                {farmerDashboard.kpis.production_areas.total === 0 && (
-                  <div className="rounded-xl border border-[#CFE7D7] bg-[#ECF8F0] px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                    <p className="text-[14.5px] text-[#063D2C] font-medium">
-                      Bạn chưa có vùng trồng nào trong Cổng Nông dân. Hãy tạo vùng trồng đầu tiên để
-                      nạp diện tích tự động vào 3 công cụ.
-                    </p>
-                    <Link
-                      to="/farmer/production-areas/new"
-                      className="min-h-[42px] px-4 py-2 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-[14px] font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
-                    >
-                      <span>Tạo vùng trồng mới</span>
-                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                    </Link>
                   </div>
-                )}
-              </>
-            )}
-          </div>
-        ) : isBuyer ? (
-          <div
-            data-testid="hub-buyer-management-panel"
-            className="rounded-2xl border border-[#DCEAE1] bg-white shadow-[0_1px_3px_rgba(6,61,44,0.05)] p-5 sm:p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+
+                  <div className="space-y-1">
+                    <h3 className="font-heading font-extrabold text-[19px] text-[#063D2C] leading-snug">
+                      Kế hoạch mùa vụ
+                    </h3>
+                    <p className="text-[15px] text-[#475569] leading-relaxed">
+                      Lập mốc chăm sóc theo giai đoạn sinh trưởng, dự kiến ngày thu hoạch và tạo nhắc
+                      việc cho vườn.
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onSelectTool('season')}
+                  className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-[15px] font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <span>Mở kế hoạch mùa vụ</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </button>
+              </article>
+            </div>
+          </section>
+
+          {/* 7. REFERENCE PRICES & OUTPUT (Order 3) */}
+          <section
+            aria-labelledby="dashboard-prices-heading"
+            data-testid="dashboard-reference-prices"
+            className="order-3 bg-white rounded-2xl border border-[#DCEAE1] p-5 space-y-3.5"
           >
-            <div className="flex items-start gap-3.5">
-              <div className="w-11 h-11 rounded-xl bg-[#ECF8F0] text-[#166534] border border-[#CFE7D7] flex items-center justify-center shrink-0">
-                <ClipboardList className="w-5 h-5" aria-hidden="true" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="font-heading font-bold text-[18px] text-[#063D2C]">
-                  Tài khoản Thương nhân
-                </h3>
-                <p className="text-[15px] text-[#475569] leading-relaxed max-w-2xl">
-                  Bạn có thể sử dụng trực tiếp cả 3 công cụ tính toán phía trên. Chức năng lưu vùng
-                  trồng, mùa vụ và nhật ký vườn chỉ áp dụng cho tài khoản Nông dân.
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <h2
+                  id="dashboard-prices-heading"
+                  className="font-heading font-bold text-[18px] text-[#063D2C]"
+                >
+                  Giá tham khảo &amp; Đầu ra — {workspace.cropName}
+                </h2>
+                <p className="text-[13.5px] text-[#64748B]">
+                  {isBuyer
+                    ? 'Lối tắt quản lý nguồn cung và nhu cầu thu mua trên Cổng Thương nhân.'
+                    : 'Dữ liệu từ nhu cầu thu mua đã kiểm duyệt trên MEKAGREEN (không phải bảng giá thị trường).'}
                 </p>
               </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               <Link
-                to="/buyer"
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-[14px] font-bold inline-flex items-center gap-1.5 transition-colors"
+                to={outputSupportUrl}
+                className="text-[14.5px] font-bold text-[#166534] hover:underline inline-flex items-center gap-1 shrink-0"
               >
-                <span>Vào Cổng Thương nhân</span>
-                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-              </Link>
-              <Link
-                to={outputUrl}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-[#CFE7D7] bg-[#F4FAF6] hover:bg-[#E8F5E9] text-[#063D2C] text-[14px] font-bold inline-flex items-center gap-1.5 transition-colors"
-              >
-                <span>Xem Hỗ trợ đầu ra</span>
+                <span>{isBuyer ? 'Mở Cổng Thương nhân' : 'Xem Hỗ trợ đầu ra'}</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Link>
             </div>
-          </div>
-        ) : (
-          <div
-            data-testid="hub-guest-management-panel"
-            className="rounded-2xl border border-[#CFE7D7] bg-white shadow-[0_1px_3px_rgba(6,61,44,0.05)] p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center"
-          >
-            <div className="lg:col-span-8 space-y-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-[#ECF8F0] text-[#166534] border border-[#CFE7D7] flex items-center justify-center shrink-0">
-                  <CalendarDays className="w-5 h-5" aria-hidden="true" />
-                </div>
-                <h3 className="font-heading font-bold text-[19px] text-[#063D2C]">
-                  Cần lưu kết quả &amp; theo dõi cả mùa vụ?
-                </h3>
-              </div>
-              <p className="text-[15px] text-[#475569] leading-relaxed">
-                Bạn có thể tính nhanh ngay tại đây mà không cần tài khoản. Khi muốn quản lý vườn
-                lâu dài, hãy đăng nhập tài khoản Nông dân để sử dụng Cổng Nông dân:
-              </p>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5 text-[14px] font-semibold text-[#063D2C]">
-                {['Lưu vùng trồng', 'Theo dõi mùa vụ', 'Ghi nhật ký vườn', 'Nhắc việc chăm sóc'].map(
-                  (item) => (
-                    <div
-                      key={item}
-                      className="rounded-xl bg-[#F4FAF6] border border-[#DCEAE1] px-3 py-2 text-center"
-                    >
-                      {item}
-                    </div>
-                  )
-                )}
-              </div>
-            </div>
 
-            <div className="lg:col-span-4 flex flex-col gap-2.5">
-              <Link
-                id="open-farmer-portal-btn"
-                to={farmerPortalLoginUrl}
-                className="w-full min-h-[48px] px-5 py-2.5 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-[15px] font-bold inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                <span>Đăng nhập để quản lý vườn</span>
-                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-              </Link>
-              <Link
-                to="/register"
-                className="w-full min-h-[44px] px-5 py-2 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F4FAF6] hover:border-[#166534] text-[#063D2C] text-[14px] font-bold inline-flex items-center justify-center transition-colors"
-              >
-                Đăng ký tài khoản Nông dân
-              </Link>
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* KHỐI 5 (NHÓM 3): Thông tin nông nghiệp theo cây đã chọn */}
-      <section
-        id="hub-agri-info"
-        aria-labelledby="hub-crop-support-heading"
-        data-aos="fade-up"
-        className="border-t border-[#DCEAE1] pt-7 space-y-5"
-      >
-        <div className="space-y-1">
-          <div className="text-[13px] font-bold uppercase tracking-wider text-[#166534]">
-            Nhóm 3 · Thông tin nông nghiệp
-          </div>
-          <h2
-            id="hub-crop-support-heading"
-            className="font-heading font-extrabold text-[22px] sm:text-[24px] text-[#063D2C] tracking-tight"
-          >
-            Tài liệu kỹ thuật &amp; đầu ra cho {workspace.cropName}
-          </h2>
-          <p className="text-[15px] text-[#475569]">
-            Kết nối trực tiếp ngữ cảnh cây đang chọn sang Thư viện kỹ thuật, Bản đồ vùng trồng và
-            Hỗ trợ đầu ra trên MEKAGREEN.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 lg:gap-6 items-stretch">
-          {infoCards.map((card) => (
-            <article
-              key={card.key}
-              className="group bg-white rounded-2xl border border-[#DCEAE1] shadow-[0_1px_3px_rgba(6,61,44,0.05)] hover:border-[#86C9A2] hover:shadow-[0_8px_20px_rgba(6,61,44,0.08)] overflow-hidden flex flex-col h-full transition-all duration-200"
-            >
-              <div className="h-36 sm:h-40 w-full overflow-hidden border-b border-[#E8F1EC] bg-[#F4FAF6] shrink-0">
-                <img
-                  src={card.imageSrc}
-                  alt={card.imageAlt}
-                  loading="lazy"
-                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                />
-              </div>
-
-              <div className="p-5 flex flex-col flex-1 justify-between gap-4">
-                <div className="space-y-1.5">
-                  <h3 className="font-heading font-bold text-[18px] text-[#063D2C] leading-snug">
-                    {card.title}
-                  </h3>
-                  <p className="text-[15px] text-[#475569] leading-relaxed">{card.description}</p>
-                </div>
-
+            {isBuyer ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <Link
-                  to={card.to}
-                  className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-[#CFE7D7] bg-[#F4FAF6] hover:bg-[#E8F5E9] hover:border-[#86C9A2] text-[#063D2C] text-[14.5px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  to="/buyer/supplies"
+                  className="min-h-[48px] px-4 py-3 rounded-xl border border-[#CFE7D7] bg-[#F4FAF6] hover:border-[#166534] text-[#063D2C] text-[15px] font-bold flex items-center justify-between gap-2 transition-colors"
                 >
-                  <span>{card.ctaLabel}</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Nguồn cung đã duyệt</span>
+                  <ArrowRight className="w-4 h-4 text-[#166534]" aria-hidden="true" />
+                </Link>
+                <Link
+                  to="/buyer/demands"
+                  className="min-h-[48px] px-4 py-3 rounded-xl border border-[#DCEAE1] bg-white hover:border-[#166534] text-[#063D2C] text-[15px] font-bold flex items-center justify-between gap-2 transition-colors"
+                >
+                  <span>Nhu cầu thu mua của tôi</span>
+                  <ArrowRight className="w-4 h-4 text-[#166534]" aria-hidden="true" />
                 </Link>
               </div>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      {/* KHỐI 6 (NHÓM 4): Trợ lý thông minh Meka AI (giữ RAG FROZEN, không trùng 3 công cụ) */}
-      <section
-        id="hub-meka-ai"
-        aria-labelledby="hub-meka-ai-heading"
-        data-aos="fade-up"
-        className="border-t border-[#DCEAE1] pt-7"
-      >
-        <div className="rounded-2xl border border-[#CFE7D7] bg-[#ECF8F0] p-5 sm:p-6 shadow-[0_1px_3px_rgba(6,61,44,0.05)] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
-          <div className="flex items-start gap-4 max-w-2xl">
-            <div
-              aria-hidden="true"
-              className="w-12 h-12 rounded-full border border-[#CBE3D4] bg-white overflow-hidden shrink-0 flex items-center justify-center shadow-2xs"
-            >
-              <img
-                src={MEKA_AI_AVATAR_SRC}
-                alt=""
-                draggable={false}
-                decoding="async"
-                className="w-full h-full object-cover object-[36%_42%]"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <div className="text-[13px] font-bold uppercase tracking-wider text-[#166534]">
-                Nhóm 4 · Trợ lý thông minh
-              </div>
-              <h2
-                id="hub-meka-ai-heading"
-                className="font-heading font-extrabold text-[20px] sm:text-[22px] text-[#063D2C]"
-              >
-                Cần Meka AI giải đáp kỹ thuật cho {workspace.cropName}?
-              </h2>
-              <p className="text-[15px] text-[#334155] leading-relaxed">
-                Hỏi nhanh quy trình canh tác, độ mặn hoặc thu hoạch dựa trên tài liệu kỹ thuật
-                MEKAGREEN. Meka AI hỗ trợ tư vấn và không thay thế 3 công cụ tính toán phía trên.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2.5 shrink-0">
-            <button
-              type="button"
-              id="hub-ask-crop-ai-btn"
-              onClick={() => handleAskMekaAi()}
-              className="min-h-[46px] px-5 py-2.5 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-[15px] font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              <span>Hỏi Meka AI về {workspace.cropName}</span>
-              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-            </button>
-
-            <div className="flex flex-wrap gap-2 justify-start lg:justify-end">
-              {aiQuickPrompts.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => handleAskMekaAi(item.prompt)}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#B7DEC4] bg-white hover:bg-[#F4FAF6] hover:border-[#166534] text-[#063D2C] text-[13.5px] font-semibold transition-colors cursor-pointer text-left"
+            ) : !isFarmer ? (
+              <div className="rounded-xl bg-[#FAFAF7] border border-[#E2ECE6] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <p className="text-[15px] text-[#334155] leading-relaxed">
+                  Chưa có dữ liệu công khai cho tin thu mua. Đăng nhập tài khoản Nông dân để xem tối đa
+                  3 nhu cầu thu mua và giá tham khảo đã kiểm duyệt cho{' '}
+                  <strong className="text-[#063D2C]">{workspace.cropName}</strong>.
+                </p>
+                <Link
+                  to={`/login?redirect=${encodeURIComponent('/farming-tools')}`}
+                  className="min-h-[48px] px-4 py-2 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-[14.5px] font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
                 >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
+                  <span>Đăng nhập Nông dân</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
+              </div>
+            ) : farmerDemandsLoading ? (
+              <div className="space-y-2.5">
+                <Skeleton className="h-16 w-full rounded-xl" />
+                <Skeleton className="h-16 w-full rounded-xl" />
+              </div>
+            ) : farmerDemandsError ? (
+              <p className="text-[15px] text-[#92400E] bg-[#FFFBEB] border border-[#FCD34D] rounded-xl px-4 py-3">
+                Tạm thời chưa tải được danh sách nhu cầu thu mua. Bạn có thể xem trực tiếp tại mục Hỗ
+                trợ đầu ra.
+              </p>
+            ) : relevantDemands.length === 0 ? (
+              <div className="rounded-xl bg-[#FAFAF7] border border-[#E2ECE6] px-4 py-3.5 text-[15px] text-[#475569] leading-relaxed">
+                Hiện chưa có nhu cầu thu mua nào đã duyệt khớp với{' '}
+                <strong className="text-[#063D2C]">{workspace.cropName}</strong>. Bạn có thể đăng tin
+                nguồn cung hoặc xem các nhu cầu khác tại{' '}
+                <Link to="/farmer/output-support" className="font-bold text-[#166534] hover:underline">
+                  Hỗ trợ đầu ra
+                </Link>
+                .
+              </div>
+            ) : (
+              <ul className="divide-y divide-[#EDF4EF] border-t border-[#EDF4EF]">
+                {relevantDemands.map((item) => (
+                  <li
+                    key={item.id}
+                    className="py-3 first:pt-3 last:pb-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-[15.5px] font-bold text-[#0F172A] leading-snug">
+                        {item.title}
+                      </div>
+                      <div className="text-[13.5px] text-[#475569] flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                        <span>Nguồn: {item.sourceLabel}</span>
+                        <span>·</span>
+                        <span>Cập nhật: {item.updatedDateVi}</span>
+                        {item.provinceName && (
+                          <>
+                            <span>·</span>
+                            <span>{item.provinceName}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <div className="shrink-0 sm:text-right">
+                      <div
+                        className={`text-[15px] font-bold tabular-nums ${
+                          item.hasReferencePrice ? 'text-[#166534]' : 'text-[#475569]'
+                        }`}
+                      >
+                        {item.priceLabel}
+                      </div>
+                      {item.quantityKgLabel && (
+                        <div className="text-[13px] text-[#64748B] tabular-nums">
+                          Cần: {item.quantityKgLabel}
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
-      </section>
+
+        {/* RIGHT 4 COLUMNS (Sidebar on Desktop): Upcoming Tasks (5) + My Garden (6) */}
+        <aside className="lg:col-span-4 flex flex-col gap-5 min-w-0">
+          {/* 5. UPCOMING TASKS (max 3 reminders ordered Overdue -> Today -> Upcoming) */}
+          <section
+            aria-labelledby="dashboard-tasks-heading"
+            data-testid="dashboard-upcoming-tasks"
+            className="bg-white rounded-2xl border border-[#DCEAE1] p-5 space-y-3.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2
+                id="dashboard-tasks-heading"
+                className="font-heading font-bold text-[18px] text-[#063D2C]"
+              >
+                Việc sắp tới
+              </h2>
+              {isFarmer ? (
+                <Link
+                  to="/farmer/calendar"
+                  className="text-[14px] font-bold text-[#166534] hover:underline shrink-0"
+                >
+                  Xem lịch →
+                </Link>
+              ) : isBuyer ? (
+                <Link
+                  to="/buyer/calendar"
+                  className="text-[14px] font-bold text-[#166534] hover:underline shrink-0"
+                >
+                  Lịch thu mua →
+                </Link>
+              ) : null}
+            </div>
+
+            {isBuyer ? (
+              <p className="text-[15px] text-[#475569] leading-relaxed">
+                Theo dõi lịch nhận hàng và thỏa thuận thu mua của bạn tại{' '}
+                <Link to="/buyer/calendar" className="font-bold text-[#166534] hover:underline">
+                  Lịch thu mua
+                </Link>
+                .
+              </p>
+            ) : !isFarmer ? (
+              guestDraftTasks.length > 0 ? (
+                <div className="space-y-2.5">
+                  <ul className="divide-y divide-[#EDF4EF]">
+                    {guestDraftTasks.map((task) => (
+                      <li key={task.id} className="py-2.5 first:pt-0 last:pb-0 space-y-1">
+                        <div className="text-[15px] font-semibold text-[#0F172A]">{task.title}</div>
+                        <div className="flex items-center justify-between gap-2 text-[13.5px] text-[#475569]">
+                          <span>{task.dateVi}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[12px] font-semibold">
+                            Nháp trong phiên
+                          </span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  <Link
+                    to={`/login?redirect=${encodeURIComponent('/farmer/calendar')}`}
+                    className="min-h-[44px] w-full px-3.5 py-2 rounded-xl border border-[#166534] bg-[#ECF8F0] hover:bg-[#DCFCE7] text-[#063D2C] text-[14px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <span>Đăng nhập để lưu nhắc việc</span>
+                  </Link>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-[15px] text-[#475569] leading-relaxed">
+                    Đăng nhập tài khoản Nông dân để đồng bộ nhắc việc theo từng vườn, hoặc lập nhanh lịch
+                    mùa vụ nháp ngay bây giờ.
+                  </p>
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onSelectTool('season')}
+                      className="min-h-[48px] w-full px-4 py-2 rounded-xl border border-[#CFE7D7] bg-[#F4FAF6] hover:border-[#166534] text-[#063D2C] text-[14.5px] font-bold cursor-pointer transition-colors"
+                    >
+                      Lập lịch mùa vụ
+                    </button>
+                    <Link
+                      to={`/login?redirect=${encodeURIComponent('/farming-tools')}`}
+                      className="min-h-[48px] w-full px-4 py-2 rounded-xl border border-[#CBD5E1] bg-white hover:border-[#166534] text-[#334155] text-[14.5px] font-semibold inline-flex items-center justify-center transition-colors"
+                    >
+                      Đăng nhập Nông dân
+                    </Link>
+                  </div>
+                </div>
+              )
+            ) : farmerRemindersLoading ? (
+              <div className="space-y-2.5">
+                <Skeleton className="h-14 w-full rounded-xl" />
+                <Skeleton className="h-14 w-full rounded-xl" />
+              </div>
+            ) : farmerRemindersError ? (
+              <p className="text-[14.5px] text-[#92400E] bg-[#FFFBEB] border border-[#FCD34D] rounded-xl px-3.5 py-2.5">
+                Chưa tải được danh sách nhắc việc. Mở{' '}
+                <Link to="/farmer/calendar" className="font-bold underline">
+                  Lịch canh tác
+                </Link>{' '}
+                để xem.
+              </p>
+            ) : topReminders.length === 0 ? (
+              <div className="space-y-3">
+                <p className="text-[15px] text-[#475569] leading-relaxed">
+                  {workspace.activeAreaName
+                    ? `${/^vườn\b/i.test(workspace.activeAreaName.trim()) ? workspace.activeAreaName : `Vườn ${workspace.activeAreaName}`} hiện chưa có nhắc việc nào sắp tới.`
+                    : 'Bạn hiện chưa có nhắc việc nào sắp tới.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onSelectTool('season')}
+                  className="min-h-[48px] w-full px-4 py-2 rounded-xl border border-[#CFE7D7] bg-[#F4FAF6] hover:border-[#166534] text-[#063D2C] text-[14.5px] font-bold cursor-pointer transition-colors"
+                >
+                  Tạo nhắc việc từ Kế hoạch mùa vụ
+                </button>
+              </div>
+            ) : (
+              <ul className="divide-y divide-[#EDF4EF]">
+                {topReminders.map((item) => (
+                  <li key={item.id} className="py-3 first:pt-0 last:pb-0 space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <Link
+                        to="/farmer/calendar"
+                        className="text-[15px] font-bold text-[#0F172A] hover:text-[#166534] leading-snug"
+                      >
+                        {item.title}
+                      </Link>
+                      <span
+                        className={`inline-flex px-2 py-0.5 rounded-full border text-[12px] font-semibold shrink-0 ${getReminderBadgeClass(
+                          item.urgency
+                        )}`}
+                      >
+                        {item.urgencyLabel}
+                      </span>
+                    </div>
+                    <div className="text-[13.5px] text-[#475569] flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+                      <span>{item.dueDateVi}</span>
+                      {item.areaLabel && (
+                        <>
+                          <span>·</span>
+                          <span className="truncate max-w-[180px]">{item.areaLabel}</span>
+                        </>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {/* 6. MY GARDEN (Clickable Farmer Stats | Honest Guest/Buyer states) */}
+          <section
+            aria-labelledby="dashboard-garden-heading"
+            data-testid="dashboard-my-garden"
+            className="bg-white rounded-2xl border border-[#DCEAE1] p-5 space-y-3.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2
+                id="dashboard-garden-heading"
+                className="font-heading font-bold text-[18px] text-[#063D2C]"
+              >
+                {isBuyer ? 'Cổng Thương nhân' : 'Vườn của tôi'}
+              </h2>
+              {isFarmer && (
+                <Link
+                  to="/farmer/production-areas"
+                  className="text-[14px] font-bold text-[#166534] hover:underline shrink-0"
+                >
+                  Quản lý →
+                </Link>
+              )}
+            </div>
+
+            {isBuyer ? (
+              <div className="space-y-3">
+                <p className="text-[15px] text-[#475569] leading-relaxed">
+                  Tài khoản Thương nhân quản lý nhu cầu thu mua, đề nghị và thỏa thuận tại Cổng Thương
+                  nhân.
+                </p>
+                <Link
+                  to="/buyer"
+                  className="min-h-[48px] w-full px-4 py-2.5 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-[15px] font-bold inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <span>Vào Cổng Thương nhân</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
+              </div>
+            ) : !isFarmer ? (
+              <div className="space-y-3">
+                <p className="text-[15px] text-[#475569] leading-relaxed">
+                  Đăng nhập tài khoản Nông dân để theo dõi số vùng trồng, mùa vụ đang chăm sóc và nhật
+                  ký vườn thực tế.
+                </p>
+                <Link
+                  to={`/login?redirect=${encodeURIComponent('/farmer/production-areas')}`}
+                  className="min-h-[48px] w-full px-4 py-2.5 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-[15px] font-bold inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <span>Đăng nhập Cổng Nông dân</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
+              </div>
+            ) : farmerDashboardLoading ? (
+              <div className="grid grid-cols-3 gap-2.5">
+                <Skeleton className="h-20 rounded-xl" />
+                <Skeleton className="h-20 rounded-xl" />
+                <Skeleton className="h-20 rounded-xl" />
+              </div>
+            ) : farmerDashboardError || !farmerDashboard ? (
+              <p className="text-[14.5px] text-[#92400E] bg-[#FFFBEB] border border-[#FCD34D] rounded-xl px-3.5 py-2.5">
+                Chưa tải được thống kê vườn. Bạn có thể mở trực tiếp{' '}
+                <Link to="/farmer" className="font-bold underline">
+                  Cổng Nông dân
+                </Link>
+                .
+              </p>
+            ) : (
+              <div className="grid grid-cols-3 gap-2.5">
+                <Link
+                  to="/farmer/production-areas"
+                  className="min-h-[76px] p-3 rounded-xl border border-[#DCEAE1] bg-[#FAFAF7] hover:border-[#166534] hover:bg-[#ECF8F0] flex flex-col justify-between transition-colors"
+                >
+                  <span className="text-[13px] font-semibold text-[#475569]">Vùng trồng</span>
+                  <span className="font-heading font-extrabold text-[24px] text-[#063D2C] leading-none tabular-nums">
+                    {farmerDashboard.kpis.production_areas.total}
+                  </span>
+                </Link>
+
+                <Link
+                  to="/farmer/seasons"
+                  className="min-h-[76px] p-3 rounded-xl border border-[#DCEAE1] bg-[#FAFAF7] hover:border-[#166534] hover:bg-[#ECF8F0] flex flex-col justify-between transition-colors"
+                >
+                  <span className="text-[13px] font-semibold text-[#475569]">Mùa vụ</span>
+                  <span className="font-heading font-extrabold text-[24px] text-[#063D2C] leading-none tabular-nums">
+                    {farmerDashboard.kpis.seasons.total}
+                  </span>
+                </Link>
+
+                <Link
+                  to="/farmer/logs"
+                  className="min-h-[76px] p-3 rounded-xl border border-[#DCEAE1] bg-[#FAFAF7] hover:border-[#166534] hover:bg-[#ECF8F0] flex flex-col justify-between transition-colors"
+                >
+                  <span className="text-[13px] font-semibold text-[#475569]">Nhật ký</span>
+                  <span className="font-heading font-extrabold text-[24px] text-[#063D2C] leading-none tabular-nums">
+                    {farmerDashboard.kpis.farming_logs_total}
+                  </span>
+                </Link>
+              </div>
+            )}
+          </section>
+        </aside>
+      </div>
+
+      {/* ==================================================================== */}
+      {/* 8. TECHNICAL DOCS & MAP: Compact footer link strip (zero banners)    */}
+      {/* ==================================================================== */}
+      <footer
+        aria-label="Tài liệu kỹ thuật và bản đồ"
+        data-testid="dashboard-docs-and-map"
+        className="bg-white rounded-2xl border border-[#DCEAE1] px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+      >
+        <div className="text-[14.5px] font-semibold text-[#475569]">
+          Tra cứu thêm cho <strong className="text-[#063D2C]">{workspace.cropName}</strong>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-5">
+          <Link
+            to={cropLibraryUrl}
+            className="min-h-[44px] sm:min-h-[36px] text-[15px] font-bold text-[#166534] hover:underline inline-flex items-center gap-2"
+          >
+            <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>
+              {workspace.hasVerifiedProfile
+                ? `Tài liệu kỹ thuật ${workspace.cropName}`
+                : 'Thư viện cây trồng Nam Bộ'}
+            </span>
+            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+          </Link>
+
+          <Link
+            to={mapUrl}
+            className="min-h-[44px] sm:min-h-[36px] text-[15px] font-bold text-[#166534] hover:underline inline-flex items-center gap-2"
+          >
+            <MapPin className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Bản đồ vùng trồng</span>
+            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+          </Link>
+        </div>
+      </footer>
     </div>
   )
 }
