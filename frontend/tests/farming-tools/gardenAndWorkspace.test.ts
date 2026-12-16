@@ -393,4 +393,100 @@ test('Bước 2 Dashboard Helpers: exact Area->Crop sync (zero name guessing), r
   assert.equal(expandedAlert.isCompact, false)
   assert.equal(expandedAlert.overallTone, 'danger')
   assert.ok(expandedAlert.actionText.includes('Kiểm tra sâu đục thân'))
+
+  // 5. Bước 2B: Area-scoped alert NEVER leaks another area's harvest season or farm-wide reminders
+  const farmWideDashboard = {
+    kpis: {
+      production_areas: { total: 2, active: 2, total_area_ha: 2.5, active_area_ha: 2.5 },
+      seasons: { total: 2, active_tracked: 2, upcoming_harvest_30d: 1 },
+      farming_logs_total: 10,
+      reminders: { supported: true, pending: 3, overdue: 2, due_today: 1 },
+    },
+    tracked_seasons: [
+      {
+        id: 50,
+        season_name: 'Vụ Xoài Cát Hòa Lộc 2026',
+        crop_name: 'Xoài',
+        crop_slug: 'xoai',
+        variety: null,
+        status: 'ACTIVE',
+        production_area_id: 10,
+        production_area_name: 'Vườn Xoài Cao Lãnh',
+        area_value: '1.5',
+        area_unit: 'ha',
+        start_date: '2026-08-01',
+        expected_harvest_start: '2026-12-25',
+        expected_harvest_end: '2027-01-10',
+        expected_yield_kg: '5000',
+        listed_quantity_kg: '0',
+        active_listings_count: 0,
+      },
+    ],
+    attention_items: {
+      upcoming_harvest_season: {
+        id: 50,
+        season_name: 'Vụ Xoài Cát Hòa Lộc 2026',
+        crop_name: 'Xoài',
+        production_area_name: 'Vườn Xoài Cao Lãnh',
+        expected_harvest_start: '2026-12-25',
+        expected_harvest_end: '2027-01-10',
+      },
+      pending_proposals_count: 0,
+      pending_agreements_count: 0,
+      overdue_reminders_count: 2,
+      latest_log: null,
+    },
+  } as unknown as Parameters<typeof buildTodayAlertModel>[0]['farmerDashboard']
+
+  // Filtering area 20 ("Thanh long tam vu") with 0 reminders & 0 seasons -> MUST collapse to compact, zero Mango leak
+  const area20Alert = buildTodayAlertModel({
+    conditionOverview: emptyOverview.condition,
+    farmerDashboard: farmWideDashboard,
+    topReminders: [],
+    cropName: 'Bưởi da xanh',
+    isFarmer: true,
+    selectedAreaId: '20',
+    selectedAreaName: 'Thanh long tam vu',
+    nowMs: Date.parse('2026-12-16T00:00:00Z'),
+  })
+  assert.equal(area20Alert.isCompact, true, 'Selected area with no own alerts must stay compact and never leak another garden harvest')
+  assert.equal(area20Alert.actionText.includes('Xoài'), false)
+
+  // Filtering area 10 ("Vườn Xoài Cao Lãnh") -> DOES pick up area 10's upcoming Mango harvest
+  const area10Alert = buildTodayAlertModel({
+    conditionOverview: emptyOverview.condition,
+    farmerDashboard: farmWideDashboard,
+    topReminders: [],
+    cropName: 'Xoài',
+    isFarmer: true,
+    selectedAreaId: '10',
+    selectedAreaName: 'Vườn Xoài Cao Lãnh',
+    nowMs: Date.parse('2026-12-16T00:00:00Z'),
+  })
+  assert.equal(area10Alert.isCompact, false)
+  assert.ok(area10Alert.headingText.includes('Vườn Xoài Cao Lãnh'))
+  assert.ok(area10Alert.actionText.includes('Vụ Xoài Cát Hòa Lộc 2026'))
+
+  // Viewing "Tất cả vườn" with a real condition reading on Bưởi da xanh -> explicitly labels crop name on soil/water reading
+  let wsWithSalinity = createInitialWorkspaceState(dir)
+  wsWithSalinity = updateWorkspaceCondition(wsWithSalinity, { salinityInput: '0.5' })
+  const overviewWithSalinity = deriveWorkspaceOverview(wsWithSalinity)
+  const allAreasAlert = buildTodayAlertModel({
+    conditionOverview: overviewWithSalinity.condition,
+    farmerDashboard: {
+      ...farmWideDashboard!,
+      attention_items: { ...farmWideDashboard!.attention_items, overdue_reminders_count: 0 },
+      kpis: { ...farmWideDashboard!.kpis, reminders: { ...farmWideDashboard!.kpis.reminders, overdue: 0, due_today: 0 } },
+    },
+    topReminders: [],
+    cropName: 'Bưởi da xanh',
+    isFarmer: true,
+    selectedAreaId: null,
+    selectedAreaName: null,
+    nowMs: Date.parse('2026-12-16T00:00:00Z'),
+  })
+  assert.equal(allAreasAlert.isCompact, false)
+  assert.equal(allAreasAlert.soilWaterLabel, 'Đất & nước · Bưởi da xanh')
+  assert.equal(allAreasAlert.headingText, 'Chú ý hôm nay — Toàn bộ trang trại')
+  assert.ok(allAreasAlert.actionText.includes('Vườn Xoài Cao Lãnh'))
 })

@@ -212,6 +212,9 @@ export function selectRelevantBuyerDemands(
 export interface TodayAlertModel {
   isCompact: boolean
   overallTone: WorkspaceStatusTone
+  headingText: string
+  hasSoilWaterReading: boolean
+  soilWaterLabel: string
   soilWaterValue: string
   soilWaterSourceTag: string
   weatherValue: string
@@ -222,8 +225,82 @@ export interface TodayAlertModel {
   actionLabel: string
 }
 
+interface ScopedUpcomingHarvest {
+  season_name: string
+  crop_name: string
+  production_area_name: string | null
+  expected_harvest_start: string | null
+}
+
+function isWithinUpcomingHarvestWindow(isoDate: string | null | undefined, nowMs: number): boolean {
+  if (!isoDate) return false
+  const parsed = Date.parse(`${isoDate.slice(0, 10)}T00:00:00Z`)
+  if (!Number.isFinite(parsed)) return false
+  const diffDays = (parsed - nowMs) / (1000 * 60 * 60 * 24)
+  return diffDays >= -7 && diffDays <= 35
+}
+
+function resolveScopedUpcomingHarvest(
+  farmerDashboard: FarmerDashboardData | null,
+  selectedAreaId: string | null | undefined,
+  selectedAreaName: string | null | undefined,
+  nowMs: number
+): ScopedUpcomingHarvest | null {
+  if (!farmerDashboard) return null
+  const isFilteringArea = Boolean(selectedAreaId && String(selectedAreaId).trim() !== '')
+  const farmWideHarvest = farmerDashboard.attention_items?.upcoming_harvest_season ?? null
+
+  if (!isFilteringArea) {
+    return farmWideHarvest
+  }
+
+  const areaIdNum = Number(selectedAreaId)
+  const trackedSeasons = Array.isArray(farmerDashboard.tracked_seasons)
+    ? farmerDashboard.tracked_seasons
+    : []
+
+  const areaUpcomingSeasons = trackedSeasons
+    .filter((season) => {
+      if (Number(season.production_area_id) !== areaIdNum) return false
+      if (season.status === 'COMPLETED' || season.status === 'CANCELLED') return false
+      return (
+        season.status === 'HARVESTING' ||
+        isWithinUpcomingHarvestWindow(season.expected_harvest_start, nowMs)
+      )
+    })
+    .sort((a, b) =>
+      (a.expected_harvest_start || '9999-12-31').localeCompare(
+        b.expected_harvest_start || '9999-12-31'
+      )
+    )
+
+  if (areaUpcomingSeasons.length > 0) {
+    const first = areaUpcomingSeasons[0]
+    return {
+      season_name: first.season_name,
+      crop_name: first.crop_name,
+      production_area_name: first.production_area_name || selectedAreaName || null,
+      expected_harvest_start: first.expected_harvest_start,
+    }
+  }
+
+  // Fallback ONLY if farmWideHarvest explicitly matches the selected area name
+  if (
+    farmWideHarvest &&
+    selectedAreaName &&
+    farmWideHarvest.production_area_name &&
+    normalizeExactText(farmWideHarvest.production_area_name) === normalizeExactText(selectedAreaName)
+  ) {
+    return farmWideHarvest
+  }
+
+  return null
+}
+
 /**
  * Build the single "Cảnh báo hôm nay" banner strictly from real session readings + real Farmer Portal data.
+ * When filtering a specific production area (`selectedAreaId`), operational reminders and upcoming harvests
+ * are strictly scoped to that area (never leaking another area's harvest/reminders).
  * Collapses to 1 compact line whenever there are NO condition readings and NO urgent operational alerts.
  */
 export function buildTodayAlertModel(params: {
@@ -232,100 +309,146 @@ export function buildTodayAlertModel(params: {
   topReminders: ReadonlyArray<DashboardReminderItem>
   cropName: string
   isFarmer: boolean
+  selectedAreaId?: string | null
+  selectedAreaName?: string | null
+  nowMs?: number
 }): TodayAlertModel {
-  const { conditionOverview, farmerDashboard, topReminders, cropName, isFarmer } = params
+  const {
+    conditionOverview,
+    farmerDashboard,
+    topReminders,
+    cropName,
+    isFarmer,
+    selectedAreaId,
+    selectedAreaName,
+    nowMs = Date.now(),
+  } = params
 
+  const isFilteringArea = Boolean(selectedAreaId && String(selectedAreaId).trim() !== '')
   const hasConditionActivity = conditionOverview.tone !== 'neutral'
   const overdueReminder = topReminders.find((r) => r.urgency === 'overdue') ?? null
   const todayReminder = topReminders.find((r) => r.urgency === 'today') ?? null
-  const overdueCount = isFarmer
-    ? Math.max(
-        overdueReminder ? 1 : 0,
-        farmerDashboard?.attention_items.overdue_reminders_count ?? 0
-      )
-    : 0
-  const dueTodayCount = isFarmer
-    ? Math.max(todayReminder ? 1 : 0, farmerDashboard?.kpis.reminders.due_today ?? 0)
-    : 0
+
+  const areaOverdueCount = topReminders.filter((r) => r.urgency === 'overdue').length
+  const areaDueTodayCount = topReminders.filter((r) => r.urgency === 'today').length
+
+  const overdueCount = !isFarmer
+    ? 0
+    : isFilteringArea
+      ? areaOverdueCount
+      : Math.max(areaOverdueCount, farmerDashboard?.attention_items?.overdue_reminders_count ?? 0)
+
+  const dueTodayCount = !isFarmer
+    ? 0
+    : isFilteringArea
+      ? areaDueTodayCount
+      : Math.max(areaDueTodayCount, farmerDashboard?.kpis?.reminders?.due_today ?? 0)
+
   const upcomingHarvest = isFarmer
-    ? (farmerDashboard?.attention_items.upcoming_harvest_season ?? null)
+    ? resolveScopedUpcomingHarvest(farmerDashboard, selectedAreaId, selectedAreaName, nowMs)
     : null
 
   const hasUrgentOperation = overdueCount > 0 || dueTodayCount > 0 || upcomingHarvest !== null
+
+  const soilWaterLabel = hasConditionActivity ? `Đất & nước · ${cropName}` : 'Đất & nước'
+  const soilWaterValue = hasConditionActivity ? conditionOverview.shortLabel : 'Chưa đo hôm nay'
+  const soilWaterSourceTag = hasConditionActivity ? 'Theo số đo bạn vừa nhập' : 'Chưa đo'
 
   if (!hasConditionActivity && !hasUrgentOperation) {
     return {
       isCompact: true,
       overallTone: 'neutral',
-      soilWaterValue: 'Chưa đo trong phiên',
-      soilWaterSourceTag: 'Chưa có số đo',
+      headingText: isFilteringArea
+        ? 'Hôm nay vườn ổn định, chưa có cảnh báo mới'
+        : 'Hôm nay chưa có cảnh báo mới',
+      hasSoilWaterReading: false,
+      soilWaterLabel,
+      soilWaterValue,
+      soilWaterSourceTag,
       weatherValue: 'Chưa kết nối dữ liệu dự báo',
-      weatherSourceTag: 'Chưa có nguồn',
+      weatherSourceTag: 'Thời tiết',
       actionText: `Hôm nay chưa có cảnh báo mới cho ${cropName}.`,
-      actionSourceTag: 'Trạng thái phiên',
+      actionSourceTag: 'Trạng thái hôm nay',
       actionTarget: 'condition',
-      actionLabel: 'Kiểm tra đất & nước',
+      actionLabel: 'Đo đất & nước',
     }
   }
 
-  const soilWaterValue = hasConditionActivity
-    ? conditionOverview.shortLabel
-    : 'Chưa đo trong phiên'
-  const soilWaterSourceTag = hasConditionActivity ? 'Số đo bạn nhập' : 'Chưa có số đo'
+  const areaHeadingSuffix =
+    isFilteringArea && selectedAreaName?.trim() ? selectedAreaName.trim() : null
 
   let overallTone: WorkspaceStatusTone = conditionOverview.tone
+  let headingText = areaHeadingSuffix
+    ? `Chú ý hôm nay — ${areaHeadingSuffix}`
+    : `Chú ý hôm nay — ${cropName}`
   let actionText = ''
   let actionSourceTag = 'Gợi ý theo dữ liệu'
   let actionTarget: 'condition' | 'season' | 'calendar' = 'condition'
-  let actionLabel = 'Kiểm tra đất & nước'
+  let actionLabel = 'Đo đất & nước'
 
   if (conditionOverview.tone === 'danger') {
     overallTone = 'danger'
     actionText =
       conditionOverview.bannerMessage ||
       `Độ mặn/pH đang ở mức nguy hiểm cho ${cropName} — cần xử lý nguồn nước và kiểm tra lại.`
-    actionSourceTag = 'Từ số đo bạn nhập'
+    actionSourceTag = 'Theo số đo bạn vừa nhập'
     actionTarget = 'condition'
     actionLabel = 'Xem hướng xử lý'
   } else if (overdueCount > 0) {
     overallTone = 'danger'
+    headingText = areaHeadingSuffix
+      ? `Chú ý hôm nay — ${areaHeadingSuffix}`
+      : 'Chú ý hôm nay — Toàn bộ trang trại'
     actionText = overdueReminder
-      ? `Có việc quá hạn: "${overdueReminder.title}" (${overdueReminder.dueDateVi}).`
-      : `Bạn đang có ${overdueCount} nhắc việc quá hạn tại Cổng Nông dân.`
-    actionSourceTag = 'Dữ liệu thực tế · Cổng Nông dân'
+      ? `Có việc quá hạn: "${overdueReminder.title}" (${overdueReminder.dueDateVi}${
+          !isFilteringArea && overdueReminder.areaLabel ? ` · ${overdueReminder.areaLabel}` : ''
+        }).`
+      : `Bạn đang có ${overdueCount} nhắc việc quá hạn trong lịch canh tác.`
+    actionSourceTag = 'Từ lịch vườn của bạn'
     actionTarget = 'calendar'
     actionLabel = 'Mở lịch việc'
   } else if (conditionOverview.tone === 'warning' || conditionOverview.tone === 'recheck') {
     overallTone = conditionOverview.tone
     actionText =
-      conditionOverview.bannerMessage ||
-      `Cần rà soát lại số đo đất/nước cho ${cropName}.`
-    actionSourceTag = 'Từ số đo bạn nhập'
+      conditionOverview.bannerMessage || `Cần rà soát lại số đo đất & nước cho ${cropName}.`
+    actionSourceTag = 'Theo số đo bạn vừa nhập'
     actionTarget = 'condition'
     actionLabel = 'Kiểm tra lại'
   } else if (dueTodayCount > 0) {
     overallTone = 'warning'
+    headingText = areaHeadingSuffix
+      ? `Chú ý hôm nay — ${areaHeadingSuffix}`
+      : 'Chú ý hôm nay — Toàn bộ trang trại'
     actionText = todayReminder
-      ? `Việc cần làm hôm nay: "${todayReminder.title}".`
+      ? `Việc cần làm hôm nay: "${todayReminder.title}"${
+          !isFilteringArea && todayReminder.areaLabel ? ` (${todayReminder.areaLabel})` : ''
+        }.`
       : `Bạn có ${dueTodayCount} việc đến hạn hôm nay.`
-    actionSourceTag = 'Dữ liệu thực tế · Cổng Nông dân'
+    actionSourceTag = 'Từ lịch vườn của bạn'
     actionTarget = 'calendar'
     actionLabel = 'Xem việc hôm nay'
   } else if (upcomingHarvest) {
-    overallTone = 'safe'
+    overallTone = 'warning'
+    headingText = areaHeadingSuffix
+      ? `Chú ý hôm nay — ${areaHeadingSuffix}`
+      : 'Chú ý hôm nay — Toàn bộ trang trại'
     const harvestVi = formatIsoToViDate(upcomingHarvest.expected_harvest_start || '')
-    actionText = `Vụ "${upcomingHarvest.season_name}" (${upcomingHarvest.crop_name}) dự kiến thu hoạch${
+    const areaNote =
+      !isFilteringArea && upcomingHarvest.production_area_name
+        ? ` · ${upcomingHarvest.production_area_name}`
+        : ''
+    actionText = `Vụ "${upcomingHarvest.season_name}" (${upcomingHarvest.crop_name}${areaNote}) dự kiến thu hoạch${
       harvestVi ? ` từ ${harvestVi}` : ' trong 30 ngày tới'
     }.`
-    actionSourceTag = 'Dữ liệu thực tế · Cổng Nông dân'
+    actionSourceTag = 'Từ lịch vườn của bạn'
     actionTarget = 'season'
-    actionLabel = 'Xem kế hoạch mùa vụ'
+    actionLabel = 'Xem lịch mùa vụ'
   } else {
     overallTone = conditionOverview.tone
     actionText =
       conditionOverview.bannerMessage ||
       `Số đo đất & nước cho ${cropName} đang ổn định; bạn có thể theo dõi lịch mùa vụ.`
-    actionSourceTag = 'Từ số đo bạn nhập'
+    actionSourceTag = 'Theo số đo bạn vừa nhập'
     actionTarget = 'season'
     actionLabel = 'Mở kế hoạch mùa vụ'
   }
@@ -333,10 +456,13 @@ export function buildTodayAlertModel(params: {
   return {
     isCompact: false,
     overallTone,
+    headingText,
+    hasSoilWaterReading: hasConditionActivity,
+    soilWaterLabel,
     soilWaterValue,
     soilWaterSourceTag,
     weatherValue: 'Chưa kết nối dữ liệu dự báo',
-    weatherSourceTag: 'Chưa có nguồn',
+    weatherSourceTag: 'Thời tiết',
     actionText,
     actionSourceTag,
     actionTarget,
