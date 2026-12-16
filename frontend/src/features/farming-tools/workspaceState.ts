@@ -816,12 +816,16 @@ export function deriveWorkspaceOverview(
     })
     if (layoutOutcome.status === 'valid' && layoutOutcome.metrics) {
       const treesStr = `${formatViNumber(layoutOutcome.metrics.totalSeedlings, 0)} cây`
+      const displayAreaSqm =
+        validAreaSqm !== null && Math.abs(layoutOutcome.metrics.totalAreaSqm - validAreaSqm) <= 5
+          ? validAreaSqm
+          : layoutOutcome.metrics.totalAreaSqm
       planting = {
         hasValidResult: true,
-        shortLabel: treesStr,
-        areaDisplayLabel: `${formatAreaValueVi(layoutOutcome.metrics.totalAreaSqm, 'm2')} m²`,
+        shortLabel: `${treesStr} · đã trừ liếp mương`,
+        areaDisplayLabel: `${formatAreaValueVi(displayAreaSqm, 'm2')} m²`,
         estimateLabel: treesStr,
-        detailLine: `${layoutOutcome.metrics.lengthM}×${layoutOutcome.metrics.widthM} m (liếp ${layoutOutcome.metrics.bedWidthM} m, mương ${layoutOutcome.metrics.canalWidthM} m) · Ước tính ${treesStr}`,
+        detailLine: `${formatViNumber(layoutOutcome.metrics.lengthM, 1)}×${formatViNumber(layoutOutcome.metrics.widthM, 1)} m (liếp rộng ${formatViNumber(layoutOutcome.metrics.bedWidthM, 1)} m, mương ${formatViNumber(layoutOutcome.metrics.canalWidthM, 1)} m) · Ước tính ${treesStr}`,
       }
     }
   } else {
@@ -836,10 +840,10 @@ export function deriveWorkspaceOverview(
       const treesStr = `${formatViNumber(quickOutcome.data.totalPlants, 0)} cây`
       planting = {
         hasValidResult: true,
-        shortLabel: treesStr,
+        shortLabel: `${treesStr} · ước tính`,
         areaDisplayLabel,
         estimateLabel: treesStr,
-        detailLine: `${areaDisplayLabel} (${state.rowSpacingM}×${state.plantSpacingM} m) · Ước tính ${treesStr}`,
+        detailLine: `${areaDisplayLabel} (${state.rowSpacingM.replace('.', ',')}×${state.plantSpacingM.replace('.', ',')} m) · Ước tính ${treesStr}`,
       }
     }
   }

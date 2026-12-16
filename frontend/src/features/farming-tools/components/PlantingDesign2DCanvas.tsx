@@ -8,6 +8,12 @@ interface PlantingDesign2DCanvasProps {
   orchardSvg: GardenSvgPreviewData | null
   riceModel: Planting2DSvgModel | null
   riceCanalLossPercent: number
+  /** True when the form already explains 1-row-per-bed across-canal spacing so the notice below avoids repeating it. */
+  isSingleRowExplainedInForm?: boolean
+}
+
+function formatDecimalsVi(text: string): string {
+  return text.replace(/(\d)\.(\d)/g, '$1,$2')
 }
 
 const MIN_ZOOM = 0.75
@@ -26,6 +32,7 @@ export function PlantingDesign2DCanvas({
   orchardSvg,
   riceModel,
   riceCanalLossPercent,
+  isSingleRowExplainedInForm = false,
 }: PlantingDesign2DCanvasProps) {
   const [zoom, setZoom] = useState<number>(1)
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false)
@@ -55,17 +62,24 @@ export function PlantingDesign2DCanvas({
     (mode === 'orchard' && (!orchardSvg || orchardSvg.status === 'empty')) ||
     (mode === 'rice' && (!riceModel || riceModel.status === 'empty'))
 
+  const orchardSubtitle =
+    isOrchardReady && orchardSvg
+      ? orchardSvg.isRepresentativeSample
+        ? `Đoạn minh họa ${formatViNumber(orchardSvg.displayLengthM, 1)} m × ${formatViNumber(orchardSvg.displayWidthM, 1)} m (${formatViNumber(orchardSvg.renderedTrees, 0)}/${formatViNumber(orchardSvg.actualPlantedTrees, 0)} cây trồng), đúng tỷ lệ.`
+        : `Hiển thị đúng tỷ lệ toàn bộ ${formatViNumber(orchardSvg.renderedTrees, 0)} cây trồng trên khu đất ${formatViNumber(orchardSvg.lengthM, 1)} m × ${formatViNumber(orchardSvg.widthM, 1)} m.`
+      : null
+
   const statusMessage =
     mode === 'orchard'
-      ? orchardSvg?.statusMessage ?? 'Nhập thông số khu đất để xem sơ đồ 2D.'
-      : riceModel?.statusMessage ?? 'Nhập thông số ruộng lúa để xem sơ đồ 2D.'
+      ? formatDecimalsVi(orchardSvg?.statusMessage ?? 'Nhập thông số khu đất để xem sơ đồ 2D.')
+      : formatDecimalsVi(riceModel?.statusMessage ?? 'Nhập thông số ruộng lúa để xem sơ đồ 2D.')
 
   const vbW = 700
-  const vbH = 400
+  const vbH = 426
   const marginLeft = 62
   const marginTop = 48
   const marginRight = 92
-  const marginBottom = 34
+  const marginBottom = 58
   const plotMaxW = vbW - marginLeft - marginRight
   const plotMaxH = vbH - marginTop - marginBottom
 
@@ -90,14 +104,18 @@ export function PlantingDesign2DCanvas({
     )
     const treeRadius = Math.max(5, Math.min(14, spacingPx * 0.32))
 
-    // Pair 1 (horizontal): 2 adjacent trees in the same row -> shows plantSpacingM
+    // Pair 1 (horizontal): 2 adjacent trees in the BOTTOM-MOST row so drop-down ticks
+    // measure tree-to-tree spacing cleanly BELOW the plot without ever overlapping trees or canals.
     let horizontalPair: [typeof orchardSvg.trees[0], typeof orchardSvg.trees[0]] | null = null
-    for (let i = 0; i < orchardSvg.trees.length - 1; i += 1) {
+    for (let i = orchardSvg.trees.length - 2; i >= 0; i -= 1) {
       const a = orchardSvg.trees[i]
       const b = orchardSvg.trees[i + 1]
       if (a.bedIndex === b.bedIndex && a.rowIndex === b.rowIndex && b.xM > a.xM) {
-        horizontalPair = [a, b]
-        break
+        if (!horizontalPair || a.yM > horizontalPair[0].yM + 0.01) {
+          horizontalPair = [a, b]
+        } else if (Math.abs(a.yM - horizontalPair[0].yM) <= 0.01 && a.xM < horizontalPair[0].xM) {
+          horizontalPair = [a, b]
+        }
       }
     }
 
@@ -140,7 +158,7 @@ export function PlantingDesign2DCanvas({
       <svg
         viewBox={`0 0 ${vbW} ${vbH}`}
         role="img"
-        aria-label={`Sơ đồ vườn 2D ${orchardSvg.lengthM}m × ${orchardSvg.widthM}m, bố trí ${orchardSvg.actualPlantedTrees} cây, khoảng cách hàng thực tế ${orchardSvg.actualRowSpacingM}m, khoảng cách cây ${orchardSvg.plantSpacingM}m`}
+        aria-label={`Sơ đồ vườn 2D ${formatViNumber(orchardSvg.lengthM, 1)} m × ${formatViNumber(orchardSvg.widthM, 1)} m, bố trí ${formatViNumber(orchardSvg.actualPlantedTrees, 0)} cây, khoảng cách hàng thực tế ${formatViNumber(orchardSvg.actualRowSpacingM, 1)} m, khoảng cách cây ${formatViNumber(orchardSvg.plantSpacingM, 1)} m`}
         style={{ width: `${Math.round(customZoom * 100)}%`, minWidth: '100%' }}
         className="h-auto block select-none transition-[width] duration-150"
       >
@@ -166,26 +184,31 @@ export function PlantingDesign2DCanvas({
           <line x1={originX} y1={originY - 18} x2={originX + drawW} y2={originY - 18} stroke="#14532D" strokeWidth={1.4} />
           <line x1={originX} y1={originY - 23} x2={originX} y2={originY - 13} stroke="#14532D" strokeWidth={1.4} />
           <line x1={originX + drawW} y1={originY - 23} x2={originX + drawW} y2={originY - 13} stroke="#14532D" strokeWidth={1.4} />
-          <rect
-            x={originX + drawW / 2 - 86}
-            y={originY - 30}
-            width={172}
-            height={22}
-            rx={6}
-            fill="#ECF8F0"
-            stroke="#9FD9B6"
-            strokeWidth={1}
-          />
+          {(() => {
+            const topPillW = orchardSvg.isRepresentativeSample ? 344 : 156
+            return (
+              <rect
+                x={originX + drawW / 2 - topPillW / 2}
+                y={originY - 30}
+                width={topPillW}
+                height={22}
+                rx={6}
+                fill="#ECF8F0"
+                stroke="#86C9A2"
+                strokeWidth={1}
+              />
+            )
+          })()}
           <text
             x={originX + drawW / 2}
             y={originY - 15}
             textAnchor="middle"
-            fontSize={12.5}
+            fontSize={12}
             fontWeight={700}
             fill="#063D2C"
           >
             {orchardSvg.isRepresentativeSample
-              ? `Mẫu ${formatViNumber(dispL, 1)} m / ${formatViNumber(orchardSvg.lengthM, 1)} m`
+              ? `Đoạn minh họa ${formatViNumber(dispL, 1)} m (khu đất dài ${formatViNumber(orchardSvg.lengthM, 1)} m)`
               : `Dài ${formatViNumber(orchardSvg.lengthM, 1)} m`}
           </text>
         </g>
@@ -199,13 +222,13 @@ export function PlantingDesign2DCanvas({
             x={originX - 30}
             y={originY + drawH / 2}
             textAnchor="middle"
-            fontSize={12.5}
+            fontSize={12}
             fontWeight={700}
             fill="#063D2C"
             transform={`rotate(-90 ${originX - 30} ${originY + drawH / 2})`}
           >
             {orchardSvg.isRepresentativeSample
-              ? `Mẫu ${formatViNumber(dispW, 1)} m / ${formatViNumber(orchardSvg.widthM, 1)} m`
+              ? `Đoạn ${formatViNumber(dispW, 1)} m (rộng ${formatViNumber(orchardSvg.widthM, 1)} m)`
               : `Rộng ${formatViNumber(orchardSvg.widthM, 1)} m`}
           </text>
         </g>
@@ -222,32 +245,54 @@ export function PlantingDesign2DCanvas({
           strokeWidth={1.8}
         />
 
-        {/* Internal Path Strip */}
+        {/* Internal Path Strip with clear border & always-readable label */}
         {pathDrawW > 0.5 && (
           <g>
-            <rect
-              x={originX + 1}
-              y={originY + 1}
-              width={Math.max(5, pathDrawW - 1)}
-              height={drawH - 2}
-              rx={6}
-              fill="#F5EFE3"
-              stroke="#DCC8A6"
-              strokeWidth={1}
-            />
-            {pathDrawW >= 16 && (
-              <text
-                x={originX + pathDrawW / 2}
-                y={originY + drawH / 2}
-                textAnchor="middle"
-                fontSize={10.5}
-                fontWeight={700}
-                fill="#7C582B"
-                transform={`rotate(-90 ${originX + pathDrawW / 2} ${originY + drawH / 2})`}
-              >
-                Lối đi {formatViNumber(orchardSvg.pathWidthM, 1)} m
-              </text>
-            )}
+            {(() => {
+              const stripW = Math.max(10, pathDrawW - 1)
+              const stripCenterX = originX + 1 + stripW / 2
+              const stripCenterY = originY + drawH / 2
+              return (
+                <>
+                  <rect
+                    x={originX + 1}
+                    y={originY + 1}
+                    width={stripW}
+                    height={drawH - 2}
+                    rx={5}
+                    fill="#F2E6D0"
+                    stroke="#B88B4A"
+                    strokeWidth={1.5}
+                  />
+                  {drawH >= 88 && (
+                    <g transform={`rotate(-90 ${stripCenterX} ${stripCenterY})`}>
+                      {pathDrawW < 18 && (
+                        <rect
+                          x={stripCenterX - 42}
+                          y={stripCenterY - 8.5}
+                          width={84}
+                          height={17}
+                          rx={4}
+                          fill="#FAF3E6"
+                          stroke="#B88B4A"
+                          strokeWidth={0.9}
+                        />
+                      )}
+                      <text
+                        x={stripCenterX}
+                        y={stripCenterY + 3.5}
+                        textAnchor="middle"
+                        fontSize={10.5}
+                        fontWeight={700}
+                        fill="#6B461A"
+                      >
+                        Lối đi {formatViNumber(orchardSvg.pathWidthM, 1)} m
+                      </text>
+                    </g>
+                  )}
+                </>
+              )
+            })()}
           </g>
         )}
 
@@ -298,9 +343,9 @@ export function PlantingDesign2DCanvas({
                 width={Math.max(2, bedsDrawW - 2)}
                 height={Math.max(2, h - 1)}
                 rx={4}
-                fill="#E8F6EC"
-                stroke="#A5D8B7"
-                strokeWidth={1}
+                fill="#CBEFD7"
+                stroke="#4D9E6B"
+                strokeWidth={1.3}
               />
             </g>
           )
@@ -328,38 +373,58 @@ export function PlantingDesign2DCanvas({
           })}
         </g>
 
-        {/* Direct Tree-to-Tree Horizontal Spacing Callout */}
+        {/* Direct Tree-to-Tree Horizontal Spacing Callout (placed cleanly BELOW outer plot so it never overlaps trees or canals) */}
         {horizontalPair && (
           <g>
             {(() => {
               const x1 = originX + horizontalPair[0].xM * scale
               const x2 = originX + horizontalPair[1].xM * scale
-              const y = originY + horizontalPair[0].yM * scale + treeRadius + 10
+              const treeBottomY = originY + horizontalPair[0].yM * scale + treeRadius + 2
+              const calloutY = originY + drawH + 18
               const midX = (x1 + x2) / 2
+              const pillW = 68
               return (
                 <>
-                  <line x1={x1} y1={y} x2={x2} y2={y} stroke="#063D2C" strokeWidth={1.4} />
-                  <line x1={x1} y1={y - 4} x2={x1} y2={y + 4} stroke="#063D2C" strokeWidth={1.3} />
-                  <line x1={x2} y1={y - 4} x2={x2} y2={y + 4} stroke="#063D2C" strokeWidth={1.3} />
+                  <line
+                    x1={x1}
+                    y1={treeBottomY}
+                    x2={x1}
+                    y2={calloutY + 4}
+                    stroke="#063D2C"
+                    strokeWidth={1}
+                    strokeDasharray="3 3"
+                  />
+                  <line
+                    x1={x2}
+                    y1={treeBottomY}
+                    x2={x2}
+                    y2={calloutY + 4}
+                    stroke="#063D2C"
+                    strokeWidth={1}
+                    strokeDasharray="3 3"
+                  />
+                  <line x1={x1} y1={calloutY} x2={x2} y2={calloutY} stroke="#063D2C" strokeWidth={1.5} />
+                  <line x1={x1} y1={calloutY - 4} x2={x1} y2={calloutY + 4} stroke="#063D2C" strokeWidth={1.4} />
+                  <line x1={x2} y1={calloutY - 4} x2={x2} y2={calloutY + 4} stroke="#063D2C" strokeWidth={1.4} />
                   <rect
-                    x={midX - 28}
-                    y={y - 9}
-                    width={56}
-                    height={18}
+                    x={midX - pillW / 2}
+                    y={calloutY - 10}
+                    width={pillW}
+                    height={20}
                     rx={5}
                     fill="#FFFFFF"
                     stroke="#166534"
-                    strokeWidth={1}
+                    strokeWidth={1.1}
                   />
                   <text
                     x={midX}
-                    y={y + 3.5}
+                    y={calloutY + 3.5}
                     textAnchor="middle"
                     fontSize={10.5}
                     fontWeight={700}
                     fill="#063D2C"
                   >
-                    Cây {formatViNumber(orchardSvg.plantSpacingM, 1)}m
+                    Cây {formatViNumber(orchardSvg.plantSpacingM, 1)} m
                   </text>
                 </>
               )
@@ -380,15 +445,15 @@ export function PlantingDesign2DCanvas({
               const boxBg = isStaggeredDiff ? '#FFFBEB' : '#ECF8F0'
               const boxStroke = isStaggeredDiff ? '#F59E0B' : '#86C9A2'
               const text = hasDualRowCallouts
-                ? `Liếp ${formatViNumber(orchardSvg.withinBedRowSpacingM, 1)}m`
-                : `${formatViNumber(orchardSvg.withinBedRowSpacingM, 1)} m`
+                ? `Hàng ${formatViNumber(orchardSvg.withinBedRowSpacingM, 1)} m`
+                : `Hàng ${formatViNumber(orchardSvg.withinBedRowSpacingM, 1)} m`
               return (
                 <>
                   <line x1={originX + drawW} y1={y1} x2={xLine + 4} y2={y1} stroke={labelColor} strokeWidth={1} strokeDasharray="3 3" />
                   <line x1={originX + drawW} y1={y2} x2={xLine + 4} y2={y2} stroke={labelColor} strokeWidth={1} strokeDasharray="3 3" />
                   <line x1={xLine} y1={y1} x2={xLine} y2={y2} stroke={labelColor} strokeWidth={1.5} />
-                  <rect x={xLine + 4} y={midY - 11} width={72} height={22} rx={6} fill={boxBg} stroke={boxStroke} strokeWidth={1} />
-                  <text x={xLine + 40} y={midY + 3.5} textAnchor="middle" fontSize={10} fontWeight={700} fill={labelColor}>
+                  <rect x={xLine + 4} y={midY - 11} width={76} height={22} rx={6} fill={boxBg} stroke={boxStroke} strokeWidth={1} />
+                  <text x={xLine + 42} y={midY + 3.5} textAnchor="middle" fontSize={10.5} fontWeight={700} fill={labelColor}>
                     {text}
                   </text>
                 </>
@@ -409,15 +474,15 @@ export function PlantingDesign2DCanvas({
               const boxBg = isPrimaryMismatch ? '#FFFBEB' : '#EFF6FF'
               const boxStroke = isPrimaryMismatch ? '#F59E0B' : '#93C5FD'
               const text = hasDualRowCallouts
-                ? `Mương ${formatViNumber(orchardSvg.acrossCanalRowSpacingM, 1)}m`
-                : `${formatViNumber(orchardSvg.acrossCanalRowSpacingM, 1)} m`
+                ? `Qua mương ${formatViNumber(orchardSvg.acrossCanalRowSpacingM, 1)} m`
+                : `Hàng ${formatViNumber(orchardSvg.acrossCanalRowSpacingM, 1)} m`
               return (
                 <>
                   <line x1={originX + drawW} y1={y1} x2={xLine + 4} y2={y1} stroke={labelColor} strokeWidth={1} strokeDasharray="3 3" />
                   <line x1={originX + drawW} y1={y2} x2={xLine + 4} y2={y2} stroke={labelColor} strokeWidth={1} strokeDasharray="3 3" />
                   <line x1={xLine} y1={y1} x2={xLine} y2={y2} stroke={labelColor} strokeWidth={1.5} />
-                  <rect x={xLine + 4} y={midY - 11} width={72} height={22} rx={6} fill={boxBg} stroke={boxStroke} strokeWidth={1} />
-                  <text x={xLine + 40} y={midY + 3.5} textAnchor="middle" fontSize={10} fontWeight={700} fill={labelColor}>
+                  <rect x={xLine + 4} y={midY - 11} width={76} height={22} rx={6} fill={boxBg} stroke={boxStroke} strokeWidth={1} />
+                  <text x={xLine + 42} y={midY + 3.5} textAnchor="middle" fontSize={10} fontWeight={700} fill={labelColor}>
                     {text}
                   </text>
                 </>
@@ -429,12 +494,12 @@ export function PlantingDesign2DCanvas({
         {/* Bottom Caption showing REAL within-bed & across-canal spacing */}
         <text x={originX} y={vbH - 10} fontSize={11.5} fontWeight={600} fill="#1E293B">
           {orchardSvg.withinBedRowSpacingM !== null && orchardSvg.acrossCanalRowSpacingM !== null
-            ? `Thực tế: Trong liếp ${formatViNumber(orchardSvg.withinBedRowSpacingM, 1)} m · Qua mương ${formatViNumber(orchardSvg.acrossCanalRowSpacingM, 1)} m · Cây ${formatViNumber(orchardSvg.plantSpacingM, 1)} m · Liếp ${formatViNumber(orchardSvg.bedWidthM, 1)} m / Mương ${formatViNumber(orchardSvg.canalWidthM, 1)} m`
-            : `Thực tế trên sơ đồ: Hàng cách hàng ${formatViNumber(orchardSvg.actualRowSpacingM, 1)} m${
+            ? `Hàng cách hàng ${formatViNumber(orchardSvg.withinBedRowSpacingM, 1)} m · Qua mương ${formatViNumber(orchardSvg.acrossCanalRowSpacingM, 1)} m · Cây ${formatViNumber(orchardSvg.plantSpacingM, 1)} m · Liếp rộng ${formatViNumber(orchardSvg.bedWidthM, 1)} m · Mương ${formatViNumber(orchardSvg.canalWidthM, 1)} m`
+            : `Hàng cách hàng ${formatViNumber(orchardSvg.actualRowSpacingM, 1)} m${
                 orchardSvg.rowSpacingRelation === 'across_canal' ? ' (qua mương)' : ''
               } · Cây cách cây ${formatViNumber(orchardSvg.plantSpacingM, 1)} m${
                 orchardSvg.canalWidthM > 0
-                  ? ` · Liếp ${formatViNumber(orchardSvg.bedWidthM, 1)} m / Mương ${formatViNumber(orchardSvg.canalWidthM, 1)} m`
+                  ? ` · Liếp rộng ${formatViNumber(orchardSvg.bedWidthM, 1)} m · Mương ${formatViNumber(orchardSvg.canalWidthM, 1)} m`
                   : ''
               }`}
         </text>
@@ -541,12 +606,11 @@ export function PlantingDesign2DCanvas({
             <span>Cây trồng chính</span>
           </span>
           <span className="inline-flex items-center gap-2">
-            <span className="w-4 h-4 rounded-sm bg-[#E8F6EC] border border-[#A5D8B7] inline-block" aria-hidden="true" />
+            <span className="w-4 h-4 rounded-sm bg-[#CBEFD7] border border-[#4D9E6B] inline-block" aria-hidden="true" />
             <span>
-              Liếp trồng
               {orchardSvg && orchardSvg.canalWidthM > 0
-                ? ` (${formatViNumber(orchardSvg.bedWidthM, 1)} m)`
-                : ''}
+                ? `Liếp rộng ${formatViNumber(orchardSvg.bedWidthM, 1)} m`
+                : 'Liếp trồng'}
             </span>
           </span>
           {orchardSvg && orchardSvg.canalWidthM > 0 && (
@@ -557,7 +621,7 @@ export function PlantingDesign2DCanvas({
           )}
           {orchardSvg && orchardSvg.pathWidthM > 0 && (
             <span className="inline-flex items-center gap-2">
-              <span className="w-4 h-4 rounded-sm bg-[#F5EFE3] border border-[#DCC8A6] inline-block" aria-hidden="true" />
+              <span className="w-4 h-4 rounded-sm bg-[#F2E6D0] border border-[#B88B4A] inline-block" aria-hidden="true" />
               <span>Lối đi ({formatViNumber(orchardSvg.pathWidthM, 1)} m)</span>
             </span>
           )}
@@ -589,8 +653,8 @@ export function PlantingDesign2DCanvas({
           <h3 className="font-heading font-bold text-lg sm:text-xl text-[#063D2C]">
             Sơ đồ bố trí khu vườn 2D
           </h3>
-          {isOrchardReady && orchardSvg && (
-            <p className="text-sm text-[#475569]">{orchardSvg.statusMessage}</p>
+          {orchardSubtitle && (
+            <p className="text-sm text-[#475569]">{orchardSubtitle}</p>
           )}
         </div>
 
@@ -642,34 +706,6 @@ export function PlantingDesign2DCanvas({
         )}
       </div>
 
-      {/* Real Row Spacing Explanation (covers both primary mismatch & across-canal vs within-bed difference) */}
-      {isOrchardReady && orchardSvg?.rowSpacingMismatchNote && (
-        <div
-          role="status"
-          className={`px-4 py-3 rounded-xl border flex items-start gap-2.5 text-sm sm:text-[15px] leading-relaxed ${
-            orchardSvg.hasRowSpacingMismatch
-              ? 'bg-[#FFFBEB] border-[#FCD34D] text-[#92400E]'
-              : 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1E3A8A]'
-          }`}
-        >
-          {orchardSvg.hasRowSpacingMismatch ? (
-            <AlertTriangle className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" aria-hidden="true" />
-          ) : (
-            <Info className="w-5 h-5 text-[#2563EB] shrink-0 mt-0.5" aria-hidden="true" />
-          )}
-          <span>{orchardSvg.rowSpacingMismatchNote}</span>
-        </div>
-      )}
-
-      {/* Representative Sample Notice for Huge Plots */}
-      {isOrchardReady && orchardSvg?.isRepresentativeSample && (
-        <div className="px-4 py-2.5 rounded-xl bg-[#ECF8F0] border border-[#B7DFC5] text-sm text-[#14532D] font-medium">
-          <strong>Minh họa đại diện:</strong> Khu đất có{' '}
-          {formatViNumber(orchardSvg.actualPlantedTrees, 0)} cây. Sơ đồ hiển thị lát cắt góc vườn (
-          {orchardSvg.renderedTrees} cây) đúng tỷ lệ để hiển thị mượt trên mọi máy.
-        </div>
-      )}
-
       {/* Diagram Body */}
       {isZero ? (
         <div
@@ -709,6 +745,42 @@ export function PlantingDesign2DCanvas({
         </div>
       )}
 
+      {/* Concise 1-Sentence Notice Box BELOW Diagram (no duplicate of form 1-row explanation) */}
+      {isOrchardReady &&
+        orchardSvg &&
+        (() => {
+          const sampleText = orchardSvg.isRepresentativeSample
+            ? `Sơ đồ chỉ minh họa 1 góc vườn (${formatViNumber(orchardSvg.renderedTrees, 0)}/${formatViNumber(orchardSvg.actualPlantedTrees, 0)} cây), đúng tỷ lệ.`
+            : null
+          const extraSpacingText =
+            !isSingleRowExplainedInForm && orchardSvg.rowSpacingMismatchNote
+              ? formatDecimalsVi(orchardSvg.rowSpacingMismatchNote)
+              : null
+          const noticeText = sampleText ?? extraSpacingText
+          if (!noticeText) return null
+          const isAmberNotice = Boolean(
+            orchardSvg.isRepresentativeSample || (!isSingleRowExplainedInForm && orchardSvg.hasRowSpacingMismatch)
+          )
+          return (
+            <div
+              role="status"
+              data-testid="canvas-2d-summary-notice"
+              className={`px-4 py-3 rounded-xl border flex items-start gap-2.5 text-[15px] leading-relaxed ${
+                isAmberNotice
+                  ? 'bg-[#FFFBEB] border-[#FCD34D] text-[#92400E]'
+                  : 'bg-[#F4FAF6] border-[#CFE7D7] text-[#14532D]'
+              }`}
+            >
+              {isAmberNotice ? (
+                <AlertTriangle className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" aria-hidden="true" />
+              ) : (
+                <Info className="w-5 h-5 text-[#166534] shrink-0 mt-0.5" aria-hidden="true" />
+              )}
+              <p className="text-inherit">{noticeText}</p>
+            </div>
+          )
+        })()}
+
       <p className="flex items-start gap-2 text-sm text-[#475569] leading-relaxed">
         <Info className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" aria-hidden="true" />
         <span>
@@ -737,8 +809,8 @@ export function PlantingDesign2DCanvas({
                 >
                   Sơ đồ bố trí khu vườn 2D — Toàn màn hình
                 </h2>
-                {isOrchardReady && orchardSvg && (
-                  <p className="text-sm text-[#475569]">{orchardSvg.statusMessage}</p>
+                {orchardSubtitle && (
+                  <p className="text-sm text-[#475569]">{orchardSubtitle}</p>
                 )}
               </div>
 
@@ -795,7 +867,7 @@ export function PlantingDesign2DCanvas({
                       : 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1E3A8A]'
                   }`}
                 >
-                  {orchardSvg.rowSpacingMismatchNote}
+                  {formatDecimalsVi(orchardSvg.rowSpacingMismatchNote)}
                 </div>
               )}
               <div className="overflow-auto rounded-xl bg-white border border-[#DCEAE1] p-3">
