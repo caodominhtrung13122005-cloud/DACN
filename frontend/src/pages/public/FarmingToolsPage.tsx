@@ -10,7 +10,6 @@ import { productionAreaService } from '../../services/api/productionAreaService'
 import type { ApiPublicCrop } from '../../features/farming/types/apiContract'
 import type { FarmerDashboardData } from '../../types/farmerPortal'
 import type { ProductionArea } from '../../types/productionArea'
-import type { SouthernAreaUnit } from '../../features/farming-tools/calculators'
 import {
   buildUnifiedCropDirectory,
   findUnifiedCropBySlug,
@@ -23,13 +22,9 @@ import {
   reevaluateWorkspaceCondition,
   resolvePreferredCropSlug,
   selectWorkspaceCrop,
-  switchWorkspaceAreaUnit,
   switchWorkspaceProductionArea,
-  updateWorkspaceArea,
   updateWorkspaceCondition,
-  updateWorkspaceDimensions,
   updateWorkspaceSeasonDraft,
-  updateWorkspaceSpacing,
   writePersistedCropSlug,
   type FarmingToolsWorkspaceState,
   type WorkspaceConditionAreaSnapshot,
@@ -43,14 +38,12 @@ import {
 import { FarmingToolsHubOverview } from '../../features/farming-tools/components/FarmingToolsHubOverview'
 import { FarmingToolsWorkspaceToolbar } from '../../features/farming-tools/components/FarmingToolsWorkspaceToolbar'
 import { CropVisualPickerModal } from '../../features/farming-tools/components/CropVisualPicker'
-import { PlantingDesignModule } from '../../features/farming-tools/components/PlantingDesignModule'
 import { SeasonPlannerModule } from '../../features/farming-tools/components/SeasonPlannerModule'
 import { ConditionCheckModule } from '../../features/farming-tools/components/ConditionCheckModule'
 
 function resolveToolFromQuery(rawTool: string | null): FarmingToolKey | null {
   if (!rawTool) return null
   const normalized = rawTool.trim().toLowerCase()
-  if (normalized === 'design' || normalized === 'area' || normalized === 'seed') return 'design'
   if (normalized === 'season') return 'season'
   if (normalized === 'condition' || normalized === 'salinity') return 'condition'
   return null
@@ -156,24 +149,16 @@ export function FarmingToolsPage() {
     syncUrlParams(activeTool, item.catalogSlug)
   }
 
-  const handleSelectFarmerArea = (nextAreaId: string, syncAreaDimensions = false) => {
+  const handleSelectFarmerArea = (nextAreaId: string) => {
     setSelectedFarmerAreaId(nextAreaId)
     const matchedArea = farmerAreas.find((a) => String(a.id) === nextAreaId) ?? null
-    const areaDimensions =
-      syncAreaDimensions && matchedArea
-        ? {
-            areaInput: String(matchedArea.area_value),
-            areaUnit: (matchedArea.area_unit === 'm2' ? 'm2' : 'ha') as SouthernAreaUnit,
-          }
-        : null
 
     setWorkspace((prev) => {
       const { nextState, nextCache } = switchWorkspaceProductionArea(
         prev,
         nextAreaId,
         matchedArea?.name ?? null,
-        areaConditionCacheRef.current,
-        areaDimensions
+        areaConditionCacheRef.current
       )
       areaConditionCacheRef.current = nextCache
       return nextState
@@ -357,41 +342,11 @@ export function FarmingToolsPage() {
             isFarmer={isFarmer}
             farmerAreas={visibleFarmerAreas}
             selectedFarmerAreaId={selectedFarmerAreaId}
-            onSelectFarmerArea={(areaId) => handleSelectFarmerArea(areaId, false)}
+            onSelectFarmerArea={(areaId) => handleSelectFarmerArea(areaId)}
           />
         )}
 
-        {/* 4. Tool 2: Planting Design (GĐ7.3c) */}
-        {activeTool === 'design' && (
-          <PlantingDesignModule
-            workspace={workspace}
-            overview={workspaceOverview}
-            selectedPublishedCrop={selectedPublishedCrop}
-            cropDirectory={cropDirectory}
-            onOpenCropPicker={() => setIsCropPickerOpen(true)}
-            onSelectCrop={handleSelectSharedCrop}
-            onUpdateArea={(areaInput: string, areaUnit: SouthernAreaUnit) =>
-              setWorkspace((prev) => updateWorkspaceArea(prev, areaInput, areaUnit))
-            }
-            onSwitchAreaUnit={(nextUnit: SouthernAreaUnit) =>
-              setWorkspace((prev) => switchWorkspaceAreaUnit(prev, nextUnit))
-            }
-            onUpdateDimensions={(lengthM: string, widthM: string) =>
-              setWorkspace((prev) => updateWorkspaceDimensions(prev, lengthM, widthM))
-            }
-            onPatchDesign={(patch) =>
-              setWorkspace((prev) => updateWorkspaceSpacing(prev, patch))
-            }
-            onNavigateTool={(tool) => handleSelectTool(tool)}
-            isFarmer={isFarmer}
-            isBuyer={isBuyer}
-            farmerAreas={visibleFarmerAreas}
-            selectedFarmerAreaId={selectedFarmerAreaId}
-            onSelectFarmerAreaId={(areaId) => handleSelectFarmerArea(areaId, true)}
-          />
-        )}
-
-        {/* 5. Tool 3: Season Planner (GĐ7.4 + P3-04 Farmer Area Selector) */}
+        {/* 4. Tool 2: Season Planner (GĐ7.4 + P3-04 Farmer Area Selector) */}
         {activeTool === 'season' && (
           <SeasonPlannerModule
             workspace={workspace}
@@ -406,7 +361,7 @@ export function FarmingToolsPage() {
             isBuyer={isBuyer}
             farmerAreas={visibleFarmerAreas}
             selectedFarmerAreaId={selectedFarmerAreaId}
-            onSelectFarmerAreaId={(areaId) => handleSelectFarmerArea(areaId, false)}
+            onSelectFarmerAreaId={(areaId) => handleSelectFarmerArea(areaId)}
           />
         )}
       </div>

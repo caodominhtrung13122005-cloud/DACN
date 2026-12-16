@@ -39,7 +39,6 @@ import {
   buildOutputSupportUrl,
   getCropPhotoAsset,
 } from '../ecosystemLinks'
-import orchardDesignPhoto from '../../../assets/tools-coconut-garden-bentre.webp'
 import seasonPlannerPhoto from '../../../assets/tools-farmer-digital-garden.webp'
 import conditionCheckPhoto from '../../../assets/tools-leaf-pest-inspection.webp'
 
@@ -150,17 +149,18 @@ export function FarmingToolsHubOverview({
 
   const toolCards: HubToolCardItem[] = [
     {
-      key: 'design',
-      title: 'Thiết kế vùng trồng',
+      key: 'condition',
+      title: 'Kiểm tra đất & nước',
       description:
-        'Quy đổi diện tích (ha, m², công lớn, công nhỏ), tính số cây giống và vẽ sơ đồ liếp – mương 2D.',
-      ctaLabel: 'Mở thiết kế vùng trồng',
-      imageSrc: orchardDesignPhoto,
-      imageAlt: 'Vườn cây ăn trái Nam Bộ bố trí theo hàng và mương tưới thực tế',
-      statusLabel: workspaceOverview.planting.hasValidResult
-        ? `Ước tính: ${workspaceOverview.planting.shortLabel}`
-        : 'Chưa tính trong phiên này',
-      statusTone: workspaceOverview.planting.hasValidResult ? 'safe' : 'neutral',
+        'Đối chiếu độ mặn nước tưới (‰, g/L, EC) và độ pH đất theo ngưỡng khuyến cáo của từng loại cây.',
+      ctaLabel: 'Mở kiểm tra đất & nước',
+      imageSrc: conditionCheckPhoto,
+      imageAlt: 'Kiểm tra tình trạng lá và điều kiện đất nước canh tác tại vườn Nam Bộ',
+      statusLabel:
+        workspaceOverview.condition.tone === 'neutral'
+          ? 'Chưa nhập số đo'
+          : workspaceOverview.condition.shortLabel,
+      statusTone: workspaceOverview.condition.tone,
     },
     {
       key: 'season',
@@ -174,20 +174,6 @@ export function FarmingToolsHubOverview({
         ? `Kế hoạch: ${workspaceOverview.season.shortLabel}`
         : 'Chưa lập lịch trong phiên này',
       statusTone: workspaceOverview.season.hasPlan ? 'safe' : 'neutral',
-    },
-    {
-      key: 'condition',
-      title: 'Đánh giá điều kiện canh tác',
-      description:
-        'Đối chiếu độ mặn nước tưới (‰, g/L, EC) và độ pH đất theo ngưỡng khuyến cáo của từng loại cây.',
-      ctaLabel: 'Đánh giá đất & nước',
-      imageSrc: conditionCheckPhoto,
-      imageAlt: 'Kiểm tra tình trạng lá và điều kiện đất nước canh tác tại vườn Nam Bộ',
-      statusLabel:
-        workspaceOverview.condition.tone === 'neutral'
-          ? 'Chưa nhập số đo'
-          : workspaceOverview.condition.shortLabel,
-      statusTone: workspaceOverview.condition.tone,
     },
   ]
 
@@ -489,16 +475,16 @@ export function FarmingToolsHubOverview({
             id="hub-core-tools-heading"
             className="font-heading font-extrabold text-[22px] sm:text-[24px] text-[#063D2C] tracking-tight"
           >
-            Bộ 3 công cụ hỗ trợ quyết định canh tác
+            2 công cụ hỗ trợ quyết định canh tác
           </h2>
           <p className="text-[15px] text-[#475569]">
-            Chọn bất kỳ công cụ nào bạn cần cho{' '}
+            Chọn công cụ bạn cần cho{' '}
             <strong className="text-[#063D2C]">{workspace.cropName}</strong> — không bắt buộc làm
             theo thứ tự cố định.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 lg:gap-6 items-stretch">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-6 items-stretch">
           {toolCards.map((card, index) => (
             <article
               key={card.key}

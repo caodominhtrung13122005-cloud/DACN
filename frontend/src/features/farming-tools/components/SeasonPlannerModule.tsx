@@ -593,14 +593,16 @@ export function SeasonPlannerModule({
                   Ước tính dự kiến · chưa lưu mùa vụ
                 </span>
               </div>
-              <div className="text-[#475569]">{overview.planting.detailLine}</div>
+              <div className="text-[#475569]">
+                Đất &amp; nước: {overview.condition.shortLabel}
+              </div>
             </div>
             <button
               type="button"
-              onClick={() => onNavigateTool('design')}
+              onClick={() => onNavigateTool('condition')}
               className="font-semibold text-[#087F5B] hover:underline shrink-0 cursor-pointer"
             >
-              Chỉnh số cây →
+              Kiểm tra đất &amp; nước →
             </button>
           </div>
 
@@ -796,11 +798,11 @@ export function SeasonPlannerModule({
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1 sm:pr-44 2xl:pr-0 text-[15px] font-semibold text-[#14532D]">
         <button
           type="button"
-          onClick={() => onNavigateTool('design')}
+          onClick={() => onNavigateTool('condition')}
           className="hover:underline inline-flex items-center gap-1 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          <span>Tính số cây cần trồng</span>
+          <span>Kiểm tra đất &amp; nước</span>
         </button>
 
         <button

@@ -9,9 +9,8 @@ const TOOLBAR_ITEMS: Array<{
   key: FarmingToolKey
   label: string
 }> = [
-  { key: 'design', label: 'Thiết kế vườn' },
-  { key: 'season', label: 'Lịch mùa vụ' },
   { key: 'condition', label: 'Đất & nước' },
+  { key: 'season', label: 'Lịch mùa vụ' },
 ]
 
 interface FarmingToolsWorkspaceToolbarProps {
@@ -69,12 +68,6 @@ export function FarmingToolsWorkspaceToolbar({
         text: overview.condition.shortLabel,
       }
     }
-    if (key === 'design') {
-      return {
-        tone: overview.planting.hasValidResult ? 'safe' : 'neutral',
-        text: overview.planting.shortLabel,
-      }
-    }
     return {
       tone: overview.season.hasPlan ? 'safe' : 'neutral',
       text: overview.season.shortLabel,
@@ -103,8 +96,8 @@ export function FarmingToolsWorkspaceToolbar({
       </div>
 
       <nav
-        aria-label="Chuyển nhanh giữa 3 công cụ"
-        className="grid grid-cols-3 gap-1.5 sm:gap-2 w-full md:w-auto"
+        aria-label="Chuyển nhanh giữa 2 công cụ"
+        className="grid grid-cols-2 gap-1.5 sm:gap-2 w-full md:w-auto"
       >
         {TOOLBAR_ITEMS.map((item) => {
           const isActive = activeTool === item.key

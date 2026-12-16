@@ -316,9 +316,31 @@ export function evaluateOrchardDesign(input: {
   const effectiveAreaSqm = Number((areaSqm * usableRatio).toFixed(9))
   const effectiveAreaHa = effectiveAreaSqm / SQM_PER_UNIT.ha
   const spacingAreaSqm = Number((rowSpacingM * plantSpacingM).toFixed(9))
+  if (!Number.isFinite(effectiveAreaSqm) || !Number.isFinite(spacingAreaSqm) || spacingAreaSqm <= 0) {
+    return {
+      status: 'invalid_input',
+      data: null,
+      errors: {
+        rowSpacingM: 'Giá trị vượt ngoài phạm vi tính toán số học.',
+      },
+    }
+  }
   const basePlants = Math.floor(Number((effectiveAreaSqm / spacingAreaSqm).toFixed(9)))
   const totalPlants =
     basePlants === 0 ? 0 : Math.ceil(Number((basePlants * (1 + safeReserve / 100)).toFixed(9)))
+  if (
+    !Number.isFinite(basePlants) ||
+    !Number.isFinite(totalPlants) ||
+    totalPlants > Number.MAX_SAFE_INTEGER
+  ) {
+    return {
+      status: 'invalid_input',
+      data: null,
+      errors: {
+        areaSqm: 'Kết quả vượt ngoài phạm vi tính toán số học an toàn.',
+      },
+    }
+  }
   const reservePlants = Math.max(0, totalPlants - basePlants)
   const plantsPerHa = Math.floor(Number(((SQM_PER_UNIT.ha * usableRatio) / spacingAreaSqm).toFixed(9)))
   const plantsPerCongLon = Math.floor(

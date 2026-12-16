@@ -2,7 +2,7 @@ import { ArrowDown, ArrowRight, Sprout } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import mekongLandscapeImg from '../../../assets/marketplace-hero-orchard.webp'
 
-export type FarmingToolKey = 'design' | 'season' | 'condition'
+export type FarmingToolKey = 'condition' | 'season'
 
 interface FarmingToolsBannerProps {
   cropName: string
@@ -95,8 +95,8 @@ export function FarmingToolsBanner({
             Trung tâm Công cụ Nông vụ
           </h1>
           <p className="text-[15px] sm:text-[17px] text-[#334155] leading-relaxed font-medium max-w-[560px]">
-            Tính số cây giống, lập lịch mùa vụ và kiểm tra độ mặn – pH đất cho 52 loại cây trồng
-            Nam Bộ. Dùng trực tiếp không cần đăng nhập.
+            Kiểm tra độ mặn – pH đất và lập lịch mùa vụ cho 52 loại cây trồng Nam Bộ. Dùng trực tiếp
+            không cần đăng nhập.
           </p>
         </div>
 

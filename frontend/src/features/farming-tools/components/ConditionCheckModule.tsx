@@ -541,10 +541,10 @@ export function ConditionCheckModule({
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1 sm:pr-44 2xl:pr-0 text-[15px] font-semibold text-[#14532D]">
         <button
           type="button"
-          onClick={() => onNavigateTool('design')}
+          onClick={() => onNavigateTool('season')}
           className="hover:underline inline-flex items-center gap-1 cursor-pointer"
         >
-          <span>Tính số cây cần trồng</span>
+          <span>Lập lịch mùa vụ</span>
           <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </button>
 

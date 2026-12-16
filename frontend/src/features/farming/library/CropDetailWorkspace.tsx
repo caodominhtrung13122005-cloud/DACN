@@ -426,12 +426,12 @@ export function CropDetailWorkspace({
                 <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               </Link>
               <Link
-                to={`/farming-tools?tool=design&crop=${encodeURIComponent(crop.slug)}`}
-                data-testid="crop-detail-tab2-design-link"
+                to={`/farming-tools?tool=condition&crop=${encodeURIComponent(crop.slug)}`}
+                data-testid="crop-detail-tab2-condition-link"
                 className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-[#E6F6EC] border border-[#CFE7D7] text-[#063D2C] text-xs sm:text-sm font-semibold transition-colors"
               >
                 <Sprout className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
-                <span>{crop.slug === 'lua-nuoc' ? 'Tính lượng lúa giống' : 'Tính số cây cần trồng'}</span>
+                <span>Kiểm tra đất &amp; nước</span>
               </Link>
             </div>
           </div>
