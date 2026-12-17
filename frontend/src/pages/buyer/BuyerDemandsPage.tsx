@@ -687,11 +687,11 @@ export function BuyerDemandsPage() {
                     : 'border-slate-200/90'
                 }`}
               >
-                <CardContent className="p-4 sm:p-5 space-y-3.5">
-                  {/* Main Horizontal Band */}
-                  <div className="flex flex-col xl:flex-row xl:items-center gap-4">
-                    {/* 1. Left: Icon + Statuses + Title + Crop & Location (flexes naturally) */}
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                <CardContent className="p-4 sm:p-5 space-y-4">
+                  {/* Row 1: Priority Title, Badges, Crop/Location + Action Buttons */}
+                  <div className="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-3.5">
+                    {/* Left: Icon + Status Badges + Full-Width Title + Crop & Location */}
+                    <div className="flex items-start gap-3.5 min-w-0 flex-1">
                       <div className="w-11 h-11 rounded-2xl bg-[#FAFAF7] border border-emerald-900/10 flex items-center justify-center shrink-0 mt-0.5">
                         {cropSlug ? (
                           <CropCatalogIcon slug={cropSlug} className="w-8 h-8" />
@@ -700,24 +700,24 @@ export function BuyerDemandsPage() {
                         )}
                       </div>
 
-                      <div className="space-y-1 min-w-0 flex-1">
+                      <div className="space-y-1.5 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge variant={modMeta.variant} size="sm">
+                          <Badge variant={modMeta.variant} size="sm" className="whitespace-nowrap">
                             {modMeta.label}
                           </Badge>
-                          <Badge variant={statusMeta.variant} size="sm">
+                          <Badge variant={statusMeta.variant} size="sm" className="whitespace-nowrap">
                             {statusMeta.label}
                           </Badge>
-                          <span className="text-[11px] font-mono text-slate-400">
+                          <span className="text-[11px] font-mono text-slate-400 whitespace-nowrap">
                             {demand.code}
                           </span>
                         </div>
 
-                        <h2 className="font-heading text-base sm:text-[17px] font-bold text-[#063D2C] leading-snug">
+                        <h2 className="font-heading text-base sm:text-[17px] font-bold text-[#063D2C] leading-snug break-words">
                           {demand.title}
                         </h2>
 
-                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-[13px] text-slate-600">
                           <span className="font-semibold text-slate-700">
                             {demand.crop_name}
                             {demand.variety ? ` (${demand.variety})` : ''}
@@ -732,46 +732,15 @@ export function BuyerDemandsPage() {
                       </div>
                     </div>
 
-                    {/* 2. Middle: Proportional Key Metrics Strip */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 xl:flex xl:items-center gap-3 xl:gap-0 rounded-xl bg-[#FAFAF7] border border-slate-200/80 px-3.5 py-2.5 xl:divide-x xl:divide-slate-200/80 shrink-0">
-                      <div className="xl:pr-4 min-w-[112px]">
-                        <div className="text-[11px] font-medium text-slate-500">Sản lượng cần mua</div>
-                        <div className="font-heading text-base font-extrabold text-[#063D2C] tabular-nums mt-0.5 leading-tight">
-                          {formatKgValue(demand.required_quantity_kg)}
-                        </div>
-                      </div>
-
-                      <div className="xl:px-4 min-w-[155px]">
-                        <div className="text-[11px] font-medium text-slate-500">Thời gian cần hàng</div>
-                        <div className="text-xs sm:text-sm font-semibold text-[#063D2C] mt-0.5 inline-flex items-center gap-1 tabular-nums leading-tight">
-                          <Calendar className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
-                          <span>
-                            {formatViDate(demand.needed_from_date)} –{' '}
-                            {formatViDate(demand.needed_to_date)}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="xl:pl-4 min-w-[116px] xl:max-w-[190px]">
-                        <div className="text-[11px] font-medium text-slate-500">Giá tham khảo</div>
-                        <div
-                          className="text-sm font-bold text-[#063D2C] mt-0.5 truncate leading-tight"
-                          title={demand.reference_price || 'Thỏa thuận'}
-                        >
-                          {demand.reference_price || 'Thỏa thuận'}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 3. Right: Actions */}
-                    <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                    {/* Right: Actions (never crushes title column) */}
+                    <div className="flex flex-wrap items-center xl:justify-end gap-2 shrink-0 pt-0.5">
                       <Button
                         type="button"
                         variant="secondary"
                         size="sm"
                         onClick={() => void handleOpenDetailAndMatches(demand)}
                         icon={<Eye className="w-3.5 h-3.5" />}
-                        className="min-h-[38px] px-3 rounded-xl"
+                        className="min-h-[38px] px-3 rounded-xl whitespace-nowrap"
                       >
                         {demand.status === 'OPEN' ? 'Chi tiết & Đối chiếu' : 'Chi tiết'}
                       </Button>
@@ -782,7 +751,7 @@ export function BuyerDemandsPage() {
                           size="sm"
                           onClick={() => openEditModal(demand)}
                           icon={<Edit3 className="w-3.5 h-3.5" />}
-                          className="min-h-[38px] px-3 rounded-xl"
+                          className="min-h-[38px] px-3 rounded-xl whitespace-nowrap"
                         >
                           Chỉnh sửa
                         </Button>
@@ -794,7 +763,7 @@ export function BuyerDemandsPage() {
                           size="sm"
                           onClick={() => setCloseTarget(demand)}
                           icon={<XCircle className="w-3.5 h-3.5 text-amber-700" />}
-                          className="min-h-[38px] px-3 rounded-xl text-amber-800 border-amber-200 hover:bg-amber-50"
+                          className="min-h-[38px] px-3 rounded-xl whitespace-nowrap text-amber-800 border-amber-200 hover:bg-amber-50"
                         >
                           Đóng nhu cầu
                         </Button>
@@ -806,11 +775,42 @@ export function BuyerDemandsPage() {
                           size="sm"
                           onClick={() => setDeleteTarget(demand)}
                           icon={<Trash2 className="w-3.5 h-3.5 text-red-600" />}
-                          className="min-h-[38px] px-3 rounded-xl text-red-700 border-red-200 hover:bg-red-50"
+                          className="min-h-[38px] px-3 rounded-xl whitespace-nowrap text-red-700 border-red-200 hover:bg-red-50"
                         >
                           Xóa
                         </Button>
                       )}
+                    </div>
+                  </div>
+
+                  {/* Row 2: Full-Width Balanced Key Metrics Strip */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-0 rounded-xl bg-[#FAFAF7] border border-slate-200/80 px-4 py-3 sm:divide-x sm:divide-slate-200/80">
+                    <div className="sm:pr-4 min-w-0">
+                      <div className="text-[11px] font-medium text-slate-500">Sản lượng cần mua</div>
+                      <div className="font-heading text-base font-extrabold text-[#063D2C] tabular-nums mt-0.5 leading-tight">
+                        {formatKgValue(demand.required_quantity_kg)}
+                      </div>
+                    </div>
+
+                    <div className="sm:px-4 min-w-0">
+                      <div className="text-[11px] font-medium text-slate-500">Thời gian cần hàng</div>
+                      <div className="text-xs sm:text-sm font-semibold text-[#063D2C] mt-0.5 inline-flex items-center gap-1.5 tabular-nums leading-tight">
+                        <Calendar className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
+                        <span>
+                          {formatViDate(demand.needed_from_date)} –{' '}
+                          {formatViDate(demand.needed_to_date)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="sm:pl-4 min-w-0">
+                      <div className="text-[11px] font-medium text-slate-500">Giá tham khảo</div>
+                      <div
+                        className="text-sm font-bold text-[#063D2C] mt-0.5 leading-tight break-words"
+                        title={demand.reference_price || 'Thỏa thuận'}
+                      >
+                        {demand.reference_price || 'Thỏa thuận'}
+                      </div>
                     </div>
                   </div>
 

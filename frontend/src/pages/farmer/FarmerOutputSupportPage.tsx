@@ -162,8 +162,9 @@ export function FarmerOutputSupportPage() {
     total: number | null
     approved: number | null
     pending: number | null
+    closed: number | null
     cancelled: number | null
-  }>({ total: null, approved: null, pending: null, cancelled: null })
+  }>({ total: null, approved: null, pending: null, closed: null, cancelled: null })
   const [loadingListings, setLoadingListings] = useState<boolean>(true)
   const [listingsError, setListingsError] = useState<string | null>(null)
   const [moderationFilter, setModerationFilter] = useState<HarvestListingModerationStatus | 'ALL'>('ALL')
@@ -264,6 +265,7 @@ export function FarmerOutputSupportPage() {
           total: res.summary.total,
           approved: res.summary.approved,
           pending: res.summary.pending,
+          closed: res.summary.closed,
           cancelled: res.summary.cancelled,
         })
       } else {
@@ -721,6 +723,16 @@ export function FarmerOutputSupportPage() {
                 onClick: () => {
                   setModerationFilter('APPROVED')
                   setStatusFilter('ALL')
+                  setListingsPage(1)
+                },
+              },
+              {
+                key: 'closed',
+                label: `Đã đóng (${listingCounts.closed ?? 0})`,
+                active: moderationFilter === 'ALL' && statusFilter === 'CLOSED',
+                onClick: () => {
+                  setModerationFilter('ALL')
+                  setStatusFilter('CLOSED')
                   setListingsPage(1)
                 },
               },

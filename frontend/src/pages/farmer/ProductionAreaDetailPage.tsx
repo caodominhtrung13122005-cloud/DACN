@@ -819,7 +819,9 @@ export function ProductionAreaDetailPage() {
               {areaDisplay}
             </div>
             {equivalentAreaHint && (
-              <div className="mt-0.5 text-[11px] text-[#52645C] truncate">{equivalentAreaHint}</div>
+              <div className="mt-0.5 text-[11px] leading-snug text-[#52645C] break-words">
+                {equivalentAreaHint}
+              </div>
             )}
           </div>
 

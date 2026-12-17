@@ -228,7 +228,7 @@ export function BuyerLayout() {
                   aria-current={active ? 'page' : undefined}
                   onClick={onNavigate}
                   className={`relative min-h-[42px] flex items-center ${
-                    collapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
+                    collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
                   } py-2 rounded-lg text-[14px] transition-colors duration-150 ${
                     active
                       ? 'bg-[#E6F3EB] text-[#063D2C] font-semibold'
@@ -247,7 +247,7 @@ export function BuyerLayout() {
                     }`}
                     aria-hidden="true"
                   />
-                  {!collapsed && <span className="truncate">{item.label}</span>}
+                  {!collapsed && <span className="leading-snug whitespace-nowrap">{item.label}</span>}
                 </Link>
               )
             })}
@@ -331,11 +331,11 @@ export function BuyerLayout() {
 
   return (
     <div className="portal-shell min-h-screen flex bg-[#F5F7F6] text-[#172B24]">
-      {/* Desktop Sidebar (248px expanded / 76px collapsed — synced with Admin GĐ4C & Farmer GĐ5) */}
+      {/* Desktop Sidebar (264px expanded / 76px collapsed — prevents menu truncation with classic scrollbar) */}
       <aside
         data-testid="buyer-desktop-sidebar"
         className={`hidden md:flex ${
-          sidebarCollapsed ? 'md:w-[76px] px-2.5' : 'md:w-[248px] px-3'
+          sidebarCollapsed ? 'md:w-[76px] px-2.5' : 'md:w-[264px] px-3'
         } py-5 md:sticky md:top-0 md:h-screen md:overflow-y-auto border-r border-[#DFE7E2] bg-white flex-col shrink-0 transition-[width] duration-150`}
       >
         <div

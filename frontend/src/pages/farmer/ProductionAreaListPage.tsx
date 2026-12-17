@@ -426,13 +426,13 @@ export function ProductionAreaListPage() {
 
       {/* Thanh công cụ tìm kiếm, lọc trạng thái & chuyển chế độ Lưới/Danh sách */}
       {!loading && !error && areas.length > 0 && (
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
-          <div className="relative flex-1 min-w-0">
+        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+          <div className="relative flex-1 min-w-0 xl:min-w-[260px]">
             <Input
               type="search"
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder="Tìm tên vườn, xã/phường hoặc tỉnh/thành..."
+              placeholder="Tìm tên vườn, xã/phường, tỉnh/thành..."
               aria-label="Tìm kiếm vùng trồng"
               icon={<Search className="w-4 h-4" aria-hidden="true" />}
               className={searchQuery ? 'pr-9' : ''}
@@ -449,7 +449,7 @@ export function ProductionAreaListPage() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-between xl:justify-end gap-2 shrink-0">
             <div
               role="group"
               aria-label="Lọc theo trạng thái hoạt động"
@@ -732,70 +732,38 @@ export function ProductionAreaListPage() {
                 >
                   <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
                     <div className="space-y-4">
-                      {/* Header: Icon(s) + Name + Status + Location */}
+                      {/* Header: Icon(s) + Status Row, then Full-Width Name + Crop + Location */}
                       <div className="space-y-2.5">
-                        {areaCropSelection.visible.length > 1 ? (
-                          <div className="space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                              <CropIconStack
-                                items={areaVisual.items}
-                                maxIcons={3}
-                                size="sm"
-                                fallback="trees"
-                                muted={!isActive}
-                                titleOverride={areaIconTitleOverride}
-                              />
-                              <Badge
-                                variant={isActive ? 'success' : 'neutral'}
-                                size="sm"
-                                className="shrink-0"
-                              >
-                                {isActive ? 'Đang hoạt động' : 'Tạm ngưng'}
-                              </Badge>
-                            </div>
-                            <div className="min-w-0">
-                              <h2 className="font-heading font-bold text-base sm:text-[17px] text-[#063D2C] leading-snug break-words">
-                                {area.name}
-                              </h2>
-                              {areaCropSummaryLabel && (
-                                <p className="text-xs font-medium text-[#087F5B] truncate mt-0.5">
-                                  {areaCropSummaryLabel}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="flex items-start justify-between gap-2.5">
-                            <div className="flex items-center gap-3 min-w-0 flex-1">
-                              <CropIconStack
-                                items={areaVisual.items}
-                                maxIcons={3}
-                                size="md"
-                                fallback="trees"
-                                muted={!isActive}
-                                titleOverride={areaIconTitleOverride}
-                              />
-                              <div className="min-w-0 flex-1">
-                                <h2 className="font-heading font-bold text-base sm:text-[17px] text-[#063D2C] leading-snug break-words min-w-0">
-                                  {area.name}
-                                </h2>
-                                {areaCropSummaryLabel && (
-                                  <p className="text-xs font-medium text-[#087F5B] truncate mt-0.5">
-                                    {areaCropSummaryLabel}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-2.5">
+                            <CropIconStack
+                              items={areaVisual.items}
+                              maxIcons={3}
+                              size={areaCropSelection.visible.length > 1 ? 'sm' : 'md'}
+                              fallback="trees"
+                              muted={!isActive}
+                              titleOverride={areaIconTitleOverride}
+                            />
                             <Badge
                               variant={isActive ? 'success' : 'neutral'}
                               size="sm"
-                              className="shrink-0"
+                              className="shrink-0 whitespace-nowrap"
                             >
                               {isActive ? 'Đang hoạt động' : 'Tạm ngưng'}
                             </Badge>
                           </div>
-                        )}
+
+                          <div className="min-w-0">
+                            <h2 className="font-heading font-bold text-base sm:text-[17px] text-[#063D2C] leading-snug break-words">
+                              {area.name}
+                            </h2>
+                            {areaCropSummaryLabel && (
+                              <p className="text-xs font-medium text-[#087F5B] mt-0.5 break-words">
+                                {areaCropSummaryLabel}
+                              </p>
+                            )}
+                          </div>
+                        </div>
 
                         <p className="text-sm text-slate-600 flex items-start gap-1.5 leading-snug">
                           <MapPin
