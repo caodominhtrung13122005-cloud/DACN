@@ -17,6 +17,7 @@ import {
   Package,
   Phone,
   RefreshCw,
+  Undo2,
   XCircle,
 } from 'lucide-react'
 import {
@@ -51,6 +52,7 @@ import type {
   ApiContactAccessLog,
   ApiProcurementAgreement,
   ApiPurchaseProposal,
+  ProposalInitiator,
   ProposalStatus,
 } from '../../types/connectionCore'
 import { formatKgValue, parseApiValidationError } from '../../utils/apiError'
@@ -84,6 +86,7 @@ export function FarmerProposalsPage() {
 
   const [activeTab, setActiveTab] = useState<PageTab>(initialTab)
   const [proposalStatusFilter, setProposalStatusFilter] = useState<ProposalStatus | 'ALL'>('ALL')
+  const [proposalDirectionFilter, setProposalDirectionFilter] = useState<ProposalInitiator | 'ALL'>('ALL')
   const [agreementStatusFilter, setAgreementStatusFilter] = useState<AgreementStatus | 'ALL'>('ALL')
 
   // Lists state
@@ -125,6 +128,11 @@ export function FarmerProposalsPage() {
   const [rejectError, setRejectError] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState<boolean>(false)
 
+  // Withdraw Farmer Quote Modal (for FARMER-initiated PENDING quotes)
+  const [withdrawQuoteTarget, setWithdrawQuoteTarget] = useState<ApiPurchaseProposal | null>(null)
+  const [withdrawQuoteReason, setWithdrawQuoteReason] = useState<string>('')
+  const [withdrawingQuote, setWithdrawingQuote] = useState<boolean>(false)
+
   // Agreement Detail Modal
   const [detailAgreement, setDetailAgreement] = useState<ApiProcurementAgreement | null>(null)
   const [loadingDetailAgreement, setLoadingDetailAgreement] = useState<boolean>(false)
@@ -158,7 +166,11 @@ export function FarmerProposalsPage() {
   const agreementsReqRef = useRef(0)
 
   const fetchProposals = useCallback(
-    async (statusFilter: ProposalStatus | 'ALL', pageNum: number = 1) => {
+    async (
+      statusFilter: ProposalStatus | 'ALL',
+      pageNum: number = 1,
+      directionFilter: ProposalInitiator | 'ALL' = 'ALL',
+    ) => {
       const reqId = proposalsReqRef.current + 1
       proposalsReqRef.current = reqId
       setLoadingProposals(true)
@@ -168,11 +180,13 @@ export function FarmerProposalsPage() {
         const [listRes, pendingRes] = await Promise.all([
           connectionCoreService.getFarmerProposals({
             status: statusFilter,
+            initiated_by: directionFilter,
             page: pageNum,
             per_page: 20,
           }),
           connectionCoreService.getFarmerProposals({
             status: 'PENDING',
+            initiated_by: 'BUYER',
             per_page: 1,
           }),
         ])
@@ -255,8 +269,33 @@ export function FarmerProposalsPage() {
   }, [searchParams])
 
   useEffect(() => {
-    void Promise.resolve().then(() => fetchProposals(proposalStatusFilter, proposalsPage))
-  }, [fetchProposals, proposalStatusFilter, proposalsPage])
+    void Promise.resolve().then(() =>
+      fetchProposals(proposalStatusFilter, proposalsPage, proposalDirectionFilter),
+    )
+  }, [fetchProposals, proposalStatusFilter, proposalsPage, proposalDirectionFilter])
+
+  const handleWithdrawFarmerQuote = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!withdrawQuoteTarget || withdrawingQuote) return
+    setWithdrawingQuote(true)
+    setBanner(null)
+    try {
+      const res = await connectionCoreService.withdrawFarmerProposal(
+        withdrawQuoteTarget.id,
+        withdrawQuoteReason.trim() || undefined,
+      )
+      setWithdrawQuoteTarget(null)
+      setWithdrawQuoteReason('')
+      setBanner({ variant: 'success', text: res.message || 'Đã rút báo giá thành công.' })
+      await fetchProposals(proposalStatusFilter, proposalsPage, proposalDirectionFilter)
+    } catch (err) {
+      const parsed = parseApiValidationError(err, 'Không thể rút báo giá lúc này.')
+      setWithdrawQuoteTarget(null)
+      setBanner({ variant: 'error', text: parsed.message })
+    } finally {
+      setWithdrawingQuote(false)
+    }
+  }
 
   useEffect(() => {
     void Promise.resolve().then(() => fetchAgreements(agreementStatusFilter, agreementsPage))
@@ -846,26 +885,43 @@ export function FarmerProposalsPage() {
         <section aria-labelledby="tab-farmer-proposals" className="space-y-4">
           {/* Filter Row */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="w-full sm:w-64">
-              <Select
-                id="proposal-status-filter"
-                aria-label="Lọc theo trạng thái đề nghị"
-                value={proposalStatusFilter}
-                onChange={(e) => {
-                  setProposalStatusFilter(e.target.value as ProposalStatus | 'ALL')
-                  setProposalsPage(1)
-                }}
-              >
-                <option value="ALL">Tất cả trạng thái đề nghị</option>
-                <option value="PENDING">Chờ phản hồi</option>
-                <option value="ACCEPTED">Đã chấp nhận</option>
-                <option value="REJECTED">Đã từ chối</option>
-                <option value="WITHDRAWN">Thương nhân đã rút</option>
-                <option value="EXPIRED">Đã hết hiệu lực</option>
-              </Select>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <div className="w-full sm:w-56">
+                <Select
+                  id="proposal-direction-filter"
+                  aria-label="Lọc theo chiều đề nghị"
+                  value={proposalDirectionFilter}
+                  onChange={(e) => {
+                    setProposalDirectionFilter(e.target.value as ProposalInitiator | 'ALL')
+                    setProposalsPage(1)
+                  }}
+                >
+                  <option value="ALL">Tất cả chiều kết nối</option>
+                  <option value="BUYER">Đề nghị từ thương nhân</option>
+                  <option value="FARMER">Báo giá tôi đã gửi</option>
+                </Select>
+              </div>
+              <div className="w-full sm:w-56">
+                <Select
+                  id="proposal-status-filter"
+                  aria-label="Lọc theo trạng thái đề nghị"
+                  value={proposalStatusFilter}
+                  onChange={(e) => {
+                    setProposalStatusFilter(e.target.value as ProposalStatus | 'ALL')
+                    setProposalsPage(1)
+                  }}
+                >
+                  <option value="ALL">Tất cả trạng thái đề nghị</option>
+                  <option value="PENDING">Chờ phản hồi</option>
+                  <option value="ACCEPTED">Đã chấp nhận</option>
+                  <option value="REJECTED">Đã từ chối</option>
+                  <option value="WITHDRAWN">Đã rút</option>
+                  <option value="EXPIRED">Đã hết hiệu lực</option>
+                </Select>
+              </div>
             </div>
             <div className="text-xs text-[var(--color-text-muted)]">
-              Hiển thị {proposals.length} đề nghị
+              Hiển thị {proposals.length} đề nghị / báo giá
             </div>
           </div>
 
@@ -939,6 +995,7 @@ export function FarmerProposalsPage() {
           {!loadingProposals && !proposalsError && proposals.length > 0 && (
             <div data-testid="farmer-proposals-list" className="space-y-4">
               {proposals.map((proposal) => {
+                const isFarmerQuote = proposal.initiated_by === 'FARMER'
                 const statusMeta = PROPOSAL_STATUS_DISPLAY[proposal.status] ?? {
                   label: proposal.status,
                   variant: 'neutral' as BadgeVariant,
@@ -967,6 +1024,9 @@ export function FarmerProposalsPage() {
                             <h2 className="font-heading text-base font-bold text-[var(--color-text-primary)]">
                               {cropTitle || 'Đề nghị thu mua nông sản'}
                             </h2>
+                            <Badge variant={isFarmerQuote ? 'info' : 'neutral'} size="sm">
+                              {isFarmerQuote ? 'Báo giá bạn đã gửi' : 'Đề nghị từ thương nhân'}
+                            </Badge>
                             <Badge variant={statusMeta.variant} size="sm">
                               {statusMeta.label}
                             </Badge>
@@ -981,6 +1041,11 @@ export function FarmerProposalsPage() {
                               <span className="inline-flex items-center gap-1">
                                 <Package className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
                                 <span>Tin {listing.code}</span>
+                              </span>
+                            )}
+                            {proposal.buyer_demand_summary && (
+                              <span className="inline-flex items-center gap-1 text-[#087F5B] font-medium">
+                                <span>Nhu cầu {proposal.buyer_demand_summary.code}</span>
                               </span>
                             )}
                             {proposal.created_at && (
@@ -1004,7 +1069,7 @@ export function FarmerProposalsPage() {
                             Chi tiết
                           </Button>
 
-                          {proposal.status === 'PENDING' && (
+                          {proposal.status === 'PENDING' && !isFarmerQuote && (
                             <>
                               <Button
                                 type="button"
@@ -1029,6 +1094,23 @@ export function FarmerProposalsPage() {
                                 Từ chối
                               </Button>
                             </>
+                          )}
+
+                          {proposal.status === 'PENDING' && isFarmerQuote && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => {
+                                setWithdrawQuoteTarget(proposal)
+                                setWithdrawQuoteReason('')
+                              }}
+                              icon={<Undo2 className="w-3.5 h-3.5 text-red-600" />}
+                              className="text-red-700 border-red-200 hover:bg-red-50"
+                              data-testid={`withdraw-farmer-quote-btn-${proposal.id}`}
+                            >
+                              Rút báo giá
+                            </Button>
                           )}
 
                           {proposal.agreement_summary && (
@@ -1099,6 +1181,7 @@ export function FarmerProposalsPage() {
                       )}
 
                       {proposal.status === 'PENDING' &&
+                        !isFarmerQuote &&
                         !proposal.can_accept_now &&
                         !proposal.temporarily_blocked_by_reserve && (
                           <Alert variant="info">
@@ -1698,7 +1781,7 @@ export function FarmerProposalsPage() {
               >
                 Đóng
               </Button>
-              {detailProposal.status === 'PENDING' && (
+              {detailProposal.status === 'PENDING' && detailProposal.initiated_by !== 'FARMER' && (
                 <>
                   <Button
                     type="button"
@@ -1727,6 +1810,22 @@ export function FarmerProposalsPage() {
                     Chấp nhận đề nghị
                   </Button>
                 </>
+              )}
+              {detailProposal.status === 'PENDING' && detailProposal.initiated_by === 'FARMER' && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="text-red-700 border-red-200 hover:bg-red-50"
+                  onClick={() => {
+                    const target = detailProposal
+                    setDetailProposal(null)
+                    setWithdrawQuoteTarget(target)
+                    setWithdrawQuoteReason('')
+                  }}
+                >
+                  Rút báo giá
+                </Button>
               )}
             </div>
           </div>
@@ -2473,6 +2572,59 @@ export function FarmerProposalsPage() {
               </Button>
             </div>
           </div>
+        )}
+      </Modal>
+
+      {/* Withdraw Farmer Quote Modal */}
+      <Modal
+        isOpen={withdrawQuoteTarget !== null}
+        onClose={() => !withdrawingQuote && setWithdrawQuoteTarget(null)}
+        title="Rút báo giá đã gửi"
+        size="md"
+      >
+        {withdrawQuoteTarget && (
+          <form onSubmit={handleWithdrawFarmerQuote} className="space-y-4 text-sm">
+            <p className="text-[var(--color-text-secondary)]">
+              Bạn muốn rút báo giá{' '}
+              <strong className="text-[var(--color-text-primary)]">
+                {formatKgValue(withdrawQuoteTarget.proposed_quantity_kg)}
+              </strong>{' '}
+              ({withdrawQuoteTarget.proposed_price}) đã gửi tới{' '}
+              <strong className="text-[var(--color-text-primary)]">
+                {withdrawQuoteTarget.buyer_summary.company_name}
+              </strong>
+              ?
+            </p>
+            <Textarea
+              id="farmer-withdraw-quote-reason"
+              label="Lý do rút báo giá (không bắt buộc)"
+              rows={2}
+              value={withdrawQuoteReason}
+              onChange={(e) => setWithdrawQuoteReason(e.target.value)}
+              placeholder="Ví dụ: Điều chỉnh lịch thu hoạch hoặc đã bán tại vườn..."
+              disabled={withdrawingQuote}
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={withdrawingQuote}
+                onClick={() => setWithdrawQuoteTarget(null)}
+              >
+                Quay lại
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={withdrawingQuote}
+                className="bg-red-600 hover:bg-red-700 border-red-600"
+              >
+                {withdrawingQuote ? 'Đang xử lý...' : 'Xác nhận rút báo giá'}
+              </Button>
+            </div>
+          </form>
         )}
       </Modal>
     </div>

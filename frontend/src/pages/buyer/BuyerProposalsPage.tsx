@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Calendar,
+  CheckCircle2,
   Clock,
   Eye,
   FileCheck2,
@@ -12,6 +13,7 @@ import {
   Search,
   Sprout,
   Undo2,
+  XCircle,
 } from 'lucide-react'
 import { PortalKpiCard } from '../../components/portal/PortalKpiCard'
 import { PortalRefreshButton } from '../../components/portal/PortalRefreshButton'
@@ -40,7 +42,11 @@ import { normalizeVietnameseSearch } from '../../features/farming/utils/searchUt
 import { connectionCoreService } from '../../services/api/connectionCoreService'
 import { buyerDemandService } from '../../services/api/buyerDemandService'
 import type { ApiPaginationMeta } from '../../features/farming/types/apiContract'
-import type { ApiPurchaseProposal, ProposalStatus } from '../../types/connectionCore'
+import type {
+  ApiPurchaseProposal,
+  ProposalInitiator,
+  ProposalStatus,
+} from '../../types/connectionCore'
 import { formatKgValue, parseApiValidationError } from '../../utils/apiError'
 
 function getHttpStatus(err: unknown): number | null {
@@ -73,28 +79,37 @@ function getProposalNextStepBanner(proposal: ApiPurchaseProposal): {
   tone: 'amber' | 'emerald' | 'slate'
   text: string
 } {
+  const isFarmerQuote = proposal.initiated_by === 'FARMER'
   switch (proposal.status) {
     case 'PENDING':
       return {
         tone: 'amber',
-        text: 'Đang chờ nhà vườn phản hồi — Bạn có thể xem chi tiết hoặc rút đề nghị nếu thay đổi kế hoạch.',
+        text: isFarmerQuote
+          ? 'Nhà vườn vừa gửi báo giá — Hãy xem xét và chọn Chấp nhận hoặc Từ chối.'
+          : 'Đang chờ nhà vườn phản hồi — Bạn có thể xem chi tiết hoặc rút đề nghị nếu thay đổi kế hoạch.',
       }
     case 'ACCEPTED':
       return {
         tone: 'emerald',
         text: proposal.agreement_summary
-          ? 'Nhà vườn đã chấp nhận — Mở thỏa thuận để hoàn tất xác nhận hai chiều và kết nối.'
-          : 'Nhà vườn đã chấp nhận đề nghị thu mua của bạn.',
+          ? isFarmerQuote
+            ? 'Bạn đã chấp nhận báo giá — Mở thỏa thuận để hai bên xác nhận cam kết.'
+            : 'Nhà vườn đã chấp nhận — Mở thỏa thuận để hoàn tất xác nhận hai chiều và kết nối.'
+          : isFarmerQuote
+            ? 'Bạn đã chấp nhận báo giá của nhà vườn.'
+            : 'Nhà vườn đã chấp nhận đề nghị thu mua của bạn.',
       }
     case 'REJECTED':
       return {
         tone: 'slate',
-        text: 'Nhà vườn chưa thể đáp ứng đề nghị này.',
+        text: isFarmerQuote
+          ? 'Bạn đã từ chối báo giá này từ nhà vườn.'
+          : 'Nhà vườn chưa thể đáp ứng đề nghị này.',
       }
     case 'WITHDRAWN':
       return {
         tone: 'slate',
-        text: 'Bạn đã rút đề nghị thu mua này.',
+        text: isFarmerQuote ? 'Nhà vườn đã rút báo giá này.' : 'Bạn đã rút đề nghị thu mua này.',
       }
     case 'EXPIRED':
       return {
@@ -108,6 +123,7 @@ export function BuyerProposalsPage() {
   const navigate = useNavigate()
 
   const [statusFilter, setStatusFilter] = useState<ProposalStatus | 'ALL'>('ALL')
+  const [directionFilter, setDirectionFilter] = useState<ProposalInitiator | 'ALL'>('ALL')
   const [proposals, setProposals] = useState<ApiPurchaseProposal[]>([])
   const [proposalsPage, setProposalsPage] = useState<number>(1)
   const [proposalsMeta, setProposalsMeta] = useState<ApiPaginationMeta | null>(null)
@@ -124,10 +140,18 @@ export function BuyerProposalsPage() {
   const [loadingDetail, setLoadingDetail] = useState<boolean>(false)
   const [detailError, setDetailError] = useState<string | null>(null)
 
-  // Withdraw Modal
+  // Withdraw Modal (BUYER-initiated)
   const [withdrawTarget, setWithdrawTarget] = useState<ApiPurchaseProposal | null>(null)
   const [withdrawReason, setWithdrawReason] = useState<string>('')
   const [withdrawing, setWithdrawing] = useState<boolean>(false)
+
+  // Accept / Reject Farmer Quote Modals (FARMER-initiated)
+  const [acceptTarget, setAcceptTarget] = useState<ApiPurchaseProposal | null>(null)
+  const [accepting, setAccepting] = useState<boolean>(false)
+  const [rejectTarget, setRejectTarget] = useState<ApiPurchaseProposal | null>(null)
+  const [rejectReason, setRejectReason] = useState<string>('')
+  const [rejectError, setRejectError] = useState<string | null>(null)
+  const [rejecting, setRejecting] = useState<boolean>(false)
 
   // KPI Summary (Figma 35:1196)
   const [proposalKpi, setProposalKpi] = useState({ total: 0, pending: 0, accepted: 0 })
@@ -153,42 +177,120 @@ export function BuyerProposalsPage() {
     }
   }, [])
 
-  const fetchProposals = useCallback(async (filter: ProposalStatus | 'ALL', pageNum: number = 1) => {
-    const reqId = reqSeqRef.current + 1
-    reqSeqRef.current = reqId
-    setLoading(true)
-    setLoadError(null)
+  const fetchProposals = useCallback(
+    async (
+      filter: ProposalStatus | 'ALL',
+      pageNum: number = 1,
+      dirFilter: ProposalInitiator | 'ALL' = 'ALL',
+    ) => {
+      const reqId = reqSeqRef.current + 1
+      reqSeqRef.current = reqId
+      setLoading(true)
+      setLoadError(null)
 
-    try {
-      const res = await connectionCoreService.getBuyerProposals({
-        status: filter,
-        page: pageNum,
-        per_page: 20,
-      })
-      if (reqSeqRef.current !== reqId) return
-      setProposals(res.data ?? [])
-      setProposalsMeta(res.meta ?? null)
-    } catch (err) {
-      if (reqSeqRef.current !== reqId) return
-      const parsed = parseApiValidationError(
-        err,
-        'Không thể tải danh sách đề nghị thu mua đã gửi. Vui lòng thử lại.',
-      )
-      setLoadError(parsed.message)
-    } finally {
-      if (reqSeqRef.current === reqId) {
-        setLoading(false)
+      try {
+        const res = await connectionCoreService.getBuyerProposals({
+          status: filter,
+          initiated_by: dirFilter,
+          page: pageNum,
+          per_page: 20,
+        })
+        if (reqSeqRef.current !== reqId) return
+        setProposals(res.data ?? [])
+        setProposalsMeta(res.meta ?? null)
+      } catch (err) {
+        if (reqSeqRef.current !== reqId) return
+        const parsed = parseApiValidationError(
+          err,
+          'Không thể tải danh sách đề nghị và báo giá. Vui lòng thử lại.',
+        )
+        setLoadError(parsed.message)
+      } finally {
+        if (reqSeqRef.current === reqId) {
+          setLoading(false)
+        }
       }
-    }
-  }, [])
+    },
+    [],
+  )
 
   useEffect(() => {
     void Promise.resolve().then(() => loadProposalKpi())
   }, [loadProposalKpi])
 
   useEffect(() => {
-    void Promise.resolve().then(() => fetchProposals(statusFilter, proposalsPage))
-  }, [fetchProposals, statusFilter, proposalsPage])
+    void Promise.resolve().then(() => fetchProposals(statusFilter, proposalsPage, directionFilter))
+  }, [fetchProposals, statusFilter, proposalsPage, directionFilter])
+
+  const handleConfirmAcceptQuote = async () => {
+    if (!acceptTarget || accepting) return
+    setAccepting(true)
+    setBanner(null)
+    try {
+      const res = await connectionCoreService.acceptBuyerProposal(acceptTarget.id)
+      setAcceptTarget(null)
+      setDetailProposal(null)
+      setBanner({
+        variant: 'success',
+        text:
+          res.message ||
+          'Đã chấp nhận báo giá và khởi tạo thỏa thuận thu mua chờ hai bên xác nhận.',
+      })
+      await Promise.all([
+        fetchProposals(statusFilter, proposalsPage, directionFilter),
+        loadProposalKpi(),
+      ])
+    } catch (err) {
+      const status = getHttpStatus(err)
+      const parsed = parseApiValidationError(
+        err,
+        'Không thể chấp nhận báo giá lúc này. Vui lòng tải lại dữ liệu.',
+      )
+      setAcceptTarget(null)
+      setBanner({
+        variant: status === 409 ? 'warning' : 'error',
+        title: status === 409 ? 'Sản lượng hoặc trạng thái đã thay đổi' : 'Không thể chấp nhận báo giá',
+        text: parsed.message,
+      })
+      await Promise.all([
+        fetchProposals(statusFilter, proposalsPage, directionFilter),
+        loadProposalKpi(),
+      ])
+    } finally {
+      setAccepting(false)
+    }
+  }
+
+  const handleSubmitRejectQuote = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!rejectTarget || rejecting) return
+    if (rejectReason.trim().length < 3) {
+      setRejectError('Vui lòng nhập lý do từ chối tối thiểu 3 ký tự.')
+      return
+    }
+    setRejecting(true)
+    setRejectError(null)
+    setBanner(null)
+    try {
+      const res = await connectionCoreService.rejectBuyerProposal(
+        rejectTarget.id,
+        rejectReason.trim(),
+      )
+      setRejectTarget(null)
+      setRejectReason('')
+      setDetailProposal(null)
+      setBanner({ variant: 'success', text: res.message || 'Đã từ chối báo giá của nhà vườn.' })
+      await Promise.all([
+        fetchProposals(statusFilter, proposalsPage, directionFilter),
+        loadProposalKpi(),
+      ])
+    } catch (err) {
+      const parsed = parseApiValidationError(err, 'Không thể từ chối báo giá lúc này.')
+      setRejectError(parsed.message)
+    } finally {
+      setRejecting(false)
+    }
+  }
 
   const handleOpenDetail = async (proposal: ApiPurchaseProposal) => {
     setDetailProposal(proposal)
@@ -252,10 +354,10 @@ export function BuyerProposalsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#DFE7E2] pb-5">
         <div>
           <h1 className="font-heading text-[28px] sm:text-[30px] font-bold text-[#063D2C] tracking-tight leading-tight">
-            Đề nghị thu mua đã gửi
+            Đề nghị &amp; Báo giá thu mua
           </h1>
           <p className="text-sm text-[#52645C] mt-1">
-            Theo dõi phản hồi từ nhà vườn và chuyển sang xác nhận thỏa thuận khi được chấp nhận.
+            Quản lý đề nghị đã gửi tới nhà vườn và tiếp nhận báo giá chủ động cho nhu cầu thu mua của bạn.
           </p>
         </div>
 
@@ -318,26 +420,43 @@ export function BuyerProposalsPage() {
 
       {/* Compact Filter Bar */}
       <div className="rounded-2xl border border-slate-200/90 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
-        <div className="w-full sm:w-72">
-          <Select
-            id="buyer-proposal-status-filter"
-            aria-label="Lọc theo trạng thái đề nghị"
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value as ProposalStatus | 'ALL')
-              setProposalsPage(1)
-            }}
-          >
-            <option value="ALL">Tất cả trạng thái đề nghị</option>
-            <option value="PENDING">Chờ phản hồi</option>
-            <option value="ACCEPTED">Đã chấp nhận</option>
-            <option value="REJECTED">Đã từ chối</option>
-            <option value="WITHDRAWN">Thương nhân đã rút</option>
-            <option value="EXPIRED">Đã hết hiệu lực</option>
-          </Select>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div className="w-full sm:w-56">
+            <Select
+              id="buyer-proposal-direction-filter"
+              aria-label="Lọc theo chiều kết nối"
+              value={directionFilter}
+              onChange={(e) => {
+                setDirectionFilter(e.target.value as ProposalInitiator | 'ALL')
+                setProposalsPage(1)
+              }}
+            >
+              <option value="ALL">Tất cả chiều kết nối</option>
+              <option value="FARMER">Báo giá từ nhà vườn</option>
+              <option value="BUYER">Đề nghị tôi đã gửi</option>
+            </Select>
+          </div>
+          <div className="w-full sm:w-56">
+            <Select
+              id="buyer-proposal-status-filter"
+              aria-label="Lọc theo trạng thái đề nghị"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value as ProposalStatus | 'ALL')
+                setProposalsPage(1)
+              }}
+            >
+              <option value="ALL">Tất cả trạng thái đề nghị</option>
+              <option value="PENDING">Chờ phản hồi</option>
+              <option value="ACCEPTED">Đã chấp nhận</option>
+              <option value="REJECTED">Đã từ chối</option>
+              <option value="WITHDRAWN">Đã rút</option>
+              <option value="EXPIRED">Đã hết hiệu lực</option>
+            </Select>
+          </div>
         </div>
         <div className="text-xs text-slate-500 tabular-nums shrink-0">
-          Hiển thị <strong className="text-[#063D2C]">{proposals.length}</strong> đề nghị
+          Hiển thị <strong className="text-[#063D2C]">{proposals.length}</strong> đề nghị / báo giá
         </div>
       </div>
 
@@ -412,6 +531,7 @@ export function BuyerProposalsPage() {
       {!loading && !loadError && proposals.length > 0 && (
         <div data-testid="buyer-proposals-list" className="space-y-3.5">
           {proposals.map((proposal) => {
+            const isFarmerQuote = proposal.initiated_by === 'FARMER'
             const statusMeta = PROPOSAL_STATUS_DISPLAY[proposal.status] ?? {
               label: proposal.status,
               variant: 'neutral' as BadgeVariant,
@@ -444,6 +564,9 @@ export function BuyerProposalsPage() {
                   }`}
                 >
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <Badge variant={isFarmerQuote ? 'info' : 'neutral'} size="sm">
+                      {isFarmerQuote ? 'Báo giá từ nhà vườn' : 'Đề nghị bạn đã gửi'}
+                    </Badge>
                     <Badge variant={statusMeta.variant} size="sm">
                       {statusMeta.label}
                     </Badge>
@@ -486,6 +609,12 @@ export function BuyerProposalsPage() {
                               <span>Tin {listing.code}</span>
                             </Link>
                           )}
+                          {proposal.buyer_demand_summary && (
+                            <span className="text-[#063D2C] font-medium">
+                              Cho nhu cầu {proposal.buyer_demand_summary.code}:{' '}
+                              {proposal.buyer_demand_summary.title}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -518,7 +647,39 @@ export function BuyerProposalsPage() {
                         Chi tiết
                       </Button>
 
-                      {proposal.status === 'PENDING' && (
+                      {proposal.status === 'PENDING' && isFarmerQuote && (
+                        <>
+                          <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            disabled={!proposal.can_accept_now}
+                            onClick={() => setAcceptTarget(proposal)}
+                            icon={<CheckCircle2 className="w-3.5 h-3.5" />}
+                            className="min-h-[38px] px-3.5 rounded-xl"
+                            data-testid={`buyer-accept-quote-btn-${proposal.id}`}
+                          >
+                            Chấp nhận
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setRejectTarget(proposal)
+                              setRejectReason('')
+                              setRejectError(null)
+                            }}
+                            icon={<XCircle className="w-3.5 h-3.5 text-red-600" />}
+                            className="min-h-[38px] px-3 rounded-xl text-red-700 border-red-200 hover:bg-red-50"
+                            data-testid={`buyer-reject-quote-btn-${proposal.id}`}
+                          >
+                            Từ chối
+                          </Button>
+                        </>
+                      )}
+
+                      {proposal.status === 'PENDING' && !isFarmerQuote && (
                         <Button
                           type="button"
                           variant="secondary"
@@ -748,7 +909,7 @@ export function BuyerProposalsPage() {
               >
                 Đóng
               </Button>
-              {detailProposal.status === 'PENDING' && (
+              {detailProposal.status === 'PENDING' && detailProposal.initiated_by !== 'FARMER' && (
                 <Button
                   type="button"
                   variant="secondary"
@@ -762,6 +923,38 @@ export function BuyerProposalsPage() {
                 >
                   Rút đề nghị
                 </Button>
+              )}
+              {detailProposal.status === 'PENDING' && detailProposal.initiated_by === 'FARMER' && (
+                <>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="text-red-700 border-red-200 hover:bg-red-50"
+                    onClick={() => {
+                      const target = detailProposal
+                      setDetailProposal(null)
+                      setRejectTarget(target)
+                      setRejectReason('')
+                      setRejectError(null)
+                    }}
+                  >
+                    Từ chối báo giá
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    disabled={!detailProposal.can_accept_now}
+                    onClick={() => {
+                      const target = detailProposal
+                      setDetailProposal(null)
+                      setAcceptTarget(target)
+                    }}
+                  >
+                    Chấp nhận báo giá
+                  </Button>
+                </>
               )}
               {detailProposal.agreement_summary && (
                 <Button
@@ -778,6 +971,115 @@ export function BuyerProposalsPage() {
               )}
             </div>
           </div>
+        )}
+      </Modal>
+
+      {/* Accept Farmer Quote Confirmation Modal */}
+      <Modal
+        isOpen={acceptTarget !== null}
+        onClose={() => !accepting && setAcceptTarget(null)}
+        title="Chấp nhận báo giá từ nhà vườn"
+        size="md"
+      >
+        {acceptTarget && (
+          <div className="space-y-4 text-sm">
+            <p className="text-[var(--color-text-secondary)]">
+              Bạn xác nhận chấp nhận báo giá{' '}
+              <strong className="text-[var(--color-text-primary)]">
+                {formatKgValue(acceptTarget.proposed_quantity_kg)}
+              </strong>{' '}
+              với giá{' '}
+              <strong className="text-[var(--color-text-primary)]">
+                {acceptTarget.proposed_price}
+              </strong>{' '}
+              từ{' '}
+              <strong className="text-[var(--color-text-primary)]">
+                {acceptTarget.farmer_summary.farm_name}
+              </strong>
+              ? Hệ thống sẽ tạm giữ sản lượng tương ứng và khởi tạo thỏa thuận chờ cả hai bên xác
+              nhận cam kết.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={accepting}
+                onClick={() => setAcceptTarget(null)}
+              >
+                Quay lại
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={accepting}
+                onClick={() => void handleConfirmAcceptQuote()}
+                data-testid="confirm-buyer-accept-quote-btn"
+              >
+                {accepting ? 'Đang xử lý...' : 'Xác nhận chấp nhận'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Reject Farmer Quote Modal */}
+      <Modal
+        isOpen={rejectTarget !== null}
+        onClose={() => !rejecting && setRejectTarget(null)}
+        title="Từ chối báo giá từ nhà vườn"
+        size="md"
+      >
+        {rejectTarget && (
+          <form onSubmit={handleSubmitRejectQuote} className="space-y-4 text-sm">
+            <p className="text-[var(--color-text-secondary)]">
+              Vui lòng nêu lý do từ chối báo giá{' '}
+              <strong className="text-[var(--color-text-primary)]">
+                {formatKgValue(rejectTarget.proposed_quantity_kg)}
+              </strong>{' '}
+              từ{' '}
+              <strong className="text-[var(--color-text-primary)]">
+                {rejectTarget.farmer_summary.farm_name}
+              </strong>
+              :
+            </p>
+            <Textarea
+              id="buyer-reject-quote-reason"
+              label="Lý do từ chối"
+              rows={3}
+              value={rejectReason}
+              onChange={(e) => {
+                setRejectReason(e.target.value)
+                setRejectError(null)
+              }}
+              error={rejectError ?? undefined}
+              placeholder="Ví dụ: Giá chào cao hơn ngân sách hoặc lịch giao hàng chưa phù hợp..."
+              required
+              disabled={rejecting}
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={rejecting}
+                onClick={() => setRejectTarget(null)}
+              >
+                Quay lại
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={rejecting}
+                className="bg-red-600 hover:bg-red-700 border-red-600"
+                data-testid="confirm-buyer-reject-quote-btn"
+              >
+                {rejecting ? 'Đang xử lý...' : 'Xác nhận từ chối'}
+              </Button>
+            </div>
+          </form>
         )}
       </Modal>
 

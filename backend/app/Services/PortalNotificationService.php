@@ -225,6 +225,103 @@ class PortalNotificationService
         );
     }
 
+    public function notifyFarmerQuoteSubmitted(PurchaseProposal $proposal): void
+    {
+        $proposal->loadMissing(['farmer.farmerProfile', 'listing.cropSeason', 'buyerDemand']);
+
+        $farmName = $proposal->farmer?->farmerProfile?->farm_name
+            ?: $proposal->farmer?->full_name
+            ?: 'Nhà vườn';
+        $cropLabel = $this->resolveListingCropLabel($proposal->listing);
+        $qty = $this->formatKg($proposal->proposed_quantity_kg);
+        $demandSuffix = $proposal->buyerDemand?->title
+            ? ' cho nhu cầu "' . Str::limit((string) $proposal->buyerDemand->title, 60, '...') . '"'
+            : '';
+
+        $this->createForUser(
+            (int) $proposal->buyer_id,
+            'BUYER',
+            'FARMER_QUOTE_RECEIVED',
+            'Có báo giá mới từ nhà vườn',
+            "{$farmName} vừa gửi báo giá {$qty} {$cropLabel} ({$proposal->proposed_price}){$demandSuffix}.",
+            '/buyer/proposals',
+            PortalNotification::SEVERITY_ACTION,
+            'PURCHASE_PROPOSAL',
+            $proposal->id
+        );
+    }
+
+    public function notifyFarmerQuoteWithdrawn(PurchaseProposal $proposal): void
+    {
+        $proposal->loadMissing(['farmer.farmerProfile', 'listing.cropSeason']);
+
+        $farmName = $proposal->farmer?->farmerProfile?->farm_name
+            ?: $proposal->farmer?->full_name
+            ?: 'Nhà vườn';
+        $cropLabel = $this->resolveListingCropLabel($proposal->listing);
+
+        $this->createForUser(
+            (int) $proposal->buyer_id,
+            'BUYER',
+            'FARMER_QUOTE_WITHDRAWN',
+            'Nhà vườn đã rút báo giá',
+            "{$farmName} đã rút báo giá chào bán {$cropLabel}.",
+            '/buyer/proposals',
+            PortalNotification::SEVERITY_INFO,
+            'PURCHASE_PROPOSAL',
+            $proposal->id
+        );
+    }
+
+    public function notifyFarmerQuoteAccepted(PurchaseProposal $proposal, ProcurementAgreement $agreement): void
+    {
+        $proposal->loadMissing(['buyer.buyerProfile', 'listing.cropSeason']);
+
+        $buyerName = $proposal->buyer?->buyerProfile?->company_name
+            ?: $proposal->buyer?->full_name
+            ?: 'Thương nhân';
+        $cropLabel = $this->resolveListingCropLabel($proposal->listing);
+        $qty = $this->formatKg($agreement->agreed_quantity_kg);
+
+        $this->createForUser(
+            (int) $proposal->farmer_id,
+            'FARMER',
+            'FARMER_QUOTE_ACCEPTED',
+            'Thương nhân đã chấp nhận báo giá của bạn',
+            "{$buyerName} đã chấp nhận báo giá {$qty} {$cropLabel}. Vui lòng kiểm tra và xác nhận thỏa thuận.",
+            '/farmer/proposals?tab=agreements',
+            PortalNotification::SEVERITY_SUCCESS,
+            'PROCUREMENT_AGREEMENT',
+            $agreement->id
+        );
+    }
+
+    public function notifyFarmerQuoteRejected(PurchaseProposal $proposal): void
+    {
+        $proposal->loadMissing(['buyer.buyerProfile', 'listing.cropSeason']);
+
+        $buyerName = $proposal->buyer?->buyerProfile?->company_name
+            ?: $proposal->buyer?->full_name
+            ?: 'Thương nhân';
+        $cropLabel = $this->resolveListingCropLabel($proposal->listing);
+        $reasonText = $proposal->expired_reason ?: $proposal->response_note;
+        $reasonSuffix = $reasonText
+            ? ' Lý do: ' . Str::limit((string) $reasonText, 140, '...')
+            : '';
+
+        $this->createForUser(
+            (int) $proposal->farmer_id,
+            'FARMER',
+            'FARMER_QUOTE_REJECTED',
+            'Báo giá của bạn bị từ chối',
+            "{$buyerName} đã từ chối báo giá {$cropLabel}.{$reasonSuffix}",
+            '/farmer/proposals',
+            PortalNotification::SEVERITY_WARNING,
+            'PURCHASE_PROPOSAL',
+            $proposal->id
+        );
+    }
+
     // -------------------------------------------------------------------------
     // PROCUREMENT AGREEMENT EVENTS
     // -------------------------------------------------------------------------

@@ -168,7 +168,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
         // Connection Core: Farmer Purchase Proposals & Procurement Agreements
         Route::get('/proposals', [FarmerPurchaseProposalController::class, 'index']);
+        Route::post('/proposals', [FarmerPurchaseProposalController::class, 'store']);
         Route::get('/proposals/{id}', [FarmerPurchaseProposalController::class, 'show'])->whereNumber('id');
+        Route::post('/proposals/{id}/withdraw', [FarmerPurchaseProposalController::class, 'withdraw'])->whereNumber('id');
         Route::post('/proposals/{id}/accept', [FarmerPurchaseProposalController::class, 'accept'])->whereNumber('id');
         Route::post('/proposals/{id}/reject', [FarmerPurchaseProposalController::class, 'reject'])->whereNumber('id');
         Route::get('/agreements', [ProcurementAgreementController::class, 'indexForFarmer']);
@@ -203,6 +205,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('/proposals', [BuyerPurchaseProposalController::class, 'store']);
         Route::get('/proposals/{id}', [BuyerPurchaseProposalController::class, 'show'])->whereNumber('id');
         Route::post('/proposals/{id}/withdraw', [BuyerPurchaseProposalController::class, 'withdraw'])->whereNumber('id');
+        Route::post('/proposals/{id}/accept', [BuyerPurchaseProposalController::class, 'accept'])->whereNumber('id');
+        Route::post('/proposals/{id}/reject', [BuyerPurchaseProposalController::class, 'reject'])->whereNumber('id');
         Route::get('/agreements', [ProcurementAgreementController::class, 'indexForBuyer']);
     });
 

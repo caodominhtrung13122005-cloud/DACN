@@ -22,6 +22,11 @@ class PurchaseProposalPolicy
         return $user->isBuyer() && $user->isActive();
     }
 
+    public function createAsFarmer(User $user): bool
+    {
+        return $user->isFarmer() && $user->isActive();
+    }
+
     public function viewAsBuyer(User $user, PurchaseProposal $proposal): bool
     {
         return $user->isActive() && $proposal->belongsToBuyer($user);
@@ -34,11 +39,29 @@ class PurchaseProposalPolicy
 
     public function withdraw(User $user, PurchaseProposal $proposal): bool
     {
-        return $user->isActive() && $proposal->belongsToBuyer($user);
+        return $user->isActive()
+            && $proposal->belongsToBuyer($user)
+            && $proposal->isInitiatedByBuyer();
+    }
+
+    public function withdrawAsFarmer(User $user, PurchaseProposal $proposal): bool
+    {
+        return $user->isActive()
+            && $proposal->belongsToFarmer($user)
+            && $proposal->isInitiatedByFarmer();
     }
 
     public function respond(User $user, PurchaseProposal $proposal): bool
     {
-        return $user->isActive() && $proposal->belongsToFarmer($user);
+        return $user->isActive()
+            && $proposal->belongsToFarmer($user)
+            && $proposal->isInitiatedByBuyer();
+    }
+
+    public function respondAsBuyer(User $user, PurchaseProposal $proposal): bool
+    {
+        return $user->isActive()
+            && $proposal->belongsToBuyer($user)
+            && $proposal->isInitiatedByFarmer();
     }
 }

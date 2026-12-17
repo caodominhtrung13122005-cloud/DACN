@@ -28,6 +28,7 @@ class AdminConnectionController extends Controller
     {
         $validated = $request->validate([
             'status' => ['nullable', 'string', Rule::in(array_merge(['ALL'], PurchaseProposal::STATUSES))],
+            'initiated_by' => ['nullable', 'string', Rule::in(array_merge(['ALL'], PurchaseProposal::INITIATORS))],
             'q' => ['nullable', 'string', 'max:100'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
         ]);
@@ -41,11 +42,16 @@ class AdminConnectionController extends Controller
             $query->where('status', (string) $validated['status']);
         }
 
+        if (! empty($validated['initiated_by']) && $validated['initiated_by'] !== 'ALL') {
+            $query->where('initiated_by', (string) $validated['initiated_by']);
+        }
+
         if (! empty($validated['q'])) {
             $keyword = SqlLikeEscape::contains((string) $validated['q']);
             if ($keyword !== null) {
                 $query->where(function (Builder $q) use ($keyword) {
                     $q->whereHas('listing', fn (Builder $l) => $l->where('code', 'like', $keyword))
+                        ->orWhereHas('buyerDemand', fn (Builder $bd) => $bd->where('code', 'like', $keyword)->orWhere('title', 'like', $keyword))
                         ->orWhereHas('listing.cropSeason', fn (Builder $cs) => $cs->where('crop_name', 'like', $keyword)->orWhere('variety', 'like', $keyword))
                         ->orWhereHas('farmer.farmerProfile', fn (Builder $fp) => $fp->where('farm_name', 'like', $keyword))
                         ->orWhereHas('buyer.buyerProfile', fn (Builder $bp) => $bp->where('company_name', 'like', $keyword));

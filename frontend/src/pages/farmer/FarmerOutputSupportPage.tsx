@@ -17,6 +17,7 @@ import {
   Package,
   Plus,
   RotateCw,
+  Send,
   ShieldCheck,
   Sparkles,
   Trees,
@@ -32,13 +33,16 @@ import {
   Modal,
   Select,
   Skeleton,
+  Textarea,
 } from '../../components/ui'
 import { SOUTHERN_CROP_CATALOG } from '../../data/farming/cropCatalog'
 import { CropCatalogIcon } from '../../features/farming/components/CropCatalogIcon'
 import { normalizeVietnameseSearch } from '../../features/farming/utils/searchUtils'
 import { cropSeasonService } from '../../services/api/cropSeasonService'
 import { buyerDemandService } from '../../services/api/buyerDemandService'
+import { connectionCoreService } from '../../services/api/connectionCoreService'
 import { farmerHarvestListingService } from '../../services/api/farmerHarvestListingService'
+import type { ProposalPickupMethod } from '../../types/connectionCore'
 import type {
   ApiBuyerDemand,
   ApiCropSeason,
@@ -141,6 +145,15 @@ function isPureNumericPriceWithoutUnit(raw: string): boolean {
   return /^\d+([.,]\d+)?$/.test(raw.trim())
 }
 
+function doesListingMatchDemandCrop(
+  listing: FarmerHarvestListing,
+  demand: ApiBuyerDemand,
+): boolean {
+  const listingCropName = (listing.crop_season?.crop_name || '').trim().toLowerCase()
+  const demandCropName = (demand.crop_name || '').trim().toLowerCase()
+  return listingCropName !== '' && demandCropName !== '' && listingCropName === demandCropName
+}
+
 export function FarmerOutputSupportPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const urlTab = searchParams.get('tab')
@@ -225,6 +238,19 @@ export function FarmerOutputSupportPage() {
     matchedSeasonName?: string
   } | null>(null)
 
+  // Bidirectional Farmer Quote Modal (Farmer -> Buyer Demand using owned APPROVED listing)
+  const [approvedOpenListings, setApprovedOpenListings] = useState<FarmerHarvestListing[]>([])
+  const [quoteDemandModal, setQuoteDemandModal] = useState<ApiBuyerDemand | null>(null)
+  const [quoteListingId, setQuoteListingId] = useState<string>('')
+  const [quoteQuantityKg, setQuoteQuantityKg] = useState<string>('')
+  const [quotePrice, setQuotePrice] = useState<string>('')
+  const [quotePickupDate, setQuotePickupDate] = useState<string>('')
+  const [quotePickupMethod, setQuotePickupMethod] = useState<ProposalPickupMethod>('AT_FARM')
+  const [quoteNote, setQuoteNote] = useState<string>('')
+  const [quoteErrors, setQuoteErrors] = useState<Record<string, string>>({})
+  const [quoteSubmitError, setQuoteSubmitError] = useState<string | null>(null)
+  const [submittingQuote, setSubmittingQuote] = useState<boolean>(false)
+
   const eligibleSeasons = useMemo(
     () =>
       seasons.filter(
@@ -285,19 +311,122 @@ export function FarmerOutputSupportPage() {
     try {
       setLoadingMatches(true)
       setMatchesError(null)
-      const [matchesRes, demandsRes] = await Promise.all([
+      const [matchesRes, demandsRes, approvedListingsRes] = await Promise.all([
         buyerDemandService.getFarmerOutputMatches(selectedMatchSeasonId || undefined),
         buyerDemandService.getApprovedDemandsForFarmer({ per_page: 20 }),
+        farmerHarvestListingService
+          .getMyListings({ moderation_status: 'APPROVED', per_page: 50 })
+          .catch(() => null),
       ])
       setMatches(matchesRes.data || [])
       setMatchDisclaimer(matchesRes.meta?.advisory_disclaimer || '')
       setApprovedDemands(demandsRes.data || [])
+      if (approvedListingsRes) {
+        const openOnes = (approvedListingsRes.data || []).filter(
+          (l) =>
+            l.moderation_status === 'APPROVED' &&
+            (l.status === 'AVAILABLE' || l.status === 'PARTIALLY_COMMITTED') &&
+            Number(l.available_quantity_kg || 0) > 0,
+        )
+        setApprovedOpenListings(openOnes)
+      }
     } catch {
       setMatchesError('Không thể tải gợi ý đối chiếu nhu cầu thu mua từ máy chủ.')
     } finally {
       setLoadingMatches(false)
     }
   }, [selectedMatchSeasonId])
+
+  const matchingQuoteListings = useMemo(() => {
+    if (!quoteDemandModal) return []
+    return approvedOpenListings.filter((l) => doesListingMatchDemandCrop(l, quoteDemandModal))
+  }, [approvedOpenListings, quoteDemandModal])
+
+  const selectedQuoteListing = useMemo(
+    () => matchingQuoteListings.find((l) => String(l.id) === quoteListingId) ?? null,
+    [matchingQuoteListings, quoteListingId],
+  )
+
+  const openQuoteModal = (demand: ApiBuyerDemand) => {
+    const eligible = approvedOpenListings.filter((l) => doesListingMatchDemandCrop(l, demand))
+    const first = eligible[0] ?? null
+    const suggestedQty = first
+      ? Math.min(Number(first.available_quantity_kg || 0), Number(demand.required_quantity_kg || 0))
+      : 0
+    setQuoteDemandModal(demand)
+    setQuoteListingId(first ? String(first.id) : '')
+    setQuoteQuantityKg(suggestedQty > 0 ? String(suggestedQty) : '')
+    setQuotePrice(first?.reference_price || demand.reference_price || '')
+    setQuotePickupDate(demand.needed_from_date || first?.expected_harvest_date || '')
+    setQuotePickupMethod(
+      demand.pickup_method === 'AT_COLLECTION_POINT' ? 'AT_COLLECTION_POINT' : 'AT_FARM',
+    )
+    setQuoteNote('')
+    setQuoteErrors({})
+    setQuoteSubmitError(null)
+  }
+
+  const handleSubmitFarmerQuote = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!quoteDemandModal || submittingQuote) return
+
+    const errs: Record<string, string> = {}
+    if (!quoteListingId) {
+      errs.listing_id = 'Vui lòng chọn tin nguồn cung đã duyệt khớp loại cây trồng.'
+    }
+    const maxAvail = selectedQuoteListing ? Number(selectedQuoteListing.available_quantity_kg || 0) : undefined
+    const qtyCheck = validatePositiveQuantityKg(quoteQuantityKg, {
+      required: true,
+      fieldLabel: 'Khối lượng báo giá',
+      requiredMessage: 'Vui lòng nhập khối lượng báo giá (kg).',
+      max: maxAvail && maxAvail > 0 ? maxAvail : undefined,
+      maxMessage: maxAvail
+        ? `Khối lượng báo giá không được vượt quá sản lượng khả dụng (${formatKgValue(maxAvail)}).`
+        : undefined,
+    })
+    if (!qtyCheck.valid && qtyCheck.error) {
+      errs.proposed_quantity_kg = qtyCheck.error
+    }
+    if (quotePrice.trim().length < 2) {
+      errs.proposed_price = 'Vui lòng nhập mức giá chào bán (ví dụ: 75.000 đ/kg).'
+    }
+    if (!quotePickupDate) {
+      errs.pickup_date = 'Vui lòng chọn ngày giao nhận dự kiến.'
+    }
+
+    if (Object.keys(errs).length > 0 || qtyCheck.numericValue === null) {
+      setQuoteErrors(errs)
+      return
+    }
+
+    setSubmittingQuote(true)
+    setQuoteErrors({})
+    setQuoteSubmitError(null)
+    try {
+      const res = await connectionCoreService.createFarmerProposal({
+        buyer_demand_id: quoteDemandModal.id,
+        listing_id: Number(quoteListingId),
+        proposed_quantity_kg: qtyCheck.numericValue,
+        proposed_price: quotePrice.trim(),
+        pickup_date: quotePickupDate,
+        pickup_method: quotePickupMethod,
+        note: quoteNote.trim() || null,
+      })
+      setQuoteDemandModal(null)
+      setPageBanner({
+        variant: 'success',
+        text: res.message || 'Đã gửi báo giá tới thương nhân thành công. Bạn có thể theo dõi tại mục Đề nghị thu mua.',
+      })
+    } catch (err) {
+      const parsed = parseApiValidationError(err, 'Không thể gửi báo giá lúc này. Vui lòng thử lại.')
+      setQuoteSubmitError(parsed.message)
+      if (parsed.fieldErrors && Object.keys(parsed.fieldErrors).length > 0) {
+        setQuoteErrors(parsed.fieldErrors)
+      }
+    } finally {
+      setSubmittingQuote(false)
+    }
+  }
 
   useEffect(() => {
     void Promise.resolve().then(() => fetchSeasons())
@@ -1328,6 +1457,16 @@ export function FarmerOutputSupportPage() {
                           <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
                             <Button
                               type="button"
+                              variant="primary"
+                              size="sm"
+                              icon={<Send className="w-3.5 h-3.5" />}
+                              onClick={() => openQuoteModal(item.buyer_demand)}
+                              data-testid={`send-quote-match-btn-${item.buyer_demand.id}`}
+                            >
+                              Gửi báo giá
+                            </Button>
+                            <Button
+                              type="button"
                               variant="secondary"
                               size="sm"
                               icon={<Eye className="w-3.5 h-3.5" />}
@@ -1344,7 +1483,7 @@ export function FarmerOutputSupportPage() {
                             {eligibleSeasons.length > 0 && (
                               <Button
                                 type="button"
-                                variant="primary"
+                                variant="ghost"
                                 size="sm"
                                 icon={<Plus className="w-3.5 h-3.5" />}
                                 onClick={() => openCreateModal(String(item.crop_season.id))}
@@ -1401,6 +1540,16 @@ export function FarmerOutputSupportPage() {
                           </span>
                         </div>
                         <div className="pt-1 flex flex-wrap items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            icon={<Send className="w-3.5 h-3.5" />}
+                            onClick={() => openQuoteModal(d)}
+                            data-testid={`send-quote-demand-btn-${d.id}`}
+                          >
+                            Gửi báo giá
+                          </Button>
                           <Button
                             type="button"
                             variant="secondary"
@@ -1765,10 +1914,23 @@ export function FarmerOutputSupportPage() {
               >
                 Đóng
               </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                icon={<Send className="w-3.5 h-3.5" />}
+                onClick={() => {
+                  const targetDemand = detailDemandModal.demand
+                  setDetailDemandModal(null)
+                  openQuoteModal(targetDemand)
+                }}
+              >
+                Gửi báo giá ngay
+              </Button>
               {eligibleSeasons.length > 0 && (
                 <Button
                   type="button"
-                  variant="primary"
+                  variant="ghost"
                   size="sm"
                   icon={<Plus className="w-3.5 h-3.5" />}
                   onClick={() => {
@@ -1784,6 +1946,202 @@ export function FarmerOutputSupportPage() {
               )}
             </div>
           </div>
+        )}
+      </Modal>
+
+      {/* Farmer Proactive Quote Modal (Farmer -> Buyer Demand) */}
+      <Modal
+        isOpen={Boolean(quoteDemandModal)}
+        onClose={() => !submittingQuote && setQuoteDemandModal(null)}
+        title="Gửi báo giá tới thương nhân"
+        size="lg"
+      >
+        {quoteDemandModal && (
+          <form onSubmit={handleSubmitFarmerQuote} noValidate className="space-y-4 text-xs sm:text-sm">
+            <div className="rounded-xl bg-[#FAFAF7] border border-slate-200/80 p-3.5 space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[11px] text-slate-500">{quoteDemandModal.code}</span>
+                <Badge variant="success" size="sm">
+                  {quoteDemandModal.crop_name}
+                </Badge>
+              </div>
+              <div className="font-bold text-sm text-[#063D2C]">{quoteDemandModal.title}</div>
+              <div className="text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
+                <span>
+                  <strong>Thương nhân:</strong> {quoteDemandModal.buyer_organization.display_name}
+                </span>
+                <span>
+                  <strong>Cần mua:</strong> {formatKgValue(quoteDemandModal.required_quantity_kg)}
+                </span>
+                {quoteDemandModal.reference_price && (
+                  <span>
+                    <strong>Giá tham khảo:</strong> {quoteDemandModal.reference_price}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {quoteSubmitError && <Alert variant="error">{quoteSubmitError}</Alert>}
+
+            {matchingQuoteListings.length === 0 ? (
+              <div className="space-y-3">
+                <Alert variant="warning" title="Chưa có tin nguồn cung khớp loại cây trồng">
+                  Để gửi báo giá cho nhu cầu <strong>{quoteDemandModal.crop_name}</strong>, bạn cần có
+                  ít nhất một tin nguồn cung <strong>{quoteDemandModal.crop_name}</strong> đã được
+                  Quản trị viên duyệt công bố và còn khối lượng khả dụng.
+                </Alert>
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setQuoteDemandModal(null)}
+                  >
+                    Đóng
+                  </Button>
+                  {eligibleSeasons.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      icon={<Plus className="w-3.5 h-3.5" />}
+                      onClick={() => {
+                        setQuoteDemandModal(null)
+                        openCreateModal()
+                      }}
+                    >
+                      Đăng tin nguồn cung mới
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <>
+                <Select
+                  id="farmer-quote-listing-id"
+                  label={`Chọn tin nguồn cung ${quoteDemandModal.crop_name} đã duyệt`}
+                  value={quoteListingId}
+                  onChange={(e) => {
+                    const nextId = e.target.value
+                    setQuoteListingId(nextId)
+                    const picked = matchingQuoteListings.find((l) => String(l.id) === nextId)
+                    if (picked) {
+                      const sug = Math.min(
+                        Number(picked.available_quantity_kg || 0),
+                        Number(quoteDemandModal.required_quantity_kg || 0),
+                      )
+                      if (sug > 0) setQuoteQuantityKg(String(sug))
+                    }
+                    setQuoteErrors((prev) => ({ ...prev, listing_id: '' }))
+                  }}
+                  error={quoteErrors.listing_id}
+                  required
+                >
+                  {matchingQuoteListings.map((l) => (
+                    <option key={l.id} value={String(l.id)}>
+                      {l.code} · {l.crop_season?.crop_name}
+                      {l.crop_season?.variety ? ` (${l.crop_season.variety})` : ''} · Còn khả dụng{' '}
+                      {formatKgValue(l.available_quantity_kg)}
+                    </option>
+                  ))}
+                </Select>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <Input
+                    id="farmer-quote-quantity"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    max={selectedQuoteListing ? Number(selectedQuoteListing.available_quantity_kg) : undefined}
+                    label="Khối lượng báo giá (kg)"
+                    value={quoteQuantityKg}
+                    onChange={(e) => {
+                      setQuoteQuantityKg(e.target.value)
+                      setQuoteErrors((prev) => ({ ...prev, proposed_quantity_kg: '' }))
+                    }}
+                    helperText={
+                      selectedQuoteListing
+                        ? `Tối đa khả dụng: ${formatKgValue(selectedQuoteListing.available_quantity_kg)}`
+                        : undefined
+                    }
+                    error={quoteErrors.proposed_quantity_kg}
+                    required
+                  />
+
+                  <Input
+                    id="farmer-quote-price"
+                    type="text"
+                    label="Giá chào bán (kèm đơn vị)"
+                    placeholder="Ví dụ: 75.000 đ/kg"
+                    value={quotePrice}
+                    onChange={(e) => {
+                      setQuotePrice(e.target.value)
+                      setQuoteErrors((prev) => ({ ...prev, proposed_price: '' }))
+                    }}
+                    error={quoteErrors.proposed_price}
+                    required
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <Input
+                    id="farmer-quote-pickup-date"
+                    type="date"
+                    label="Ngày giao nhận dự kiến"
+                    value={quotePickupDate}
+                    onChange={(e) => {
+                      setQuotePickupDate(e.target.value)
+                      setQuoteErrors((prev) => ({ ...prev, pickup_date: '' }))
+                    }}
+                    error={quoteErrors.pickup_date}
+                    required
+                  />
+
+                  <Select
+                    id="farmer-quote-pickup-method"
+                    label="Phương thức giao nhận"
+                    value={quotePickupMethod}
+                    onChange={(e) => setQuotePickupMethod(e.target.value as ProposalPickupMethod)}
+                  >
+                    <option value="AT_FARM">Thu mua tại vườn</option>
+                    <option value="AT_COLLECTION_POINT">Giao tại điểm tập kết</option>
+                  </Select>
+                </div>
+
+                <Textarea
+                  id="farmer-quote-note"
+                  label="Ghi chú gửi thương nhân (không bắt buộc)"
+                  rows={2}
+                  value={quoteNote}
+                  onChange={(e) => setQuoteNote(e.target.value)}
+                  placeholder="Ví dụ: Hàng cắt chín cây, đóng thùng carton 10kg sẵn tại vườn..."
+                />
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={submittingQuote}
+                    onClick={() => setQuoteDemandModal(null)}
+                  >
+                    Hủy
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    loading={submittingQuote}
+                    disabled={submittingQuote}
+                    icon={<Send className="w-3.5 h-3.5" />}
+                    data-testid="submit-farmer-quote-btn"
+                  >
+                    Gửi báo giá
+                  </Button>
+                </div>
+              </>
+            )}
+          </form>
         )}
       </Modal>
 

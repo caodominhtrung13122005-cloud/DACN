@@ -7,7 +7,9 @@ import type {
   ApiProcurementAgreement,
   ApiPurchaseProposal,
   ContactChannelType,
+  CreateFarmerProposalPayload,
   CreatePurchaseProposalPayload,
+  ProposalInitiator,
   ProposalStatus,
 } from '../../types/connectionCore'
 
@@ -16,6 +18,7 @@ export const connectionCoreService = {
   async getFarmerProposals(params?: {
     status?: ProposalStatus | 'ALL'
     listing_id?: number
+    initiated_by?: ProposalInitiator | 'ALL'
     page?: number
     per_page?: number
   }): Promise<ApiPaginatedResponse<ApiPurchaseProposal>> {
@@ -29,10 +32,36 @@ export const connectionCoreService = {
     if (params?.listing_id) {
       query.listing_id = params.listing_id
     }
+    if (params?.initiated_by && params.initiated_by !== 'ALL') {
+      query.initiated_by = params.initiated_by
+    }
 
     const res = await apiClient.get<ApiPaginatedResponse<ApiPurchaseProposal>>(
       '/farmer/proposals',
       { params: query },
+    )
+    return res.data
+  },
+
+  async createFarmerProposal(
+    payload: CreateFarmerProposalPayload,
+  ): Promise<{ message: string; data: ApiPurchaseProposal }> {
+    await ensureCsrfCookie()
+    const res = await apiClient.post<{ message: string; data: ApiPurchaseProposal }>(
+      '/farmer/proposals',
+      payload,
+    )
+    return res.data
+  },
+
+  async withdrawFarmerProposal(
+    id: number | string,
+    reason?: string,
+  ): Promise<{ message: string; data: ApiPurchaseProposal }> {
+    await ensureCsrfCookie()
+    const res = await apiClient.post<{ message: string; data: ApiPurchaseProposal }>(
+      `/farmer/proposals/${id}/withdraw`,
+      reason && reason.trim() !== '' ? { reason: reason.trim() } : {},
     )
     return res.data
   },
@@ -97,6 +126,7 @@ export const connectionCoreService = {
   async getBuyerProposals(params?: {
     status?: ProposalStatus | 'ALL'
     listing_id?: number
+    initiated_by?: ProposalInitiator | 'ALL'
     page?: number
     per_page?: number
   }): Promise<ApiPaginatedResponse<ApiPurchaseProposal>> {
@@ -110,10 +140,39 @@ export const connectionCoreService = {
     if (params?.listing_id) {
       query.listing_id = params.listing_id
     }
+    if (params?.initiated_by && params.initiated_by !== 'ALL') {
+      query.initiated_by = params.initiated_by
+    }
 
     const res = await apiClient.get<ApiPaginatedResponse<ApiPurchaseProposal>>(
       '/buyer/proposals',
       { params: query },
+    )
+    return res.data
+  },
+
+  async acceptBuyerProposal(id: number | string): Promise<{
+    message: string
+    data: ApiPurchaseProposal
+    agreement: ApiProcurementAgreement
+  }> {
+    await ensureCsrfCookie()
+    const res = await apiClient.post<{
+      message: string
+      data: ApiPurchaseProposal
+      agreement: ApiProcurementAgreement
+    }>(`/buyer/proposals/${id}/accept`, {})
+    return res.data
+  },
+
+  async rejectBuyerProposal(
+    id: number | string,
+    reason: string,
+  ): Promise<{ message: string; data: ApiPurchaseProposal }> {
+    await ensureCsrfCookie()
+    const res = await apiClient.post<{ message: string; data: ApiPurchaseProposal }>(
+      `/buyer/proposals/${id}/reject`,
+      { reason },
     )
     return res.data
   },

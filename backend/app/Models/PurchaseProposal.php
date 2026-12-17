@@ -36,6 +36,15 @@ class PurchaseProposal extends Model
         self::PICKUP_AT_COLLECTION_POINT,
     ];
 
+    public const INITIATED_BY_BUYER = 'BUYER';
+    public const INITIATED_BY_FARMER = 'FARMER';
+
+    /** @var array<int, string> */
+    public const INITIATORS = [
+        self::INITIATED_BY_BUYER,
+        self::INITIATED_BY_FARMER,
+    ];
+
     protected $table = 'purchase_proposals';
 
     /**
@@ -55,10 +64,12 @@ class PurchaseProposal extends Model
     protected $attributes = [
         'status' => self::STATUS_PENDING,
         'pickup_method' => self::PICKUP_AT_FARM,
+        'initiated_by' => self::INITIATED_BY_BUYER,
     ];
 
     protected $casts = [
         'listing_id' => 'integer',
+        'buyer_demand_id' => 'integer',
         'buyer_id' => 'integer',
         'farmer_id' => 'integer',
         'proposed_quantity_kg' => 'decimal:2',
@@ -69,6 +80,11 @@ class PurchaseProposal extends Model
     public function listing(): BelongsTo
     {
         return $this->belongsTo(HarvestListing::class, 'listing_id');
+    }
+
+    public function buyerDemand(): BelongsTo
+    {
+        return $this->belongsTo(BuyerDemand::class, 'buyer_demand_id');
     }
 
     public function buyer(): BelongsTo
@@ -109,5 +125,15 @@ class PurchaseProposal extends Model
     public function isPending(): bool
     {
         return $this->status === self::STATUS_PENDING;
+    }
+
+    public function isInitiatedByFarmer(): bool
+    {
+        return $this->initiated_by === self::INITIATED_BY_FARMER;
+    }
+
+    public function isInitiatedByBuyer(): bool
+    {
+        return ! $this->isInitiatedByFarmer();
     }
 }

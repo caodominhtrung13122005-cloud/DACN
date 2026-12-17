@@ -1,5 +1,7 @@
 export type ProposalStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN' | 'EXPIRED'
 
+export type ProposalInitiator = 'BUYER' | 'FARMER'
+
 export type ProposalPickupMethod = 'AT_FARM' | 'AT_COLLECTION_POINT'
 
 export type AgreementStatus =
@@ -46,11 +48,28 @@ export interface ProposalAgreementSummary {
   confirmed_at: string | null
 }
 
+export interface ProposalBuyerDemandSummary {
+  id: number
+  code: string
+  title: string
+  crop_name: string | null
+  variety: string | null
+  required_quantity_kg: string
+  reference_price: string | null
+  needed_from_date: string | null
+  needed_to_date: string | null
+  status: string
+  province_name: string | null
+  commune_name: string | null
+}
+
 export interface ApiPurchaseProposal {
   id: number
   listing_id: number
+  buyer_demand_id?: number | null
   buyer_id: number
   farmer_id: number
+  initiated_by?: ProposalInitiator
   proposed_quantity_kg: string
   proposed_price: string
   pickup_date: string
@@ -73,6 +92,7 @@ export interface ApiPurchaseProposal {
     company_name: string
     buyer_type: string | null
   }
+  buyer_demand_summary?: ProposalBuyerDemandSummary | null
   agreement_summary: ProposalAgreementSummary | null
 }
 
@@ -167,6 +187,16 @@ export interface ApiContactAccessLog {
 }
 
 export interface CreatePurchaseProposalPayload {
+  listing_id: number
+  proposed_quantity_kg: string | number
+  proposed_price: string
+  pickup_date: string
+  pickup_method: ProposalPickupMethod
+  note?: string | null
+}
+
+export interface CreateFarmerProposalPayload {
+  buyer_demand_id: number
   listing_id: number
   proposed_quantity_kg: string | number
   proposed_price: string

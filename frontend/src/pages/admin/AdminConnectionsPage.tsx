@@ -546,10 +546,22 @@ export function AdminConnectionsPage() {
           ) : (
             <div className="space-y-4">
               {proposals.map((p) => {
-                const statusMeta = PROPOSAL_STATUS_META[p.status] ?? {
-                  label: p.status,
-                  color: 'text-[#52645C]',
-                }
+                const isFarmerQuote = p.initiated_by === 'FARMER'
+                const statusMeta =
+                  p.status === 'PENDING'
+                    ? {
+                        label: isFarmerQuote ? 'Chờ thương nhân phản hồi' : 'Chờ nông dân phản hồi',
+                        color: 'text-[#A36509]',
+                      }
+                    : p.status === 'WITHDRAWN'
+                      ? {
+                          label: isFarmerQuote ? 'Nhà vườn đã rút' : 'Thương nhân đã rút',
+                          color: 'text-[#52645C]',
+                        }
+                      : (PROPOSAL_STATUS_META[p.status] ?? {
+                          label: p.status,
+                          color: 'text-[#52645C]',
+                        })
                 const title = p.listing_summary?.crop_name
                   ? `${p.listing_summary.crop_name}${
                       p.listing_summary.variety ? ` (${p.listing_summary.variety})` : ''
@@ -564,9 +576,20 @@ export function AdminConnectionsPage() {
                   >
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                       <div>
-                        <h2 className="font-heading font-semibold text-[20px] sm:text-[22px] text-[#063D2C] leading-snug">
-                          {title}
-                        </h2>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="font-heading font-semibold text-[20px] sm:text-[22px] text-[#063D2C] leading-snug">
+                            {title}
+                          </h2>
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-semibold ${
+                              isFarmerQuote
+                                ? 'bg-[#E6F3EB] text-[#063D2C]'
+                                : 'bg-slate-100 text-slate-700'
+                            }`}
+                          >
+                            {isFarmerQuote ? 'Nhà vườn báo giá' : 'Thương nhân đề nghị'}
+                          </span>
+                        </div>
                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] mt-1">
                           <span className={`font-medium ${statusMeta.color}`}>
                             {statusMeta.label}
@@ -575,6 +598,14 @@ export function AdminConnectionsPage() {
                           <span className="font-mono text-[13px] text-[#52645C]">
                             {p.listing_summary?.code ?? `Tin #${p.listing_id}`}
                           </span>
+                          {p.buyer_demand_summary && (
+                            <>
+                              <span className="text-[#DFE7E2]">·</span>
+                              <span className="font-mono text-[13px] text-[#087F5B]">
+                                Nhu cầu {p.buyer_demand_summary.code}
+                              </span>
+                            </>
+                          )}
                           {p.agreement_summary && (
                             <>
                               <span className="text-[#DFE7E2]">·</span>
@@ -585,7 +616,9 @@ export function AdminConnectionsPage() {
                           )}
                         </div>
                         <div className="text-[14px] text-[#52645C] mt-1">
-                          {p.farmer_summary.farm_name} → {p.buyer_summary.company_name}
+                          {isFarmerQuote
+                            ? `${p.farmer_summary.farm_name} báo giá → ${p.buyer_summary.company_name}`
+                            : `${p.buyer_summary.company_name} đề nghị → ${p.farmer_summary.farm_name}`}
                         </div>
                       </div>
 

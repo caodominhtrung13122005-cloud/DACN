@@ -9,7 +9,7 @@ class RejectPurchaseProposalRequest extends FormRequest
     public function authorize(): bool
     {
         return $this->user() !== null
-            && $this->user()->isFarmer()
+            && ($this->user()->isFarmer() || $this->user()->isBuyer())
             && $this->user()->isActive();
     }
 

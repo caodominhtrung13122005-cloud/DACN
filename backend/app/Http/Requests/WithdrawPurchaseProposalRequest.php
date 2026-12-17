@@ -9,7 +9,7 @@ class WithdrawPurchaseProposalRequest extends FormRequest
     public function authorize(): bool
     {
         return $this->user() !== null
-            && $this->user()->isBuyer()
+            && ($this->user()->isBuyer() || $this->user()->isFarmer())
             && $this->user()->isActive();
     }
 

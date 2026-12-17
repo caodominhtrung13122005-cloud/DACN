@@ -33,6 +33,7 @@ class PurchaseProposalResource extends JsonResource
             ? $this->buyer->buyerProfile
             : null;
         $agreement = $this->relationLoaded('agreement') ? $this->agreement : null;
+        $buyerDemand = $this->relationLoaded('buyerDemand') ? $this->buyerDemand : null;
 
         $gpsPublic = $area ? (bool) $area->is_gps_public : false;
 
@@ -52,8 +53,10 @@ class PurchaseProposalResource extends JsonResource
         return [
             'id' => $this->id,
             'listing_id' => $this->listing_id,
+            'buyer_demand_id' => $this->buyer_demand_id,
             'buyer_id' => $this->buyer_id,
             'farmer_id' => $this->farmer_id,
+            'initiated_by' => $this->initiated_by ?: PurchaseProposal::INITIATED_BY_BUYER,
             'proposed_quantity_kg' => number_format((float) $this->proposed_quantity_kg, 2, '.', ''),
             'proposed_price' => $this->proposed_price,
             'pickup_date' => $this->pickup_date?->format('Y-m-d'),
@@ -101,6 +104,20 @@ class PurchaseProposalResource extends JsonResource
                 'company_name' => $buyerProfile?->company_name ?: 'Đơn vị thu mua',
                 'buyer_type' => $buyerProfile?->buyer_type,
             ],
+            'buyer_demand_summary' => $buyerDemand ? [
+                'id' => $buyerDemand->id,
+                'code' => $buyerDemand->code,
+                'title' => $buyerDemand->title,
+                'crop_name' => $buyerDemand->crop_name,
+                'variety' => $buyerDemand->variety,
+                'required_quantity_kg' => number_format((float) $buyerDemand->required_quantity_kg, 2, '.', ''),
+                'reference_price' => $buyerDemand->reference_price,
+                'needed_from_date' => $buyerDemand->needed_from_date?->format('Y-m-d'),
+                'needed_to_date' => $buyerDemand->needed_to_date?->format('Y-m-d'),
+                'status' => $buyerDemand->status,
+                'province_name' => $buyerDemand->relationLoaded('province') ? $buyerDemand->province?->name : null,
+                'commune_name' => $buyerDemand->relationLoaded('commune') ? $buyerDemand->commune?->name : null,
+            ] : null,
             'agreement_summary' => $agreement ? [
                 'id' => $agreement->id,
                 'code' => $agreement->code,
