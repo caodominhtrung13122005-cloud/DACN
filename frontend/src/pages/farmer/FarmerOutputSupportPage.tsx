@@ -1068,7 +1068,6 @@ export function FarmerOutputSupportPage() {
                                 <span>Lên bản đồ</span>
                               </span>
                             )}
-                            <span className="text-[11px] font-mono text-slate-400">{item.code}</span>
                           </div>
 
                           <h2 className="font-heading text-base sm:text-[17px] font-bold text-[#063D2C] leading-snug">
@@ -1422,9 +1421,6 @@ export function FarmerOutputSupportPage() {
                             >
                               Độ phù hợp: {item.match_score}/100
                             </Badge>
-                            <span className="font-mono text-slate-500">
-                              {item.buyer_demand.code}
-                            </span>
                             <h3 className="font-bold text-sm text-slate-900">
                               {item.buyer_demand.title}
                             </h3>
@@ -1513,7 +1509,6 @@ export function FarmerOutputSupportPage() {
                       <div key={d.id} className="p-4 space-y-2 text-xs">
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <span className="font-mono text-[11px] text-slate-500">{d.code}</span>
                             <h3 className="font-bold text-sm text-slate-900">{d.title}</h3>
                           </div>
                           <Badge variant="success" size="sm">
@@ -1587,7 +1582,7 @@ export function FarmerOutputSupportPage() {
         onClose={() => !submittingForm && setIsFormModalOpen(false)}
         title={
           editingListing
-            ? `Chỉnh sửa tin nguồn cung (${editingListing.code})`
+            ? 'Chỉnh sửa tin nguồn cung'
             : 'Đăng tin nguồn cung dự kiến'
         }
         size="lg"
@@ -1826,20 +1821,13 @@ export function FarmerOutputSupportPage() {
       <Modal
         isOpen={Boolean(detailDemandModal)}
         onClose={() => setDetailDemandModal(null)}
-        title={
-          detailDemandModal
-            ? `Chi tiết nhu cầu thu mua (${detailDemandModal.demand.code})`
-            : 'Chi tiết nhu cầu thu mua'
-        }
+        title="Chi tiết nhu cầu thu mua"
         size="lg"
       >
         {detailDemandModal && (
           <div className="space-y-4 text-xs sm:text-sm">
             <div className="space-y-1 pb-3 border-b border-slate-100">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                  {detailDemandModal.demand.code}
-                </span>
                 <Badge variant="success" size="sm">
                   Đang mở
                 </Badge>
@@ -1960,7 +1948,6 @@ export function FarmerOutputSupportPage() {
           <form onSubmit={handleSubmitFarmerQuote} noValidate className="space-y-4 text-xs sm:text-sm">
             <div className="rounded-xl bg-[#FAFAF7] border border-slate-200/80 p-3.5 space-y-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[11px] text-slate-500">{quoteDemandModal.code}</span>
                 <Badge variant="success" size="sm">
                   {quoteDemandModal.crop_name}
                 </Badge>
@@ -2039,7 +2026,7 @@ export function FarmerOutputSupportPage() {
                 >
                   {matchingQuoteListings.map((l) => (
                     <option key={l.id} value={String(l.id)}>
-                      {l.code} · {l.crop_season?.crop_name}
+                      {l.crop_season?.crop_name || 'Tin nguồn cung'}
                       {l.crop_season?.variety ? ` (${l.crop_season.variety})` : ''} · Còn khả dụng{' '}
                       {formatKgValue(l.available_quantity_kg)}
                     </option>
@@ -2151,8 +2138,8 @@ export function FarmerOutputSupportPage() {
         onClose={() => !updatingStatus && setStatusActionTarget(null)}
         title={
           statusActionTarget?.targetStatus === 'CLOSED'
-            ? `Đóng tin nguồn cung ${statusActionTarget.listing.code}`
-            : `Hủy tin nguồn cung ${statusActionTarget?.listing.code ?? ''}`
+            ? 'Đóng tin nguồn cung'
+            : 'Hủy tin nguồn cung'
         }
         size="sm"
       >

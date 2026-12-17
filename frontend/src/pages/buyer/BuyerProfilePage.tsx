@@ -260,10 +260,10 @@ export function BuyerProfilePage() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-heading text-2xl sm:text-[30px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
+            <h1 className="font-heading text-[28px] sm:text-[30px] font-bold text-[#063D2C] tracking-tight leading-tight">
               Hồ sơ thương nhân
             </h1>
             {!loading && (
@@ -272,21 +272,20 @@ export function BuyerProfilePage() {
               </Badge>
             )}
           </div>
-          <p className="text-sm text-slate-600 mt-1">
-            Cập nhật thông tin đơn vị thu mua, địa bàn hoạt động và năng lực kho bãi để nhà vườn nắm
-            rõ khi xem đề nghị thu mua.
+          <p className="text-[14px] text-[#52645C] mt-1">
+            Cập nhật thông tin đơn vị thu mua, địa bàn hoạt động và kho bãi.
           </p>
         </div>
 
         {user?.phone && (
-          <div className="text-xs text-slate-500 bg-white px-3.5 py-2 rounded-xl border border-slate-200/90 shadow-[0_1px_4px_rgba(15,23,42,0.03)] shrink-0 self-start sm:self-center">
+          <div className="text-xs text-[#52645C] bg-white px-3.5 py-2 rounded-xl border border-[#DFE7E2] shrink-0 self-start sm:self-end">
             Tài khoản: <strong className="text-[#063D2C] font-mono">{user.phone}</strong>
           </div>
         )}
       </div>
 
       {loading && (
-        <Card className="rounded-2xl border-slate-200/90">
+        <Card className="rounded-xl border-[#DFE7E2]">
           <CardContent className="p-6 space-y-4">
             <Skeleton variant="rectangular" className="h-11 w-full" />
             <Skeleton variant="rectangular" className="h-11 w-full" />

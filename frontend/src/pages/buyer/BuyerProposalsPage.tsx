@@ -351,17 +351,17 @@ export function BuyerProposalsPage() {
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#DFE7E2] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
           <h1 className="font-heading text-[28px] sm:text-[30px] font-bold text-[#063D2C] tracking-tight leading-tight">
             Đề nghị &amp; Báo giá thu mua
           </h1>
-          <p className="text-sm text-[#52645C] mt-1">
-            Quản lý đề nghị đã gửi tới nhà vườn và tiếp nhận báo giá chủ động cho nhu cầu thu mua của bạn.
+          <p className="text-[14px] text-[#52645C] mt-1">
+            Quản lý đề nghị gửi tới nhà vườn và báo giá chủ động cho nhu cầu thu mua của bạn.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-end shrink-0">
           <PortalRefreshButton
             onClick={() => void Promise.all([fetchProposals(statusFilter, proposalsPage), loadProposalKpi()])}
             loading={loading}
@@ -373,7 +373,7 @@ export function BuyerProposalsPage() {
               icon={<Search className="w-4 h-4" />}
               className="rounded-xl h-10 px-4 whitespace-nowrap"
             >
-              Tìm nguồn cung để gửi đề nghị
+              Tìm nguồn cung
             </Button>
           </Link>
         </div>
@@ -419,7 +419,7 @@ export function BuyerProposalsPage() {
       )}
 
       {/* Compact Filter Bar */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+      <div className="rounded-xl border border-[#DFE7E2] bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
           <div className="w-full sm:w-56">
             <Select
@@ -603,16 +603,15 @@ export function BuyerProposalsPage() {
                           {listing?.code && (
                             <Link
                               to={`/buyer/supply/${listing.id}`}
-                              className="inline-flex items-center gap-1 text-[#087F5B] hover:underline font-mono font-medium"
+                              className="inline-flex items-center gap-1 text-[#087F5B] hover:underline font-medium"
                             >
                               <Package className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                              <span>Tin {listing.code}</span>
+                              <span>Xem tin nguồn cung</span>
                             </Link>
                           )}
                           {proposal.buyer_demand_summary && (
                             <span className="text-[#063D2C] font-medium">
-                              Cho nhu cầu {proposal.buyer_demand_summary.code}:{' '}
-                              {proposal.buyer_demand_summary.title}
+                              Cho nhu cầu: {proposal.buyer_demand_summary.title}
                             </span>
                           )}
                         </div>
@@ -874,7 +873,7 @@ export function BuyerProposalsPage() {
               <div className="p-3.5 rounded-[var(--radius-md,8px)] bg-emerald-50/40 border border-emerald-200/70 space-y-2 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-emerald-900">
-                    Tin nguồn cung ({detailProposal.listing_summary.code})
+                    Tin nguồn cung
                   </span>
                   <span className="text-emerald-800 font-medium">
                     {getListingStatusLabel(detailProposal.listing_summary.status)}

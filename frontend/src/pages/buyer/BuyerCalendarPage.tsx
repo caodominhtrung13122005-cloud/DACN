@@ -12,6 +12,8 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react'
+import { PortalKpiCard } from '../../components/portal/PortalKpiCard'
+import { PortalRefreshButton } from '../../components/portal/PortalRefreshButton'
 import { Alert, Badge, Button, Skeleton } from '../../components/ui'
 import type { BadgeVariant } from '../../components/ui'
 import { formatViDate } from '../../features/farming/constants/farmerLabels'
@@ -150,17 +152,17 @@ export function BuyerCalendarPage() {
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header + Month Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
-          <h1 className="font-heading text-2xl sm:text-[26px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
+          <h1 className="font-heading text-[28px] sm:text-[30px] font-bold text-[#063D2C] tracking-tight leading-tight">
             Lịch nhận hàng
           </h1>
-          <p className="text-sm text-[#52645C] mt-1">
-            Theo dõi ngày nhận hàng từ thỏa thuận cam kết, phân biệt rõ lịch đã xác nhận 2 phía và lịch dự kiến.
+          <p className="text-[14px] text-[#52645C] mt-1">
+            Theo dõi ngày nhận hàng đã xác nhận và dự kiến từ thỏa thuận cam kết.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-end">
           <div className="inline-flex items-center rounded-xl bg-white border border-[#DFE7E2] p-1">
             <button
               type="button"
@@ -197,85 +199,42 @@ export function BuyerCalendarPage() {
               setSelectedDate(null)
               setMonth(formatYearMonth(new Date()))
             }}
-            className="whitespace-nowrap"
+            className="h-10 rounded-xl whitespace-nowrap"
           >
             Tháng này
           </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => void loadCalendar()}
-            disabled={loading}
-            icon={<RefreshCw className={`w-4 h-4 text-[#087F5B] ${loading ? 'animate-spin' : ''}`} />}
-            className="whitespace-nowrap"
-          >
-            Làm mới
-          </Button>
+          <PortalRefreshButton onClick={() => void loadCalendar()} loading={loading} />
         </div>
       </div>
 
-      {/* 3 Summary KPIs */}
+      {/* 3 Unified Summary KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5 flex items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-[#52645C]">Lịch đã xác nhận 2 phía</div>
-            <div className="font-heading text-2xl font-extrabold text-[#087F5B] mt-1 tabular-nums">
-              {loading && !calendar ? (
-                <Skeleton className="h-7 w-16 rounded" />
-              ) : (
-                `${calendar?.summary.confirmed_count ?? 0} mốc`
-              )}
-            </div>
-            <div className="text-xs text-[#52645C] mt-0.5 tabular-nums">
-              {formatKgValue(calendar?.summary.scheduled_confirmed_or_completed_kg ?? '0')} (gồm hoàn tất)
-            </div>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
-            <FileCheck2 className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </div>
-
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5 flex items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-[#52645C]">Dự kiến (chờ xác nhận 2 phía)</div>
-            <div className="font-heading text-2xl font-extrabold text-amber-700 mt-1 tabular-nums">
-              {loading && !calendar ? (
-                <Skeleton className="h-7 w-16 rounded" />
-              ) : (
-                `${calendar?.summary.tentative_count ?? 0} mốc`
-              )}
-            </div>
-            <div className="text-xs text-[#52645C] mt-0.5 tabular-nums">
-              Đang giữ chỗ: {formatKgValue(calendar?.summary.scheduled_tentative_kg ?? '0')}
-            </div>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-            <Clock className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </div>
-
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5 flex items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-[#52645C]">Đã xác nhận hoàn tất trong tháng</div>
-            <div className="font-heading text-2xl font-extrabold text-[#063D2C] mt-1 tabular-nums">
-              {loading && !calendar ? (
-                <Skeleton className="h-7 w-16 rounded" />
-              ) : (
-                `${calendar?.summary.completed_count ?? 0} mốc`
-              )}
-            </div>
-            <div className="text-xs text-[#52645C] mt-0.5 tabular-nums">
-              Đã hủy: {calendar?.summary.cancelled_count ?? 0}
-              {(calendar?.summary.unscheduled_active_count ?? 0) > 0
-                ? ` · Chưa xếp ngày: ${calendar?.summary.unscheduled_active_count}`
-                : ''}
-            </div>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#063D2C] flex items-center justify-center shrink-0">
-            <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </div>
+        <PortalKpiCard
+          label="Lịch đã xác nhận 2 phía"
+          value={`${calendar?.summary.confirmed_count ?? 0} mốc`}
+          sublabel={`${formatKgValue(calendar?.summary.scheduled_confirmed_or_completed_kg ?? '0')} (gồm hoàn tất)`}
+          icon={<FileCheck2 className="w-5 h-5" />}
+          loading={loading && !calendar}
+        />
+        <PortalKpiCard
+          label="Dự kiến (chờ xác nhận)"
+          value={`${calendar?.summary.tentative_count ?? 0} mốc`}
+          sublabel={`Đang giữ chỗ: ${formatKgValue(calendar?.summary.scheduled_tentative_kg ?? '0')}`}
+          icon={<Clock className="w-5 h-5" />}
+          tone={(calendar?.summary.tentative_count ?? 0) > 0 ? 'warning' : 'default'}
+          loading={loading && !calendar}
+        />
+        <PortalKpiCard
+          label="Hoàn tất trong tháng"
+          value={`${calendar?.summary.completed_count ?? 0} mốc`}
+          sublabel={`Đã hủy: ${calendar?.summary.cancelled_count ?? 0}${
+            (calendar?.summary.unscheduled_active_count ?? 0) > 0
+              ? ` · Chưa xếp ngày: ${calendar?.summary.unscheduled_active_count}`
+              : ''
+          }`}
+          icon={<CheckCircle2 className="w-5 h-5" />}
+          loading={loading && !calendar}
+        />
       </div>
 
       {error && (
@@ -447,7 +406,7 @@ export function BuyerCalendarPage() {
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="text-xs font-bold text-[#087F5B] tabular-nums">
-                          {formatViDate(ev.agreed_pickup_date)} · {ev.agreement_code}
+                          {formatViDate(ev.agreed_pickup_date)}
                         </div>
                         <div className="font-semibold text-sm text-[#063D2C] mt-0.5">
                           {[ev.crop_name, ev.variety].filter(Boolean).join(' · ') || 'Thỏa thuận thu mua'}

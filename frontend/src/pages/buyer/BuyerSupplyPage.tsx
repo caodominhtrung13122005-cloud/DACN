@@ -15,6 +15,7 @@ import {
   Sprout,
   X,
 } from 'lucide-react'
+import { PortalRefreshButton } from '../../components/portal/PortalRefreshButton'
 import {
   Alert,
   Badge,
@@ -512,24 +513,23 @@ export function BuyerSupplyPage() {
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#DFE7E2] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
           <h1 className="font-heading text-[28px] sm:text-[30px] font-bold text-[#063D2C] tracking-tight leading-tight">
-            Khám phá nguồn cung đã duyệt
+            Khám phá nguồn cung
           </h1>
-          <p className="text-sm text-[#52645C] mt-1">
-            Tra cứu các tin nguồn cung nông sản do nhà vườn công bố và đã qua kiểm duyệt, sau đó
-            gửi đề nghị thu mua trực tiếp.
+          <p className="text-[14px] text-[#52645C] mt-1">
+            Tra cứu tin nguồn cung đã kiểm duyệt từ nhà vườn Nam Bộ và gửi đề nghị thu mua.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-end shrink-0">
           <Link
             to="/map"
             className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[13.5px] font-semibold text-[#063D2C] transition-colors whitespace-nowrap"
           >
             <MapPin className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
-            <span>Xem bản đồ nông nghiệp</span>
+            <span>Bản đồ nông nghiệp</span>
           </Link>
           <Link
             to="/buyer/saved"
@@ -538,17 +538,7 @@ export function BuyerSupplyPage() {
             <Bookmark className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
             <span>Đã lưu ({savedListingIds.size})</span>
           </Link>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => void loadSupplies()}
-            disabled={loading}
-            icon={<RefreshCw className={`w-4 h-4 text-[#087F5B] ${loading ? 'animate-spin' : ''}`} />}
-            className="rounded-xl h-10 whitespace-nowrap"
-          >
-            Làm mới
-          </Button>
+          <PortalRefreshButton onClick={() => void loadSupplies()} loading={loading} />
         </div>
       </div>
 
@@ -579,7 +569,7 @@ export function BuyerSupplyPage() {
       )}
 
       {/* Filters Card: 4 Primary Filters in 1 Row on Wide Desktop + 7 Advanced Filters Collapsible */}
-      <Card className="rounded-2xl border-slate-200/90 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+      <Card className="rounded-xl border-[#DFE7E2] shadow-none">
         <CardContent className="p-4 sm:p-5 space-y-3.5">
           {/* Primary Row: Keyword + Category + Province + Only Available Checkbox + Advanced Toggle */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:flex xl:items-end gap-3">
@@ -912,10 +902,7 @@ export function BuyerSupplyPage() {
                 <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
                   <div className="space-y-3.5">
                     {/* Top badges */}
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-mono font-semibold text-[#063D2C] bg-[#E8F5EC] border border-[#B7DFC4] px-2 py-0.5 rounded-md">
-                        {supply.code}
-                      </span>
+                    <div className="flex items-center justify-end gap-2">
                       <Badge variant={getSupplyStatusBadgeVariant(supply.status)} size="sm">
                         {getListingStatusLabel(supply.status)}
                       </Badge>

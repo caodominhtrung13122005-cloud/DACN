@@ -17,6 +17,8 @@ import {
   Sprout,
   Target,
 } from 'lucide-react'
+import { PortalKpiCard } from '../../components/portal/PortalKpiCard'
+import { PortalRefreshButton } from '../../components/portal/PortalRefreshButton'
 import { Alert, Badge, Button, Select, Skeleton } from '../../components/ui'
 import {
   BuyerProposalSubmitModal,
@@ -164,31 +166,21 @@ export function BuyerMatchesPage() {
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
-          <h1 className="font-heading text-2xl sm:text-[26px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
+          <h1 className="font-heading text-[28px] sm:text-[30px] font-bold text-[#063D2C] tracking-tight leading-tight">
             Nguồn cung phù hợp
           </h1>
-          <p className="text-sm text-[#52645C] mt-1">
-            Đối chiếu tự động các nhu cầu thu mua đang mở của bạn với tin nguồn cung đã kiểm duyệt và còn khả dụng tại Nam Bộ.
+          <p className="text-[14px] text-[#52645C] mt-1">
+            Đối chiếu nhu cầu thu mua đang mở với tin nguồn cung đã kiểm duyệt tại Nam Bộ.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={isLoading}
-            onClick={() => void loadMatches(selectedDemandId)}
-            icon={<RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />}
-            className="rounded-xl min-h-[40px]"
-          >
-            Làm mới
-          </Button>
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-end shrink-0">
+          <PortalRefreshButton onClick={() => void loadMatches(selectedDemandId)} loading={isLoading} />
           <Link
             to="/buyer/demands"
-            className="inline-flex items-center gap-1.5 px-4 min-h-[40px] rounded-xl bg-[#087F5B] hover:bg-[#063D2C] text-white text-sm font-semibold transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 h-10 rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white text-[13.5px] font-semibold transition-colors whitespace-nowrap"
           >
             <ClipboardList className="w-4 h-4" aria-hidden="true" />
             <span>Quản lý nhu cầu</span>
@@ -196,56 +188,29 @@ export function BuyerMatchesPage() {
         </div>
       </div>
 
-      {/* 3 Real KPI Cards */}
+      {/* 3 Unified KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5 flex items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-[#52645C]">Nhu cầu đang đối chiếu</div>
-            <div className="font-heading text-2xl font-extrabold text-[#063D2C] mt-1 tabular-nums">
-              {isLoading && !matchData ? (
-                <Skeleton className="h-7 w-14 rounded" />
-              ) : (
-                (matchData?.evaluated_demands_count ?? 0)
-              )}
-            </div>
-            <div className="text-xs text-[#52645C] mt-0.5 tabular-nums">
-              Trên tổng {openDemands.length} nhu cầu đang mở
-            </div>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
-            <ClipboardList className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </div>
-
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5 flex items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-[#52645C]">Nguồn cung phù hợp</div>
-            <div className="font-heading text-2xl font-extrabold text-[#087F5B] mt-1 tabular-nums">
-              {isLoading && !matchData ? <Skeleton className="h-7 w-14 rounded" /> : allMatches.length}
-            </div>
-            <div className="text-xs text-[#52645C] mt-0.5 tabular-nums">
-              Quét từ {matchData?.evaluated_supplies_count ?? 0} tin đã duyệt còn khả dụng
-            </div>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
-            <Target className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </div>
-
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5 flex items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-[#52645C]">Đáp ứng đầy đủ khối lượng</div>
-            <div className="font-heading text-2xl font-extrabold text-[#063D2C] mt-1 tabular-nums">
-              {isLoading && !matchData ? <Skeleton className="h-7 w-14 rounded" /> : fullMatchesCount}
-            </div>
-            <div className="text-xs text-[#52645C] mt-0.5 tabular-nums">
-              Đáp ứng một phần: {Math.max(0, allMatches.length - fullMatchesCount)}
-            </div>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#063D2C] flex items-center justify-center shrink-0">
-            <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </div>
+        <PortalKpiCard
+          label="Nhu cầu đang đối chiếu"
+          value={matchData?.evaluated_demands_count ?? 0}
+          sublabel={`Trên tổng ${openDemands.length} nhu cầu đang mở`}
+          icon={<ClipboardList className="w-5 h-5" />}
+          loading={isLoading && !matchData}
+        />
+        <PortalKpiCard
+          label="Nguồn cung phù hợp"
+          value={allMatches.length}
+          sublabel={`Từ ${matchData?.evaluated_supplies_count ?? 0} tin đã duyệt còn khả dụng`}
+          icon={<Target className="w-5 h-5" />}
+          loading={isLoading && !matchData}
+        />
+        <PortalKpiCard
+          label="Đáp ứng đủ khối lượng"
+          value={fullMatchesCount}
+          sublabel={`Đáp ứng một phần: ${Math.max(0, allMatches.length - fullMatchesCount)}`}
+          icon={<CheckCircle2 className="w-5 h-5" />}
+          loading={isLoading && !matchData}
+        />
       </div>
 
       {/* Feedback Banner */}
@@ -311,9 +276,6 @@ export function BuyerMatchesPage() {
             <div className="rounded-xl bg-[#F5F7F6] border border-[#DFE7E2] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-mono font-semibold text-[#087F5B] bg-[#E6F3EB] px-2 py-0.5 rounded">
-                    {selectedDemandObj.code}
-                  </span>
                   <span className="font-heading font-bold text-sm text-[#063D2C]">
                     {selectedDemandObj.title}
                   </span>
@@ -475,9 +437,6 @@ export function BuyerMatchesPage() {
                 <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-mono font-semibold text-[#063D2C] bg-[#E6F3EB] px-2 py-0.5 rounded">
-                        {supply.code}
-                      </span>
                       <h2 className="font-heading text-base sm:text-lg font-bold text-[#063D2C]">
                         {[supply.crop_name, supply.variety].filter(Boolean).join(' — ')}
                       </h2>
@@ -515,7 +474,7 @@ export function BuyerMatchesPage() {
                           to="/buyer/demands"
                           className="font-semibold text-[#087F5B] hover:underline"
                         >
-                          {demand.title} ({demand.code} · cần {formatKgValue(demand.required_quantity_kg)})
+                          {demand.title} (cần {formatKgValue(demand.required_quantity_kg)})
                         </Link>
                       </div>
                     )}
@@ -592,7 +551,7 @@ export function BuyerMatchesPage() {
                     to="/buyer/demands"
                     className="text-xs font-semibold text-[#52645C] hover:text-[#063D2C]"
                   >
-                    Xem nhu cầu {demand.code} →
+                    Xem nhu cầu →
                   </Link>
 
                   <div className="flex flex-wrap items-center gap-2">

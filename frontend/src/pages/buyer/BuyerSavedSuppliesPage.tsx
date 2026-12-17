@@ -13,6 +13,8 @@ import {
   Send,
   Sprout,
 } from 'lucide-react'
+import { PortalKpiCard } from '../../components/portal/PortalKpiCard'
+import { PortalRefreshButton } from '../../components/portal/PortalRefreshButton'
 import { Alert, Badge, Button, Input, Modal, Skeleton, Textarea } from '../../components/ui'
 import {
   BuyerProposalSubmitModal,
@@ -108,77 +110,52 @@ export function BuyerSavedSuppliesPage() {
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
-          <h1 className="font-heading text-2xl sm:text-[26px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
+          <h1 className="font-heading text-[28px] sm:text-[30px] font-bold text-[#063D2C] tracking-tight leading-tight">
             Nguồn cung đã lưu
           </h1>
-          <p className="text-sm text-[#52645C] mt-1">
-            Theo dõi các tin nguồn cung đã đánh dấu, cập nhật ghi chú riêng và gửi đề nghị khi phù hợp kế hoạch thu mua.
+          <p className="text-[14px] text-[#52645C] mt-1">
+            Theo dõi các tin nguồn cung đã đánh dấu, ghi chú riêng và gửi đề nghị khi phù hợp.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => void loadSaved()}
-            disabled={loading}
-            icon={<RefreshCw className={`w-4 h-4 text-[#087F5B] ${loading ? 'animate-spin' : ''}`} />}
-            className="rounded-xl h-10 whitespace-nowrap"
-          >
-            Làm mới
-          </Button>
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-end">
+          <PortalRefreshButton onClick={() => void loadSaved()} loading={loading} />
           <Link
             to="/buyer/supply"
-            className="inline-flex items-center justify-center gap-2 px-4 h-10 rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white text-sm font-semibold transition-colors whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 px-4 h-10 rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white text-[13.5px] font-semibold transition-colors whitespace-nowrap"
           >
             <Search className="w-4 h-4" aria-hidden="true" />
-            <span>Khám phá thêm nguồn cung</span>
+            <span>Khám phá nguồn cung</span>
           </Link>
         </div>
       </div>
 
-      {/* 3 Summary KPI Cards */}
+      {/* 3 Unified Summary KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5 flex items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-[#52645C]">Tổng nguồn cung đã lưu</div>
-            <div className="font-heading text-2xl font-extrabold text-[#063D2C] mt-1 tabular-nums">
-              {loading && items.length === 0 ? <Skeleton className="h-7 w-12 rounded" /> : summary.total}
-            </div>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
-            <Bookmark className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </div>
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5 flex items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-[#52645C]">Đang mở kết nối</div>
-            <div className="font-heading text-2xl font-extrabold text-[#087F5B] mt-1 tabular-nums">
-              {loading && items.length === 0 ? <Skeleton className="h-7 w-12 rounded" /> : summary.available}
-            </div>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
-            <Sprout className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </div>
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5 flex items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-[#52645C]">Tạm hết / đã đóng</div>
-            <div className="font-heading text-2xl font-extrabold text-[#52645C] mt-1 tabular-nums">
-              {loading && items.length === 0 ? <Skeleton className="h-7 w-12 rounded" /> : summary.unavailable}
-            </div>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-[#F5F7F6] text-[#52645C] flex items-center justify-center shrink-0">
-            <BookmarkX className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </div>
+        <PortalKpiCard
+          label="Tổng nguồn cung đã lưu"
+          value={summary.total}
+          icon={<Bookmark className="w-5 h-5" />}
+          loading={loading && items.length === 0}
+        />
+        <PortalKpiCard
+          label="Đang mở kết nối"
+          value={summary.available}
+          icon={<Sprout className="w-5 h-5" />}
+          loading={loading && items.length === 0}
+        />
+        <PortalKpiCard
+          label="Tạm hết / đã đóng"
+          value={summary.unavailable}
+          icon={<BookmarkX className="w-5 h-5" />}
+          loading={loading && items.length === 0}
+        />
       </div>
 
       {/* Filter Toolbar */}
-      <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="rounded-xl bg-white border border-[#DFE7E2] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#F5F7F6] self-start">
           {(
             [
@@ -206,7 +183,7 @@ export function BuyerSavedSuppliesPage() {
           <Input
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-            placeholder="Tìm theo tên cây, mã tin, địa bàn, ghi chú..."
+            placeholder="Tìm theo tên cây, địa bàn, ghi chú..."
           />
         </div>
       </div>
@@ -307,10 +284,7 @@ export function BuyerSavedSuppliesPage() {
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="text-[11px] font-mono font-semibold text-[#087F5B] bg-[#E6F3EB] px-2 py-0.5 rounded">
-                        {s.code}
-                      </span>
-                      <h3 className="font-heading font-bold text-base text-[#063D2C] mt-1.5 line-clamp-1">
+                      <h3 className="font-heading font-bold text-base text-[#063D2C] line-clamp-1">
                         {[s.crop_name, s.variety].filter(Boolean).join(' — ') || 'Tin nguồn cung'}
                       </h3>
                     </div>
@@ -433,7 +407,12 @@ export function BuyerSavedSuppliesPage() {
         <div className="space-y-4">
           <p className="text-xs text-[#52645C]">
             Ghi chú riêng của bạn giúp ghi nhớ tiêu chuẩn, lịch xe hoặc đợt thu gom cho tin{' '}
-            <strong className="text-[#063D2C]">{editingNoteItem?.supply.code}</strong>. Ghi chú này chỉ hiển thị cho riêng bạn.
+            <strong className="text-[#063D2C]">
+              {[editingNoteItem?.supply.crop_name, editingNoteItem?.supply.variety]
+                .filter(Boolean)
+                .join(' — ') || 'nguồn cung này'}
+            </strong>
+            . Ghi chú này chỉ hiển thị cho riêng bạn.
           </p>
           <Textarea
             label="Ghi chú theo dõi (tối đa 255 ký tự)"

@@ -85,9 +85,6 @@ export function BuyerSupplyDetailModal({
           <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[var(--color-border-subtle)]">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-mono font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                  {supply.code}
-                </span>
                 <h3 className="font-heading font-bold text-base text-[var(--color-text-primary)]">
                   {[supply.crop_name, supply.variety].filter(Boolean).join(' — ')}
                 </h3>
@@ -320,7 +317,7 @@ function BuyerProposalForm({
     <form onSubmit={handleSubmit} noValidate className="space-y-4 text-sm">
       <div className="p-3 rounded-[var(--radius-md,8px)] bg-emerald-50/60 border border-emerald-200/80 space-y-1 text-xs">
         <div className="font-semibold text-emerald-950">
-          {[supply.crop_name, supply.variety].filter(Boolean).join(' — ')} ({supply.code})
+          {[supply.crop_name, supply.variety].filter(Boolean).join(' — ')}
         </div>
         <div className="text-emerald-900">
           Nhà vườn: <strong>{supply.producer_summary.farm_name}</strong> · Khả dụng hiện tại:{' '}
@@ -552,7 +549,7 @@ export function BuyerSaveSupplyModal({
         <div className="space-y-4 text-sm">
           <div className="rounded-xl bg-[#F5F7F6] border border-[#DFE7E2] p-3 text-xs space-y-1">
             <div className="font-semibold text-[#063D2C]">
-              {[supply.crop_name, supply.variety].filter(Boolean).join(' — ')} ({supply.code})
+              {[supply.crop_name, supply.variety].filter(Boolean).join(' — ')}
             </div>
             <div className="text-[#52645C]">
               Còn khả dụng: <strong className="text-[#087F5B]">{formatKgValue(supply.available_quantity_kg)}</strong> ·{' '}

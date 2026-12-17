@@ -14,7 +14,6 @@ import {
   Lock,
   Mail,
   MapPin,
-  Package,
   Phone,
   RefreshCw,
   Undo2,
@@ -1037,15 +1036,9 @@ export function FarmerProposalsPage() {
                               <span>{proposal.buyer_summary.company_name}</span>
                               {buyerType && <span className="text-[var(--color-text-muted)]">· {buyerType}</span>}
                             </span>
-                            {listing?.code && (
-                              <span className="inline-flex items-center gap-1">
-                                <Package className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-                                <span>Tin {listing.code}</span>
-                              </span>
-                            )}
                             {proposal.buyer_demand_summary && (
                               <span className="inline-flex items-center gap-1 text-[#087F5B] font-medium">
-                                <span>Nhu cầu {proposal.buyer_demand_summary.code}</span>
+                                <span>Nhu cầu: {proposal.buyer_demand_summary.title}</span>
                               </span>
                             )}
                             {proposal.created_at && (
@@ -1366,9 +1359,6 @@ export function FarmerProposalsPage() {
                       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                         <div className="space-y-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-mono font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                              {agreement.code}
-                            </span>
                             <h2 className="font-heading text-base font-bold text-[var(--color-text-primary)]">
                               {agreement.agreed_crop_name} — {agreement.agreed_variety}
                             </h2>
@@ -1383,12 +1373,6 @@ export function FarmerProposalsPage() {
                               <span>{agreement.buyer_summary.company_name}</span>
                               {buyerType && <span className="text-[var(--color-text-muted)]">· {buyerType}</span>}
                             </span>
-                            {listing?.code && (
-                              <span className="inline-flex items-center gap-1">
-                                <Package className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-                                <span>Tin {listing.code}</span>
-                              </span>
-                            )}
                           </div>
                         </div>
 
@@ -1725,7 +1709,7 @@ export function FarmerProposalsPage() {
               <div className="p-3.5 rounded-[var(--radius-md,8px)] bg-emerald-50/40 border border-emerald-200/70 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-semibold text-emerald-900">
-                    Tin nguồn cung liên quan ({detailProposal.listing_summary.code})
+                    Tin nguồn cung liên quan
                   </div>
                   <span className="text-xs text-emerald-800 font-medium">
                     {getListingStatusLabel(detailProposal.listing_summary.status)}
@@ -1975,9 +1959,6 @@ export function FarmerProposalsPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--color-border-subtle)]">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-mono font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                    {detailAgreement.code}
-                  </span>
                   <span className="font-heading font-bold text-base text-[var(--color-text-primary)]">
                     {detailAgreement.agreed_crop_name} — {detailAgreement.agreed_variety}
                   </span>
@@ -2175,7 +2156,7 @@ export function FarmerProposalsPage() {
         {confirmTarget && (
           <div className="space-y-4 text-sm">
             <p className="text-[var(--color-text-secondary)] leading-relaxed">
-              Xác nhận thỏa thuận <strong>{confirmTarget.code}</strong> cung ứng{' '}
+              Xác nhận thỏa thuận cung ứng{' '}
               <strong>{formatKgValue(confirmTarget.agreed_quantity_kg)}</strong>{' '}
               {confirmTarget.agreed_crop_name} ({confirmTarget.agreed_variety}) với mức giá{' '}
               <strong>{confirmTarget.agreed_price}</strong> cho{' '}
@@ -2227,7 +2208,7 @@ export function FarmerProposalsPage() {
         {completeTarget && (
           <div className="space-y-4 text-sm">
             <p className="text-[var(--color-text-secondary)] leading-relaxed">
-              Xác nhận đã hoàn tất giao nhận cho thỏa thuận <strong>{completeTarget.code}</strong> (
+              Xác nhận đã hoàn tất giao nhận cho thỏa thuận (
               <strong>{formatKgValue(completeTarget.agreed_quantity_kg)}</strong>{' '}
               {completeTarget.agreed_crop_name} — {completeTarget.agreed_variety}) với{' '}
               <strong>{completeTarget.buyer_summary.company_name}</strong>.
@@ -2277,7 +2258,7 @@ export function FarmerProposalsPage() {
         {cancelTarget && (
           <form onSubmit={handleSubmitCancelAgreement} className="space-y-4 text-sm">
             <p className="text-[var(--color-text-secondary)] leading-relaxed">
-              Hủy thỏa thuận <strong>{cancelTarget.code}</strong> (
+              Hủy thỏa thuận này (
               {formatKgValue(cancelTarget.agreed_quantity_kg)}). Hệ thống sẽ giải phóng toàn bộ khối
               lượng đang giữ chỗ trở lại phần khả dụng của tin nguồn cung.
             </p>
@@ -2348,7 +2329,7 @@ export function FarmerProposalsPage() {
                   {contactTarget.buyer_summary.company_name}
                 </div>
                 <div className="text-xs text-[var(--color-text-muted)]">
-                  Thỏa thuận {contactTarget.code} · {contactTarget.agreed_crop_name} (
+                  Thỏa thuận · {contactTarget.agreed_crop_name} (
                   {formatKgValue(contactTarget.agreed_quantity_kg)})
                 </div>
               </div>

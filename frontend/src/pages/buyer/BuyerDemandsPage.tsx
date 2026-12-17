@@ -17,6 +17,8 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react'
+import { PortalKpiCard } from '../../components/portal/PortalKpiCard'
+import { PortalRefreshButton } from '../../components/portal/PortalRefreshButton'
 import {
   Alert,
   Badge,
@@ -374,7 +376,7 @@ export function BuyerDemandsPage() {
         setFormOpen(false)
         setBanner({
           variant: 'success',
-          text: `Đã đăng nhu cầu "${created.title}" (${created.code}). Tin đang chờ Quản trị viên kiểm duyệt trước khi hiển thị tới nhà vườn.`,
+          text: `Đã đăng nhu cầu "${created.title}". Tin đang chờ Quản trị viên kiểm duyệt trước khi hiển thị tới nhà vườn.`,
         })
       }
       await loadDemands()
@@ -450,28 +452,18 @@ export function BuyerDemandsPage() {
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#DFE7E2] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
           <h1 className="font-heading text-[28px] sm:text-[30px] font-bold text-[#063D2C] tracking-tight leading-tight">
-            Nhu cầu thu mua của tôi
+            Nhu cầu thu mua
           </h1>
-          <p className="text-sm text-[#52645C] mt-1">
-            Đăng nhu cầu thu mua để hệ thống gợi ý đối chiếu với mùa vụ phù hợp sau khi duyệt.
+          <p className="text-[14px] text-[#52645C] mt-1">
+            Đăng và quản lý nhu cầu thu mua để đối chiếu với mùa vụ phù hợp sau khi duyệt.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => void loadDemands()}
-            disabled={loading}
-            icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}
-            className="rounded-xl min-h-[40px]"
-          >
-            Làm mới
-          </Button>
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-end shrink-0">
+          <PortalRefreshButton onClick={() => void loadDemands()} loading={loading} />
           <Button
             type="button"
             variant="primary"
@@ -479,60 +471,34 @@ export function BuyerDemandsPage() {
             onClick={openCreateModal}
             icon={<Plus className="w-4 h-4" />}
             data-testid="create-demand-open-btn"
-            className="rounded-xl min-h-[40px] px-4"
+            className="rounded-xl h-10 px-4 whitespace-nowrap"
           >
             Đăng nhu cầu mới
           </Button>
         </div>
       </div>
 
-      {/* 3 KPI Summary Cards */}
+      {/* 3 Unified KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5 flex items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-[#52645C]">Tổng nhu cầu thu mua</div>
-            <div className="font-heading text-2xl font-extrabold text-[#063D2C] mt-1 tabular-nums">
-              {loading && demands.length === 0 ? (
-                <Skeleton className="h-7 w-12 rounded" />
-              ) : (
-                summaryCounts.total
-              )}
-            </div>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
-            <ClipboardList className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </div>
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5 flex items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-[#52645C]">Đang mở công bố</div>
-            <div className="font-heading text-2xl font-extrabold text-[#087F5B] mt-1 tabular-nums">
-              {loading && demands.length === 0 ? (
-                <Skeleton className="h-7 w-12 rounded" />
-              ) : (
-                summaryCounts.approved_open
-              )}
-            </div>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
-            <SearchCheck className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </div>
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-4 sm:p-5 flex items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-[#52645C]">Đang chờ kiểm duyệt</div>
-            <div className="font-heading text-2xl font-extrabold text-amber-700 mt-1 tabular-nums">
-              {loading && demands.length === 0 ? (
-                <Skeleton className="h-7 w-12 rounded" />
-              ) : (
-                summaryCounts.pending_moderation
-              )}
-            </div>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-            <Calendar className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </div>
+        <PortalKpiCard
+          label="Tổng nhu cầu thu mua"
+          value={summaryCounts.total}
+          icon={<ClipboardList className="w-5 h-5" />}
+          loading={loading && demands.length === 0}
+        />
+        <PortalKpiCard
+          label="Đang mở công bố"
+          value={summaryCounts.approved_open}
+          icon={<SearchCheck className="w-5 h-5" />}
+          loading={loading && demands.length === 0}
+        />
+        <PortalKpiCard
+          label="Đang chờ kiểm duyệt"
+          value={summaryCounts.pending_moderation}
+          icon={<Calendar className="w-5 h-5" />}
+          tone={summaryCounts.pending_moderation > 0 ? 'warning' : 'default'}
+          loading={loading && demands.length === 0}
+        />
       </div>
 
       {/* Feedback Banner */}
@@ -552,7 +518,7 @@ export function BuyerDemandsPage() {
       )}
 
       {/* Compact Filter Bar */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+      <div className="rounded-xl border border-[#DFE7E2] bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full sm:w-auto sm:min-w-[440px]">
           <Select
             id="demand-status-filter"
@@ -708,9 +674,6 @@ export function BuyerDemandsPage() {
                           <Badge variant={statusMeta.variant} size="sm" className="whitespace-nowrap">
                             {statusMeta.label}
                           </Badge>
-                          <span className="text-[11px] font-mono text-slate-400 whitespace-nowrap">
-                            {demand.code}
-                          </span>
                         </div>
 
                         <h2 className="font-heading text-base sm:text-[17px] font-bold text-[#063D2C] leading-snug break-words">
@@ -1281,7 +1244,6 @@ export function BuyerDemandsPage() {
                 <div className="font-heading font-bold text-base text-[#063D2C]">
                   {detailDemand.title}
                 </div>
-                <span className="text-xs font-mono text-[#52645C]">{detailDemand.code}</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-[#52645C]">
                 <div>
@@ -1361,10 +1323,7 @@ export function BuyerDemandsPage() {
                             <div className="font-semibold text-[#063D2C]">
                               {[m.harvest_supply.crop_name, m.harvest_supply.variety]
                                 .filter(Boolean)
-                                .join(' · ')}{' '}
-                              <span className="text-xs font-mono text-[#52645C]">
-                                ({m.harvest_supply.code})
-                              </span>
+                                .join(' · ')}
                             </div>
                             <div className="text-xs text-[#52645C] mt-0.5">
                               {m.harvest_supply.producer_summary.farm_name} ·{' '}
@@ -1450,7 +1409,7 @@ export function BuyerDemandsPage() {
           <div className="space-y-4 text-sm">
             <p className="text-[#52645C] leading-relaxed">
               Bạn muốn đóng nhu cầu{' '}
-              <strong className="text-[#063D2C]">{closeTarget.title}</strong> ({closeTarget.code})?
+              <strong className="text-[#063D2C]">{closeTarget.title}</strong>?
               Nhu cầu sau khi đóng sẽ ngừng hiển thị trên danh sách đối chiếu với nhà vườn và không bị đưa lại vào hàng chờ kiểm duyệt.
             </p>
             <div className="flex justify-end gap-2 pt-2">

@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Sprout,
 } from 'lucide-react'
+import { PortalKpiCard } from '../../components/portal/PortalKpiCard'
 import { Alert, Button, Skeleton } from '../../components/ui'
 import { buyerPortalService } from '../../services/api/buyerPortalService'
 import type { ApiBuyerReportData } from '../../types/buyerPortal'
@@ -60,17 +61,17 @@ export function BuyerReportsPage() {
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header + Timeframe Toggle */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
-          <h1 className="font-heading text-2xl sm:text-[26px] font-extrabold text-[#063D2C] tracking-[-0.02em]">
+          <h1 className="font-heading text-[28px] sm:text-[30px] font-bold text-[#063D2C] tracking-tight leading-tight">
             Thống kê thu mua
           </h1>
-          <p className="text-sm text-[#52645C] mt-1">
-            Tổng hợp số liệu thực tế về đề nghị, thỏa thuận cam kết, sản lượng và địa bàn thu mua của bạn.
+          <p className="text-[14px] text-[#52645C] mt-1">
+            Tổng hợp số liệu thực tế về đề nghị, thỏa thuận cam kết, sản lượng và địa bàn thu mua.
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white border border-[#DFE7E2] self-start sm:self-auto">
+        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white border border-[#DFE7E2] self-start sm:self-end">
           {PERIOD_OPTIONS.map((opt) => (
             <button
               key={opt.value}
@@ -105,93 +106,48 @@ export function BuyerReportsPage() {
         </Alert>
       )}
 
-      {/* 4 Strict Quantity & Conversion KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-5 flex items-start justify-between gap-3">
-          <div className="space-y-1.5 min-w-0">
-            <div className="text-[13px] font-medium text-[#52645C]">Đã cam kết (chưa hoàn tất)</div>
-            {loading ? (
-              <Skeleton className="h-7 w-24" />
-            ) : (
-              <div className="font-heading text-[24px] font-extrabold text-[#087F5B] leading-none tabular-nums">
-                {formatKgValue(report?.kpi.confirmed_committed_kg ?? '0')}
-              </div>
-            )}
-            <div className="text-xs text-[#52645C] tabular-nums">
-              {report?.kpi.agreements_confirmed ?? 0} thỏa thuận đã xác nhận 2 phía
-            </div>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
-            <FileCheck2 className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </div>
-
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-5 flex items-start justify-between gap-3">
-          <div className="space-y-1.5 min-w-0">
-            <div className="text-[13px] font-medium text-[#52645C]">Đã xác nhận hoàn tất</div>
-            {loading ? (
-              <Skeleton className="h-7 w-24" />
-            ) : (
-              <div className="font-heading text-[24px] font-extrabold text-[#063D2C] leading-none tabular-nums">
-                {formatKgValue(report?.kpi.completed_quantity_kg ?? '0')}
-              </div>
-            )}
-            <div className="text-xs text-[#52645C] tabular-nums">
-              {report?.kpi.agreements_completed ?? 0} thỏa thuận hoàn tất 2 phía
-            </div>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#063D2C] flex items-center justify-center shrink-0">
-            <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </div>
-
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-5 flex items-start justify-between gap-3">
-          <div className="space-y-1.5 min-w-0">
-            <div className="text-[13px] font-medium text-[#52645C]">Đang giữ chỗ chờ chốt</div>
-            {loading ? (
-              <Skeleton className="h-7 w-24" />
-            ) : (
-              <div className="font-heading text-[24px] font-extrabold text-amber-700 leading-none tabular-nums">
-                {formatKgValue(report?.kpi.reserved_quantity_kg ?? '0')}
-              </div>
-            )}
-            <div className="text-xs text-[#52645C] tabular-nums">
-              {report?.kpi.agreements_pending_confirmation ?? 0} thỏa thuận chờ xác nhận
-            </div>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-            <Clock className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </div>
-
-        <div className="rounded-2xl bg-white border border-[#DFE7E2] p-5 flex items-start justify-between gap-3">
-          <div className="space-y-1.5 min-w-0">
-            <div className="text-[13px] font-medium text-[#52645C]">Tỉ lệ chấp nhận đề nghị</div>
-            {loading ? (
-              <Skeleton className="h-7 w-20" />
-            ) : (
-              <div className="font-heading text-[24px] font-extrabold text-[#063D2C] leading-none tabular-nums">
-                {report?.kpi.proposal_acceptance_rate_pct !== null &&
-                report?.kpi.proposal_acceptance_rate_pct !== undefined
-                  ? `${report.kpi.proposal_acceptance_rate_pct}%`
-                  : '—'}
-              </div>
-            )}
-            <div className="text-xs text-[#52645C] tabular-nums">
-              {report?.kpi.proposals_accepted ?? 0} chấp nhận · {report?.kpi.proposals_rejected ?? 0} từ chối ·{' '}
-              {report?.kpi.proposals_pending ?? 0} chờ
-            </div>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
-            <BarChart3 className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </div>
+      {/* 4 Unified Quantity & Conversion KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <PortalKpiCard
+          label="Đã cam kết (chưa hoàn tất)"
+          value={formatKgValue(report?.kpi.confirmed_committed_kg ?? '0')}
+          sublabel={`${report?.kpi.agreements_confirmed ?? 0} thỏa thuận đã xác nhận`}
+          icon={<FileCheck2 className="w-5 h-5" />}
+          loading={loading && !report}
+        />
+        <PortalKpiCard
+          label="Đã xác nhận hoàn tất"
+          value={formatKgValue(report?.kpi.completed_quantity_kg ?? '0')}
+          sublabel={`${report?.kpi.agreements_completed ?? 0} thỏa thuận hoàn tất`}
+          icon={<CheckCircle2 className="w-5 h-5" />}
+          loading={loading && !report}
+        />
+        <PortalKpiCard
+          label="Đang giữ chỗ chờ chốt"
+          value={formatKgValue(report?.kpi.reserved_quantity_kg ?? '0')}
+          sublabel={`${report?.kpi.agreements_pending_confirmation ?? 0} thỏa thuận chờ xác nhận`}
+          icon={<Clock className="w-5 h-5" />}
+          tone={(report?.kpi.agreements_pending_confirmation ?? 0) > 0 ? 'warning' : 'default'}
+          loading={loading && !report}
+        />
+        <PortalKpiCard
+          label="Tỉ lệ chấp nhận đề nghị"
+          value={
+            report?.kpi.proposal_acceptance_rate_pct !== null &&
+            report?.kpi.proposal_acceptance_rate_pct !== undefined
+              ? `${report.kpi.proposal_acceptance_rate_pct}%`
+              : '—'
+          }
+          sublabel={`${report?.kpi.proposals_accepted ?? 0} chấp nhận · ${report?.kpi.proposals_rejected ?? 0} từ chối · ${report?.kpi.proposals_pending ?? 0} chờ`}
+          icon={<BarChart3 className="w-5 h-5" />}
+          loading={loading && !report}
+        />
       </div>
 
       {/* Main Chart + Funnel */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Monthly Procurement Trend (SVG + Tailwind) */}
-        <section className="xl:col-span-8 rounded-2xl bg-white border border-[#DFE7E2] p-5 sm:p-6 space-y-5">
+        <section className="xl:col-span-8 rounded-xl bg-white border border-[#DFE7E2] p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-heading text-[16px] font-bold text-[#063D2C]">

@@ -2,10 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight,
-  BarChart3,
-  Bookmark,
   CalendarClock,
-  ChevronRight,
   ClipboardList,
   FileCheck2,
   Handshake,
@@ -13,13 +10,14 @@ import {
   Package,
   RefreshCw,
   Search,
-  Target,
   UserCheck,
 } from 'lucide-react'
+import { PortalKpiCard } from '../../components/portal/PortalKpiCard'
 import { PortalRefreshButton } from '../../components/portal/PortalRefreshButton'
 import { Alert, Badge, Button, Skeleton } from '../../components/ui'
 import type { BadgeVariant } from '../../components/ui'
 import { useAuth } from '../../features/auth'
+import { CropIconBadge } from '../../features/farming/components/CropIconVisual'
 import {
   AGREEMENT_STATUS_DISPLAY,
   PROPOSAL_STATUS_DISPLAY,
@@ -77,23 +75,18 @@ export function BuyerPlaceholderPage() {
   const pendingProposalCount = dashboard?.proposals.pending ?? 0
   const waitingMyConfirm = dashboard?.action_required?.agreements_waiting_my_confirm ?? pendingConfirmCount
   const upcoming7d = dashboard?.action_required?.upcoming_pickups_7d ?? 0
-  const hasActivity =
-    dashboard?.has_activity ??
-    ((dashboard?.demands.total ?? 0) > 0 || recentAgreements.length > 0 || recentProposals.length > 0)
+  const greetingName = user?.full_name?.trim() || 'thương nhân'
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
-      {/* Header Row — clean typography-first per Figma 35:453 */}
-      <section className="rounded-2xl bg-white border border-[#DFE7E2] px-5 py-5 sm:px-6 sm:py-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div className="space-y-1 max-w-2xl">
-          <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#087F5B]">
-            Cổng Thương nhân MEKAGREEN
-          </div>
-          <h1 className="font-heading text-2xl sm:text-[28px] font-extrabold text-[#063D2C] tracking-[-0.02em] leading-tight">
-            {user?.full_name ? `Xin chào, ${user.full_name}` : 'Tổng quan thu mua'}
+      {/* Header — unified with Farmer & Admin portals */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-[28px] sm:text-[30px] font-bold font-heading text-[#063D2C] tracking-tight leading-tight">
+            Tổng quan thu mua
           </h1>
-          <p className="text-sm text-[#52645C] leading-relaxed">
-            Theo dõi nguồn cung đã kiểm duyệt, nhu cầu thu mua, đề nghị gửi nhà vườn và lịch nhận hàng Nam Bộ.
+          <p className="text-[14px] text-[#52645C] mt-1">
+            Xin chào {greetingName} — theo dõi nguồn cung, nhu cầu thu mua, đề nghị và lịch nhận hàng.
           </p>
         </div>
 
@@ -102,7 +95,7 @@ export function BuyerPlaceholderPage() {
           <Link
             to={isProfileIncomplete ? '/buyer/profile' : '/buyer/supply'}
             data-testid="buyer-overview-primary-cta"
-            className="inline-flex items-center justify-center gap-2 px-4 h-10 rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white text-sm font-semibold transition-colors whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 px-4 h-10 rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white text-[13.5px] font-semibold transition-colors whitespace-nowrap"
           >
             {isProfileIncomplete ? (
               <>
@@ -116,32 +109,22 @@ export function BuyerPlaceholderPage() {
               </>
             )}
           </Link>
+        </div>
+      </div>
 
+      {/* Incomplete Profile Prompt — unified with Farmer style */}
+      {isProfileIncomplete && (
+        <div className="rounded-xl bg-[#E6F3EB] border border-[#DFE7E2] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="text-[14px] text-[#063D2C]">
+            <strong>Hoàn thiện hồ sơ thương nhân:</strong> Cập nhật tên đơn vị, loại hình và địa chỉ để nhà vườn yên tâm khi nhận đề nghị.
+          </div>
           <Link
-            to="/buyer/demands"
-            className="inline-flex items-center justify-center gap-2 px-4 h-10 rounded-xl bg-white hover:bg-[#F5F7F6] text-[#063D2C] border border-[#DFE7E2] text-sm font-semibold transition-colors whitespace-nowrap"
+            to="/buyer/profile"
+            className="inline-flex items-center justify-center h-10 px-4 rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white text-[13px] font-semibold shrink-0"
           >
-            <ClipboardList className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
-            <span>Đăng nhu cầu thu mua</span>
+            Cập nhật hồ sơ
           </Link>
         </div>
-      </section>
-
-      {/* Incomplete Profile Alert */}
-      {isProfileIncomplete && (
-        <Alert variant="warning" title="Hồ sơ thương nhân chưa hoàn thiện">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-1">
-            <span>
-              Cập nhật tên đơn vị thu mua, loại hình kinh doanh và địa chỉ trụ sở để nhà vườn nắm rõ thông tin khi nhận đề nghị.
-            </span>
-            <Link
-              to="/buyer/profile"
-              className="inline-flex items-center justify-center px-4 py-2 min-h-[38px] rounded-xl bg-amber-800 hover:bg-amber-900 text-white text-xs sm:text-sm font-semibold transition-colors shrink-0"
-            >
-              Cập nhật hồ sơ
-            </Link>
-          </div>
-        </Alert>
       )}
 
       {/* Load Error */}
@@ -162,368 +145,224 @@ export function BuyerPlaceholderPage() {
         </Alert>
       )}
 
-      {/* 4 KPI Cards — unified with Admin GĐ4C & Farmer GĐ5 */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <Link
-          to="/buyer/demands"
-          data-testid="buyer-summary-demands"
-          className="group rounded-2xl bg-white border border-[#DFE7E2] hover:border-[#087F5B] p-5 transition-colors flex items-start justify-between gap-3"
-        >
-          <div className="min-w-0 space-y-1.5">
-            <div className="text-[13px] font-medium text-[#52645C]">Nhu cầu thu mua</div>
-            <div className="min-h-[32px] flex items-center">
-              {loading ? (
-                <Skeleton variant="text" className="h-7 w-16" />
-              ) : (
-                <span className="font-heading text-[26px] font-extrabold text-[#063D2C] leading-none tabular-nums">
-                  {dashboard?.demands.total ?? 0}
-                </span>
-              )}
-            </div>
-            {!loading && dashboard && (
-              <div className="text-xs text-[#52645C] tabular-nums">
-                {dashboard.demands.approved_open} đang mở · {dashboard.demands.pending_moderation} chờ duyệt
-              </div>
-            )}
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
-            <ClipboardList className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </Link>
+      {/* 4 Unified Clickable KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div data-testid="buyer-summary-demands">
+          <PortalKpiCard
+            to="/buyer/demands"
+            label="Nhu cầu thu mua"
+            value={dashboard?.demands.total ?? 0}
+            sublabel={`${dashboard?.demands.approved_open ?? 0} đang mở · ${dashboard?.demands.pending_moderation ?? 0} chờ duyệt`}
+            icon={<ClipboardList className="w-5 h-5" />}
+            loading={loading && !dashboard}
+          />
+        </div>
+        <div data-testid="buyer-summary-proposals">
+          <PortalKpiCard
+            to="/buyer/proposals"
+            label="Đề nghị chờ phản hồi"
+            value={pendingProposalCount}
+            sublabel={`Tổng ${dashboard?.proposals.total ?? 0} · ${dashboard?.proposals.accepted ?? 0} đã chấp nhận`}
+            icon={<Handshake className="w-5 h-5" />}
+            tone={pendingProposalCount > 0 ? 'warning' : 'default'}
+            loading={loading && !dashboard}
+          />
+        </div>
+        <div data-testid="buyer-summary-agreements">
+          <PortalKpiCard
+            to="/buyer/agreements"
+            label="Thỏa thuận hoạt động"
+            value={dashboard?.agreements.active_count ?? 0}
+            sublabel={`${pendingConfirmCount} chờ xác nhận · ${dashboard?.agreements.confirmed ?? 0} đã cam kết`}
+            icon={<FileCheck2 className="w-5 h-5" />}
+            tone={pendingConfirmCount > 0 ? 'warning' : 'default'}
+            loading={loading && !dashboard}
+          />
+        </div>
+        <div data-testid="buyer-summary-committed">
+          <PortalKpiCard
+            to="/buyer/reports"
+            label="Sản lượng đã cam kết"
+            value={formatKgValue(dashboard?.agreements.total_committed_quantity_kg ?? '0')}
+            sublabel={`Đang giữ chỗ: ${formatKgValue(dashboard?.agreements.total_reserved_quantity_kg ?? '0')}`}
+            icon={<Package className="w-5 h-5" />}
+            loading={loading && !dashboard}
+          />
+        </div>
+      </div>
 
-        <Link
-          to="/buyer/proposals"
-          data-testid="buyer-summary-proposals"
-          className={`group rounded-2xl bg-white border p-5 transition-colors flex items-start justify-between gap-3 ${
-            pendingProposalCount > 0
-              ? 'border-amber-300 hover:border-amber-500'
-              : 'border-[#DFE7E2] hover:border-[#087F5B]'
-          }`}
-        >
-          <div className="min-w-0 space-y-1.5">
-            <div className="text-[13px] font-medium text-[#52645C]">Đề nghị chờ phản hồi</div>
-            <div className="min-h-[32px] flex items-center">
-              {loading ? (
-                <Skeleton variant="text" className="h-7 w-16" />
-              ) : (
-                <span
-                  className={`font-heading text-[26px] font-extrabold leading-none tabular-nums ${
-                    pendingProposalCount > 0 ? 'text-amber-700' : 'text-[#063D2C]'
-                  }`}
-                >
-                  {pendingProposalCount}
-                </span>
-              )}
-            </div>
-            {!loading && dashboard && (
-              <div className="text-xs text-[#52645C] tabular-nums">
-                Tổng {dashboard.proposals.total} đã gửi · {dashboard.proposals.accepted} chấp nhận
-              </div>
-            )}
-          </div>
-          <span
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-              pendingProposalCount > 0
-                ? 'bg-amber-50 text-amber-700'
-                : 'bg-[#E6F3EB] text-[#087F5B]'
-            }`}
+      {/* Compact Quick Actions Bar — exact match with Farmer portal */}
+      <div className="bg-white border border-[#DFE7E2] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="text-[13px] font-semibold text-[#52645C] mr-1">Thao tác nhanh:</span>
+          <Link
+            to="/buyer/demands"
+            className="inline-flex items-center h-10 px-3.5 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[13px] font-semibold text-[#063D2C] transition-colors"
           >
-            <Handshake className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </Link>
-
-        <Link
-          to="/buyer/agreements"
-          data-testid="buyer-summary-agreements"
-          className={`group rounded-2xl bg-white border p-5 transition-colors flex items-start justify-between gap-3 ${
-            pendingConfirmCount > 0
-              ? 'border-amber-300 hover:border-amber-500'
-              : 'border-[#DFE7E2] hover:border-[#087F5B]'
-          }`}
-        >
-          <div className="min-w-0 space-y-1.5">
-            <div className="text-[13px] font-medium text-[#52645C]">Thỏa thuận hoạt động</div>
-            <div className="min-h-[32px] flex items-center">
-              {loading ? (
-                <Skeleton variant="text" className="h-7 w-16" />
-              ) : (
-                <span
-                  className={`font-heading text-[26px] font-extrabold leading-none tabular-nums ${
-                    pendingConfirmCount > 0 ? 'text-amber-700' : 'text-[#063D2C]'
-                  }`}
-                >
-                  {dashboard?.agreements.active_count ?? 0}
-                </span>
-              )}
-            </div>
-            {!loading && dashboard && (
-              <div className="text-xs text-[#52645C] tabular-nums">
-                {pendingConfirmCount} chờ xác nhận · {dashboard.agreements.confirmed} đã cam kết
-              </div>
-            )}
-          </div>
-          <span
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-              pendingConfirmCount > 0
-                ? 'bg-amber-50 text-amber-700'
-                : 'bg-[#E6F3EB] text-[#087F5B]'
-            }`}
+            + Đăng nhu cầu thu mua
+          </Link>
+          <Link
+            to="/buyer/matches"
+            className="inline-flex items-center h-10 px-3.5 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[13px] font-semibold text-[#063D2C] transition-colors"
           >
-            <FileCheck2 className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </Link>
+            Nguồn cung phù hợp
+          </Link>
+          <Link
+            to="/buyer/saved"
+            className="inline-flex items-center h-10 px-3.5 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[13px] font-semibold text-[#063D2C] transition-colors"
+          >
+            Đã lưu ({savedCount})
+          </Link>
+          <Link
+            to="/buyer/calendar"
+            className="inline-flex items-center h-10 px-3.5 rounded-xl border border-[#DFE7E2] bg-white hover:bg-[#F5F7F6] text-[13px] font-semibold text-[#063D2C] transition-colors"
+          >
+            Lịch nhận hàng
+          </Link>
+        </div>
 
         <Link
           to="/buyer/reports"
-          data-testid="buyer-summary-committed"
-          className="group rounded-2xl bg-white border border-[#DFE7E2] hover:border-[#087F5B] p-5 transition-colors flex items-start justify-between gap-3"
+          className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#087F5B] hover:underline"
         >
-          <div className="min-w-0 space-y-1.5">
-            <div className="text-[13px] font-medium text-[#52645C]">Sản lượng đã cam kết</div>
-            <div className="min-h-[32px] flex items-center">
-              {loading ? (
-                <Skeleton variant="text" className="h-7 w-24" />
-              ) : (
-                <span className="font-heading text-[24px] font-extrabold text-[#087F5B] leading-none tabular-nums">
-                  {formatKgValue(dashboard?.agreements.total_committed_quantity_kg ?? '0')}
-                </span>
-              )}
-            </div>
-            {!loading && dashboard && (
-              <div className="text-xs text-[#52645C] tabular-nums">
-                Đang giữ chỗ: {formatKgValue(dashboard.agreements.total_reserved_quantity_kg)}
-              </div>
-            )}
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
-            <Package className="w-5 h-5" aria-hidden="true" />
-          </span>
+          <span>Xem thống kê thu mua</span>
+          <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </Link>
       </div>
 
-      {/* Quick Action Strip — 5 core procurement shortcuts without text truncation */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
-        {[
-          { to: '/buyer/supply', label: 'Tìm nguồn cung', icon: Search, meta: 'Đã kiểm duyệt' },
-          { to: '/buyer/matches', label: 'Nguồn cung phù hợp', icon: Target, meta: 'Đối chiếu nhu cầu' },
-          { to: '/buyer/saved', label: 'Nguồn cung đã lưu', icon: Bookmark, meta: `${savedCount} tin đã lưu` },
-          { to: '/buyer/demands', label: 'Nhu cầu thu mua', icon: ClipboardList, meta: 'Đăng & quản lý' },
-          { to: '/buyer/calendar', label: 'Lịch nhận hàng', icon: CalendarClock, meta: `${upcoming7d} mốc 7 ngày` },
-        ].map((action) => {
-          const Icon = action.icon
-          return (
-            <Link
-              key={action.to}
-              to={action.to}
-              className="rounded-xl bg-white border border-[#DFE7E2] hover:border-[#087F5B] px-3.5 py-3 flex items-center gap-3 transition-colors group"
-            >
-              <span className="w-9 h-9 rounded-lg bg-[#E6F3EB] text-[#087F5B] flex items-center justify-center shrink-0">
-                <Icon className="w-4 h-4" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-[13.5px] font-semibold text-[#063D2C] leading-snug group-hover:text-[#087F5B]">
-                  {action.label}
-                </div>
-                <div className="text-[12px] text-[#52645C] leading-snug">{action.meta}</div>
-              </div>
-            </Link>
-          )
-        })}
-      </div>
-
-      {/* Conditional 3-Step Onboarding for Brand-New Accounts */}
-      {!loading && dashboard && !hasActivity && (
-        <section className="rounded-2xl bg-white border border-[#DFE7E2] p-5 sm:p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div>
-              <h2 className="font-heading text-lg font-bold text-[#063D2C]">
-                Bắt đầu kết nối nguồn cung trên MEKAGREEN
-              </h2>
-              <p className="text-sm text-[#52645C] mt-0.5">
-                Hoàn tất 3 bước cơ bản để tìm đúng nhà vườn và lập kế hoạch thu mua minh bạch.
-              </p>
-            </div>
-            <Link
-              to="/buyer/reports"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#087F5B] hover:text-[#063D2C]"
-            >
-              <BarChart3 className="w-4 h-4" aria-hidden="true" />
-              <span>Xem thống kê thu mua</span>
-            </Link>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="rounded-xl border border-[#DFE7E2] bg-[#F5F7F6]/60 p-4 space-y-2">
-              <div className="text-xs font-bold text-[#087F5B]">Bước 1</div>
-              <div className="font-semibold text-[#063D2C]">Hoàn thiện hồ sơ &amp; đăng nhu cầu</div>
-              <p className="text-xs text-[#52645C] leading-relaxed">
-                Khai báo sản phẩm cần mua, khối lượng, khu vực và khung thời gian để đối chiếu nguồn cung tự động.
-              </p>
-              <Link to="/buyer/demands" className="inline-flex items-center gap-1 text-xs font-semibold text-[#087F5B]">
-                <span>Tạo nhu cầu thu mua</span>
-                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </Link>
-            </div>
-            <div className="rounded-xl border border-[#DFE7E2] bg-[#F5F7F6]/60 p-4 space-y-2">
-              <div className="text-xs font-bold text-[#087F5B]">Bước 2</div>
-              <div className="font-semibold text-[#063D2C]">Khám phá &amp; lưu nguồn cung đã duyệt</div>
-              <p className="text-xs text-[#52645C] leading-relaxed">
-                Lọc tin nguồn cung theo tỉnh, cây trồng, tiêu chuẩn VietGAP/GlobalGAP và gửi đề nghị thu mua.
-              </p>
-              <Link to="/buyer/supply" className="inline-flex items-center gap-1 text-xs font-semibold text-[#087F5B]">
-                <span>Khám phá nguồn cung</span>
-                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </Link>
-            </div>
-            <div className="rounded-xl border border-[#DFE7E2] bg-[#F5F7F6]/60 p-4 space-y-2">
-              <div className="text-xs font-bold text-[#087F5B]">Bước 3</div>
-              <div className="font-semibold text-[#063D2C]">Xác nhận thỏa thuận &amp; lịch nhận hàng</div>
-              <p className="text-xs text-[#52645C] leading-relaxed">
-                Khi 2 bên cùng xác nhận thỏa thuận, thông tin liên hệ nhà vườn được mở có kiểm soát và đồng bộ lên lịch nhận hàng.
-              </p>
-              <Link to="/buyer/agreements" className="inline-flex items-center gap-1 text-xs font-semibold text-[#087F5B]">
-                <span>Theo dõi thỏa thuận</span>
-                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Main 2-Column Workspace Grid */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* Left Column (8 cols): Featured Supplies + Recent Agreements/Proposals */}
-        <div className="xl:col-span-8 space-y-6">
+      {/* Main 2-Column Grid (7 / 5 — aligned with Farmer portal) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:items-start">
+        {/* Left Column (7 cols): Featured Open Supplies + Recent Activity */}
+        <div className="lg:col-span-7 space-y-5">
           {/* Featured Open Supplies */}
-          <section className="rounded-2xl bg-white border border-[#DFE7E2] overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#DFE7E2] flex items-center justify-between gap-3">
-              <div>
-                <h2 className="font-heading text-[16px] font-bold text-[#063D2C]">
-                  Nguồn cung đang mở kết nối
-                </h2>
-                <p className="text-xs text-[#52645C] mt-0.5">
-                  Các tin nguồn cung đã kiểm duyệt và còn khối lượng khả dụng tại Nam Bộ.
-                </p>
-              </div>
+          <section className="bg-white border border-[#DFE7E2] rounded-xl p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[18px] font-semibold text-[#063D2C]">
+                Nguồn cung đang mở kết nối
+              </h2>
               <Link
                 to="/buyer/supply"
-                className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-[#087F5B] hover:text-[#063D2C] shrink-0"
+                className="text-[13px] font-semibold text-[#087F5B] hover:underline shrink-0"
               >
-                <span>Xem tất cả</span>
-                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                Xem tất cả →
               </Link>
             </div>
 
-            <div className="p-5">
-              {loading ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <Skeleton className="h-32 rounded-xl" />
-                  <Skeleton className="h-32 rounded-xl" />
+            {loading && !dashboard ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Skeleton className="h-28 rounded-xl" />
+                <Skeleton className="h-28 rounded-xl" />
+              </div>
+            ) : featuredSupplies.length === 0 ? (
+              <div className="rounded-xl bg-[#F5F7F6] border border-[#DFE7E2] p-6 text-center space-y-2.5">
+                <p className="text-[15px] font-semibold text-[#063D2C]">
+                  Chưa có nguồn cung đang mở
+                </p>
+                <p className="text-[13.5px] text-[#52645C] max-w-md mx-auto">
+                  Đăng nhu cầu thu mua để hệ thống tự động đối chiếu khi nhà vườn công bố sản lượng mới.
+                </p>
+                <div className="pt-1">
+                  <Link
+                    to="/buyer/demands"
+                    className="inline-flex items-center justify-center h-10 px-4 rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white text-[13.5px] font-semibold transition-colors"
+                  >
+                    Đăng nhu cầu thu mua
+                  </Link>
                 </div>
-              ) : featuredSupplies.length === 0 ? (
-                <div className="py-8 text-center space-y-2">
-                  <p className="text-sm font-medium text-[#172B24]">
-                    Chưa có tin nguồn cung đang mở kết nối.
-                  </p>
-                  <p className="text-xs text-[#52645C]">
-                    Bạn có thể đăng nhu cầu thu mua trước để nhà vườn và hệ thống tự động đối chiếu khi có nguồn cung mới.
-                  </p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {featuredSupplies.map((supply) => {
-                    const loc = [supply.location.commune_name, supply.location.province_name]
-                      .filter(Boolean)
-                      .join(', ')
-                    return (
-                      <Link
-                        key={supply.id}
-                        to={`/buyer/supply/${supply.id}`}
-                        className="rounded-xl border border-[#DFE7E2] hover:border-[#087F5B] p-4 flex flex-col justify-between gap-3 transition-colors group"
-                      >
-                        <div className="space-y-1.5">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="font-semibold text-[15px] text-[#063D2C] group-hover:text-[#087F5B] line-clamp-1">
-                              {supply.crop_name || 'Nông sản'}
-                              {supply.variety ? ` · ${supply.variety}` : ''}
-                            </div>
-                            <span className="text-[11px] font-mono text-[#52645C] shrink-0">
-                              {supply.code}
-                            </span>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {featuredSupplies.map((supply) => {
+                  const loc = [supply.location.commune_name, supply.location.province_name]
+                    .filter(Boolean)
+                    .join(', ')
+                  return (
+                    <Link
+                      key={supply.id}
+                      to={`/buyer/supply/${supply.id}`}
+                      className="rounded-xl border border-[#DFE7E2] hover:border-[#087F5B] hover:bg-[#F5F7F6]/40 p-4 flex flex-col justify-between gap-3 transition-colors group"
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <CropIconBadge
+                          crop={{ name: supply.crop_name || 'Nông sản' }}
+                          size="sm"
+                          fallback="sprout"
+                        />
+                        <div className="min-w-0 space-y-1">
+                          <div className="font-semibold text-[15px] text-[#063D2C] group-hover:text-[#087F5B] truncate">
+                            {supply.crop_name || 'Nông sản'}
+                            {supply.variety ? ` · ${supply.variety}` : ''}
                           </div>
-                          <div className="text-xs text-[#52645C] flex items-center gap-1.5">
+                          <div className="text-[12.5px] text-[#52645C] flex items-center gap-1">
                             <MapPin className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
-                            <span className="truncate">{loc || 'Khu vực Nam Bộ'}</span>
+                            <span className="truncate">{loc || 'Nam Bộ'}</span>
                           </div>
                         </div>
+                      </div>
 
-                        <div className="pt-2.5 border-t border-[#DFE7E2]/70 flex items-center justify-between gap-2 text-xs">
-                          <div>
-                            <span className="text-[#52645C]">Còn khả dụng: </span>
-                            <strong className="text-[#087F5B] tabular-nums">
-                              {formatKgValue(supply.available_quantity_kg)}
-                            </strong>
-                          </div>
-                          <span className="text-[#52645C] tabular-nums">
-                            TH: {formatViDate(supply.expected_harvest_date)}
-                          </span>
-                        </div>
-                      </Link>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
+                      <div className="pt-2.5 border-t border-[#DFE7E2]/70 flex items-center justify-between gap-2 text-[12.5px]">
+                        <strong className="text-[#087F5B] tabular-nums">
+                          {formatKgValue(supply.available_quantity_kg)}
+                        </strong>
+                        <span className="text-[#52645C] tabular-nums">
+                          TH: {formatViDate(supply.expected_harvest_date)}
+                        </span>
+                      </div>
+                    </Link>
+                  )
+                })}
+              </div>
+            )}
           </section>
 
-          {/* Recent Agreements & Proposals Tabs */}
-          <section className="rounded-2xl bg-white border border-[#DFE7E2] overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#DFE7E2] flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
+          {/* Recent Agreements & Proposals */}
+          <section className="bg-white border border-[#DFE7E2] rounded-xl p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setActivityTab('agreements')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-[13.5px] font-semibold transition-colors cursor-pointer ${
                     activityTab === 'agreements'
                       ? 'bg-[#E6F3EB] text-[#063D2C]'
                       : 'text-[#52645C] hover:bg-[#F5F7F6]'
                   }`}
                 >
-                  Thỏa thuận gần đây ({recentAgreements.length})
+                  Thỏa thuận ({recentAgreements.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setActivityTab('proposals')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-[13.5px] font-semibold transition-colors cursor-pointer ${
                     activityTab === 'proposals'
                       ? 'bg-[#E6F3EB] text-[#063D2C]'
                       : 'text-[#52645C] hover:bg-[#F5F7F6]'
                   }`}
                 >
-                  Đề nghị gần đây ({recentProposals.length})
+                  Đề nghị ({recentProposals.length})
                 </button>
               </div>
               <Link
                 to={activityTab === 'agreements' ? '/buyer/agreements' : '/buyer/proposals'}
-                className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-[#087F5B] hover:text-[#063D2C]"
+                className="text-[13px] font-semibold text-[#087F5B] hover:underline"
               >
-                <span>Mở danh sách</span>
-                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                Xem tất cả →
               </Link>
             </div>
 
-            <div className="divide-y divide-[#DFE7E2]/80">
-              {loading ? (
-                <div className="p-5 space-y-3">
-                  <Skeleton className="h-14 rounded-xl" />
-                  <Skeleton className="h-14 rounded-xl" />
+            {loading && !dashboard ? (
+              <div className="space-y-2.5">
+                <Skeleton className="h-14 rounded-xl" />
+                <Skeleton className="h-14 rounded-xl" />
+              </div>
+            ) : activityTab === 'agreements' ? (
+              recentAgreements.length === 0 ? (
+                <div className="rounded-xl bg-[#F5F7F6] border border-[#DFE7E2] p-5 text-center text-[13.5px] text-[#52645C]">
+                  Chưa có thỏa thuận cam kết nào.
                 </div>
-              ) : activityTab === 'agreements' ? (
-                recentAgreements.length === 0 ? (
-                  <div className="p-8 text-center text-sm text-[#52645C]">
-                    Chưa có thỏa thuận cam kết nào. Khi nhà vườn chấp nhận đề nghị, thỏa thuận sẽ xuất hiện tại đây.
-                  </div>
-                ) : (
-                  recentAgreements.map((ag) => {
+              ) : (
+                <div className="space-y-2.5">
+                  {recentAgreements.map((ag) => {
                     const st = AGREEMENT_STATUS_DISPLAY[ag.status] ?? {
                       label: ag.status,
                       variant: 'default' as BadgeVariant,
@@ -532,19 +371,16 @@ export function BuyerPlaceholderPage() {
                       <Link
                         key={ag.id}
                         to={`/buyer/agreements?agreement_id=${ag.id}`}
-                        className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-[#F5F7F6]/70 transition-colors"
+                        className="rounded-xl border border-[#DFE7E2] hover:border-[#087F5B] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors"
                       >
                         <div className="min-w-0 space-y-0.5">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-semibold text-sm text-[#063D2C]">
-                              {ag.agreed_crop_name}
-                              {ag.agreed_variety ? ` · ${ag.agreed_variety}` : ''}
-                            </span>
-                            <span className="text-xs font-mono text-[#52645C]">{ag.code}</span>
+                          <div className="font-semibold text-[14px] text-[#063D2C] truncate">
+                            {ag.agreed_crop_name}
+                            {ag.agreed_variety ? ` · ${ag.agreed_variety}` : ''}
                           </div>
-                          <div className="text-xs text-[#52645C] tabular-nums">
-                            {formatKgValue(ag.agreed_quantity_kg)} · Nhận hàng:{' '}
-                            {formatViDate(ag.agreed_pickup_date)} · {ag.farmer_summary.farm_name}
+                          <div className="text-[12.5px] text-[#52645C] tabular-nums">
+                            {formatKgValue(ag.agreed_quantity_kg)} · Nhận {formatViDate(ag.agreed_pickup_date)} ·{' '}
+                            {ag.farmer_summary.farm_name}
                           </div>
                         </div>
                         <Badge variant={st.variant} size="sm">
@@ -552,14 +388,16 @@ export function BuyerPlaceholderPage() {
                         </Badge>
                       </Link>
                     )
-                  })
-                )
-              ) : recentProposals.length === 0 ? (
-                <div className="p-8 text-center text-sm text-[#52645C]">
-                  Bạn chưa gửi đề nghị thu mua nào.
+                  })}
                 </div>
-              ) : (
-                recentProposals.map((pr) => {
+              )
+            ) : recentProposals.length === 0 ? (
+              <div className="rounded-xl bg-[#F5F7F6] border border-[#DFE7E2] p-5 text-center text-[13.5px] text-[#52645C]">
+                Chưa có đề nghị hoặc báo giá nào.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {recentProposals.map((pr) => {
                   const st = PROPOSAL_STATUS_DISPLAY[pr.status] ?? {
                     label: pr.status,
                     variant: 'default' as BadgeVariant,
@@ -568,15 +406,15 @@ export function BuyerPlaceholderPage() {
                     <Link
                       key={pr.id}
                       to="/buyer/proposals"
-                      className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-[#F5F7F6]/70 transition-colors"
+                      className="rounded-xl border border-[#DFE7E2] hover:border-[#087F5B] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors"
                     >
                       <div className="min-w-0 space-y-0.5">
-                        <div className="font-semibold text-sm text-[#063D2C] truncate">
+                        <div className="font-semibold text-[14px] text-[#063D2C] truncate">
                           {pr.listing_summary?.crop_name || 'Tin nguồn cung'}
                           {pr.listing_summary?.variety ? ` · ${pr.listing_summary.variety}` : ''}
                         </div>
-                        <div className="text-xs text-[#52645C] tabular-nums">
-                          Đề nghị: {formatKgValue(pr.proposed_quantity_kg)} · Giá đề xuất: {pr.proposed_price} ·{' '}
+                        <div className="text-[12.5px] text-[#52645C] tabular-nums">
+                          {formatKgValue(pr.proposed_quantity_kg)} · {pr.proposed_price} ·{' '}
                           {formatViDateTime(pr.created_at)}
                         </div>
                       </div>
@@ -585,43 +423,36 @@ export function BuyerPlaceholderPage() {
                       </Badge>
                     </Link>
                   )
-                })
-              )}
-            </div>
+                })}
+              </div>
+            )}
           </section>
         </div>
 
-        {/* Right Column (4 cols): Action Required + Upcoming Pickups */}
-        <div className="xl:col-span-4 space-y-6">
-          {/* Việc cần xử lý */}
-          <section className="rounded-2xl bg-white border border-[#DFE7E2] p-5 space-y-3.5">
-            <div>
-              <h2 className="font-heading text-[16px] font-bold text-[#063D2C]">
-                Việc cần xử lý
-              </h2>
-              <p className="text-xs text-[#52645C] mt-0.5">
-                Các đầu việc ưu tiên trong quy trình thu mua của bạn.
-              </p>
-            </div>
+        {/* Right Column (5 cols): Việc cần quan tâm + Lịch nhận hàng sắp tới */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* Việc cần xử lý — matches Farmer's "Việc cần quan tâm" */}
+          <section className="bg-white border border-[#DFE7E2] rounded-xl p-5 space-y-3.5">
+            <h2 className="text-[18px] font-semibold text-[#063D2C]">Việc cần xử lý</h2>
 
             <div className="space-y-2.5">
               <Link
                 to="/buyer/agreements"
-                className="flex items-center justify-between gap-3 p-3 rounded-xl border border-[#DFE7E2] hover:border-[#087F5B] transition-colors"
+                className="flex items-center justify-between gap-3 rounded-xl bg-[#F5F7F6] border border-[#DFE7E2] hover:border-[#087F5B] p-3.5 transition-colors"
               >
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-[#172B24]">
-                    Thỏa thuận chờ tôi xác nhận
+                  <div className="text-[13.5px] font-semibold text-[#063D2C]">
+                    Thỏa thuận chờ xác nhận
                   </div>
-                  <div className="text-xs text-[#52645C]">
-                    Xác nhận để mở liên hệ có kiểm soát
+                  <div className="text-[12.5px] text-[#52645C] mt-0.5">
+                    Xác nhận 2 phía để mở liên hệ
                   </div>
                 </div>
                 <span
-                  className={`min-w-[30px] h-7 px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center tabular-nums ${
+                  className={`min-w-[30px] h-7 px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center tabular-nums shrink-0 ${
                     waitingMyConfirm > 0
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-[#F5F7F6] text-[#52645C]'
+                      ? 'bg-[#FEF3C7] text-[#B45309]'
+                      : 'bg-white border border-[#DFE7E2] text-[#52645C]'
                   }`}
                 >
                   {waitingMyConfirm}
@@ -630,21 +461,21 @@ export function BuyerPlaceholderPage() {
 
               <Link
                 to="/buyer/proposals"
-                className="flex items-center justify-between gap-3 p-3 rounded-xl border border-[#DFE7E2] hover:border-[#087F5B] transition-colors"
+                className="flex items-center justify-between gap-3 rounded-xl bg-[#F5F7F6] border border-[#DFE7E2] hover:border-[#087F5B] p-3.5 transition-colors"
               >
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-[#172B24]">
-                    Đề nghị chờ nhà vườn phản hồi
+                  <div className="text-[13.5px] font-semibold text-[#063D2C]">
+                    Đề nghị chờ phản hồi
                   </div>
-                  <div className="text-xs text-[#52645C]">
-                    Theo dõi hoặc rút đề nghị nếu thay đổi kế hoạch
+                  <div className="text-[12.5px] text-[#52645C] mt-0.5">
+                    Theo dõi đề nghị &amp; báo giá mới
                   </div>
                 </div>
                 <span
-                  className={`min-w-[30px] h-7 px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center tabular-nums ${
+                  className={`min-w-[30px] h-7 px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center tabular-nums shrink-0 ${
                     pendingProposalCount > 0
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-[#F5F7F6] text-[#52645C]'
+                      ? 'bg-[#FEF3C7] text-[#B45309]'
+                      : 'bg-white border border-[#DFE7E2] text-[#52645C]'
                   }`}
                 >
                   {pendingProposalCount}
@@ -653,17 +484,18 @@ export function BuyerPlaceholderPage() {
 
               <Link
                 to="/buyer/calendar"
-                className="flex items-center justify-between gap-3 p-3 rounded-xl border border-[#DFE7E2] hover:border-[#087F5B] transition-colors"
+                className="flex items-center justify-between gap-3 rounded-xl bg-[#F5F7F6] border border-[#DFE7E2] hover:border-[#087F5B] p-3.5 transition-colors"
               >
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-[#172B24]">
-                    Lịch nhận hàng 7 ngày tới
+                  <div className="text-[13.5px] font-semibold text-[#063D2C] inline-flex items-center gap-1.5">
+                    <CalendarClock className="w-4 h-4 text-[#087F5B]" aria-hidden="true" />
+                    <span>Lịch nhận hàng 7 ngày tới</span>
                   </div>
-                  <div className="text-xs text-[#52645C]">
-                    Chuẩn bị phương tiện và điểm tập kết
+                  <div className="text-[12.5px] text-[#52645C] mt-0.5">
+                    Mốc nhận hàng đã lên lịch
                   </div>
                 </div>
-                <span className="min-w-[30px] h-7 px-2 rounded-lg text-xs font-bold bg-[#E6F3EB] text-[#063D2C] inline-flex items-center justify-center tabular-nums">
+                <span className="min-w-[30px] h-7 px-2 rounded-lg text-xs font-bold bg-[#E6F3EB] text-[#063D2C] inline-flex items-center justify-center tabular-nums shrink-0">
                   {upcoming7d}
                 </span>
               </Link>
@@ -671,37 +503,35 @@ export function BuyerPlaceholderPage() {
           </section>
 
           {/* Lịch nhận hàng sắp tới */}
-          <section className="rounded-2xl bg-white border border-[#DFE7E2] overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#DFE7E2] flex items-center justify-between gap-2">
-              <h2 className="font-heading text-[16px] font-bold text-[#063D2C]">
-                Lịch nhận hàng sắp tới
-              </h2>
+          <section className="bg-white border border-[#DFE7E2] rounded-xl p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[18px] font-semibold text-[#063D2C]">Lịch nhận hàng sắp tới</h2>
               <Link
                 to="/buyer/calendar"
-                className="text-xs font-semibold text-[#087F5B] hover:text-[#063D2C]"
+                className="text-[13px] font-semibold text-[#087F5B] hover:underline shrink-0"
               >
-                Xem lịch tháng
+                Xem lịch →
               </Link>
             </div>
 
-            <div className="divide-y divide-[#DFE7E2]/80">
-              {loading ? (
-                <div className="p-4 space-y-2.5">
-                  <Skeleton className="h-14 rounded-xl" />
-                  <Skeleton className="h-14 rounded-xl" />
-                </div>
-              ) : upcomingPickups.length === 0 ? (
-                <div className="p-6 text-center text-xs text-[#52645C]">
-                  Chưa có mốc nhận hàng sắp tới từ thỏa thuận cam kết.
-                </div>
-              ) : (
-                upcomingPickups.map((item) => {
+            {loading && !dashboard ? (
+              <div className="space-y-2.5">
+                <Skeleton className="h-14 rounded-xl" />
+                <Skeleton className="h-14 rounded-xl" />
+              </div>
+            ) : upcomingPickups.length === 0 ? (
+              <div className="rounded-xl bg-[#F5F7F6] border border-[#DFE7E2] p-5 text-center text-[13px] text-[#52645C]">
+                Chưa có mốc nhận hàng sắp tới.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {upcomingPickups.map((item) => {
                   const isConfirmed = item.status === 'CONFIRMED'
                   return (
                     <Link
                       key={item.id}
                       to="/buyer/calendar"
-                      className="px-5 py-3.5 block hover:bg-[#F5F7F6]/70 transition-colors space-y-1"
+                      className="block rounded-xl bg-[#F5F7F6] border border-[#DFE7E2] hover:border-[#087F5B] p-3.5 transition-colors space-y-1"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-[#087F5B] tabular-nums">
@@ -711,17 +541,17 @@ export function BuyerPlaceholderPage() {
                           {isConfirmed ? 'Đã xác nhận' : 'Dự kiến'}
                         </Badge>
                       </div>
-                      <div className="text-sm font-semibold text-[#063D2C] truncate">
+                      <div className="text-[14px] font-semibold text-[#063D2C] truncate">
                         {item.agreed_crop_name} · {formatKgValue(item.agreed_quantity_kg)}
                       </div>
-                      <div className="text-xs text-[#52645C] truncate">
-                        {item.listing_summary?.location?.province_name || 'Nam Bộ'} · {item.code}
+                      <div className="text-[12.5px] text-[#52645C] truncate">
+                        {item.listing_summary?.location?.province_name || 'Nam Bộ'}
                       </div>
                     </Link>
                   )
-                })
-              )}
-            </div>
+                })}
+              </div>
+            )}
           </section>
         </div>
       </div>

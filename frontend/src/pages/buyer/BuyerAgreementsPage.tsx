@@ -493,21 +493,20 @@ export function BuyerAgreementsPage() {
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#DFE7E2] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
           <h1 className="font-heading text-[28px] sm:text-[30px] font-bold text-[#063D2C] tracking-tight leading-tight">
-            Thỏa thuận &amp; Kết nối nhà vườn
+            Thỏa thuận cam kết
           </h1>
-          <p className="text-sm text-[#52645C] mt-1">
-            Xác nhận thỏa thuận hai chiều, theo dõi khối lượng giữ chỗ/cam kết và mở thông tin liên
-            hệ trực tiếp của nhà vườn sau khi cả hai bên xác nhận.
+          <p className="text-[14px] text-[#52645C] mt-1">
+            Xác nhận thỏa thuận hai phía, theo dõi sản lượng cam kết và mở liên hệ nhà vườn.
           </p>
         </div>
 
         <PortalRefreshButton
           onClick={() => void Promise.all([fetchAgreements(statusFilter, agreementsPage), loadAgreementKpi()])}
           loading={loading}
-          className="self-start sm:self-center"
+          className="self-start sm:self-end"
         />
       </div>
 
@@ -538,22 +537,6 @@ export function BuyerAgreementsPage() {
           icon={<Package className="w-5 h-5" />}
           loading={!kpiLoaded}
         />
-      </div>
-
-      <div className="rounded-2xl bg-white border border-[#DFE7E2] px-4 py-3 grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-        {[
-          { step: '01', text: 'Nhà vườn chấp nhận đề nghị' },
-          { step: '02', text: 'Hai bên cùng xác nhận thỏa thuận' },
-          { step: '03', text: 'Mở liên hệ nhà vườn có kiểm soát' },
-          { step: '04', text: 'Xác nhận hoàn tất 2 phía' },
-        ].map((item) => (
-          <div key={item.step} className="flex items-center gap-2 text-[#172B24]">
-            <span className="w-6 h-6 rounded-lg bg-[#E6F3EB] text-[#087F5B] font-bold inline-flex items-center justify-center shrink-0">
-              {item.step}
-            </span>
-            <span className="font-medium leading-snug">{item.text}</span>
-          </div>
-        ))}
       </div>
 
       {/* Feedback Banner */}
@@ -710,9 +693,6 @@ export function BuyerAgreementsPage() {
                     </Badge>
                     <span className="font-medium leading-snug">{turnCue.text}</span>
                   </div>
-                  <span className="text-[11px] font-mono font-semibold opacity-85 shrink-0">
-                    {agreement.code}
-                  </span>
                 </div>
 
                 <CardContent className="p-4 sm:p-5 space-y-3.5">
@@ -742,12 +722,6 @@ export function BuyerAgreementsPage() {
                               </span>
                             )}
                           </span>
-                          {listing?.code && (
-                            <span className="inline-flex items-center gap-1 text-slate-500 font-mono">
-                              <Package className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
-                              <span>Tin {listing.code}</span>
-                            </span>
-                          )}
                         </div>
                       </div>
                     </div>
@@ -1039,9 +1013,6 @@ export function BuyerAgreementsPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--color-border-subtle)]">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-mono font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                    {detailAgreement.code}
-                  </span>
                   <span className="font-heading font-bold text-base text-[var(--color-text-primary)]">
                     {[detailAgreement.agreed_crop_name, detailAgreement.agreed_variety]
                       .filter(Boolean)
@@ -1241,7 +1212,7 @@ export function BuyerAgreementsPage() {
         {confirmTarget && (
           <div className="space-y-4 text-sm">
             <p className="text-[var(--color-text-secondary)] leading-relaxed">
-              Xác nhận thỏa thuận <strong>{confirmTarget.code}</strong> thu mua{' '}
+              Xác nhận thỏa thuận thu mua{' '}
               <strong>{formatKgValue(confirmTarget.agreed_quantity_kg)}</strong>{' '}
               {confirmTarget.agreed_crop_name}
               {confirmTarget.agreed_variety ? ` (${confirmTarget.agreed_variety})` : ''} với mức giá{' '}
@@ -1292,7 +1263,7 @@ export function BuyerAgreementsPage() {
         {completeTarget && (
           <div className="space-y-4 text-sm">
             <p className="text-[var(--color-text-secondary)] leading-relaxed">
-              Xác nhận đã hoàn tất giao nhận cho thỏa thuận <strong>{completeTarget.code}</strong> (
+              Xác nhận đã hoàn tất giao nhận cho thỏa thuận (
               <strong>{formatKgValue(completeTarget.agreed_quantity_kg)}</strong>{' '}
               {[completeTarget.agreed_crop_name, completeTarget.agreed_variety]
                 .filter(Boolean)
@@ -1343,7 +1314,7 @@ export function BuyerAgreementsPage() {
         {cancelTarget && (
           <form onSubmit={handleSubmitCancel} className="space-y-4 text-sm">
             <p className="text-[var(--color-text-secondary)] leading-relaxed">
-              Hủy thỏa thuận <strong>{cancelTarget.code}</strong> (
+              Hủy thỏa thuận này (
               {formatKgValue(cancelTarget.agreed_quantity_kg)}). Hệ thống sẽ giải phóng khối lượng
               đang giữ chỗ trở lại phần khả dụng của tin nguồn cung.
             </p>
@@ -1411,7 +1382,7 @@ export function BuyerAgreementsPage() {
                   {contactTarget.farmer_summary.farm_name}
                 </div>
                 <div className="text-xs text-[var(--color-text-muted)]">
-                  Thỏa thuận {contactTarget.code} · {contactTarget.agreed_crop_name} (
+                  Thỏa thuận · {contactTarget.agreed_crop_name} (
                   {formatKgValue(contactTarget.agreed_quantity_kg)})
                 </div>
               </div>
