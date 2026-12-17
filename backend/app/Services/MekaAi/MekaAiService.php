@@ -216,16 +216,44 @@ class MekaAiService
         );
         $buyerContext = AgronomyContextHelper::buildBuyerProcurementContext(
             $user,
-            $data['buyer_demand_id'] ?? $data['buyerDemandId'] ?? null
+            $data['buyer_demand_id'] ?? $data['buyerDemandId'] ?? null,
+            $question
         );
         $personalContextCombined = trim($workspaceContextBlock . "\n" . $farmerContext . "\n" . $buyerContext);
 
-        $ragResult = MekaRagRetriever::retrieve($cropName, $question, $categoryKey, [
-            'history' => $rawHistory,
-            'hasImage' => $imageDataUrl !== null,
-            'hasWorkspaceContext' => $workspaceContext !== null,
-            'personalContextText' => $personalContextCombined,
-        ]);
+        $hasImage = $imageDataUrl !== null;
+        $questionAsciiForMarket = VietnamAgronomyLexicon::normalizeAscii($question);
+        $isBuyerProcurement = ! $hasImage
+            && $buyerContext !== ''
+            && ! MekaRagRetriever::isMarketPriceQuery($questionAsciiForMarket)
+            && AgronomyContextHelper::isBuyerProcurementQuery($user, $question);
+
+        if ($isBuyerProcurement) {
+            // Buyer Procurement Mode (General AI + Live Business Context, 0 Farmer Agronomy RAG):
+            // Never mix crop-cultivation PDFs or care/prevention blocks when a Buyer asks to source/count supplies.
+            $ragResult = [
+                'usedRag' => false,
+                'isPersonalLookup' => true,
+                'isMarketPriceQuery' => false,
+                'coverageGap' => false,
+                'coverageGapNote' => '',
+                'pesticideSafetyGuard' => false,
+                'coverageTier' => 'tier3_general',
+                'evidenceItems' => [],
+                'groundingText' => '',
+                'resolvedCropName' => $cropName,
+                'sources' => [],
+                'matchedMySqlCrop' => null,
+            ];
+        } else {
+            $ragResult = MekaRagRetriever::retrieve($cropName, $question, $categoryKey, [
+                'history' => $rawHistory,
+                'hasImage' => $hasImage,
+                'hasWorkspaceContext' => $workspaceContext !== null,
+                'personalContextText' => $personalContextCombined,
+            ]);
+        }
+
         $usedRag = (bool) ($ragResult['usedRag'] ?? false);
         $isPersonalLookup = (bool) ($ragResult['isPersonalLookup'] ?? false);
         $isMarketPriceQuery = (bool) ($ragResult['isMarketPriceQuery'] ?? false);
@@ -234,7 +262,6 @@ class MekaAiService
         $pesticideSafetyGuard = (bool) ($ragResult['pesticideSafetyGuard'] ?? false);
         $coverageTier = (string) ($ragResult['coverageTier'] ?? ($usedRag ? 'tier1_verified' : 'tier3_general'));
         $evidenceItems = is_array($ragResult['evidenceItems'] ?? null) ? $ragResult['evidenceItems'] : [];
-        $hasImage = $imageDataUrl !== null;
 
         // GĐ8.6a Market Price Guard: deterministic 0-RAG, 0-source, 0-quota truthful reply so Meka AI
         // never fabricates realtime farmgate/trader prices or leaks unrelated cultivation PDFs.
@@ -328,6 +355,16 @@ class MekaAiService
                 $userProfileSection,
                 $documentsSection,
                 $coverageGuardBlock,
+                $attachmentContext,
+                $historyContext,
+                $question
+            );
+        } elseif ($isBuyerProcurement && $userProfileSection !== '') {
+            // Buyer Procurement Assistant Mode: live Business Context only, zero cultivation RAG / care sections
+            $userPrompt = sprintf(
+                "Chế độ hội thoại: Trợ lý hỗ trợ thu mua cho Thương nhân trên MEKAGREEN.%s%s%s%s\n\nTin nhắn mới của thương nhân: %s\n\nYêu cầu bắt buộc:\n1. Trả lời trực diện nhu cầu thu mua/tra cứu nguồn cung dựa CHÍNH XÁC trên dữ liệu trong <user_profile> (số lượng tin theo tỉnh, danh sách tin khớp nông sản/khu vực, khối lượng khả dụng, ngày thu hoạch dự kiến, tiêu chuẩn canh tác và giá tham khảo nhà vườn ghi nếu có).\n2. Nếu dữ liệu cho thấy có 0 tin phù hợp, nói rõ hiện chưa có tin đang mở phù hợp và gợi ý đăng nhu cầu tại mục Nhu cầu thu mua (/buyer/demands) hoặc xem thêm ở Khám phá nguồn cung (/buyer/supply).\n3. TUYỆT ĐỐI KHÔNG đưa hướng dẫn kỹ thuật trồng trọt/chăm sóc cây, KHÔNG bịa thêm tin nguồn cung hay giá thị trường, KHÔNG hiển thị mã kỹ thuật (HL-/BD-/PA-), KHÔNG gắn [E#] hay nguồn tài liệu nông học, KHÔNG tiết lộ SĐT/Zalo/GPS nhà vườn.\n4. Trả về JSON với domain=\"general\", includeReferences=false, observedContext=[], careRecommendations=[], preventionMeasures=[], safetyDisclaimer=\"\".",
+                $styleHint,
+                $userProfileSection,
                 $attachmentContext,
                 $historyContext,
                 $question

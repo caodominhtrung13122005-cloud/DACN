@@ -442,6 +442,87 @@ class AgronomyContextHelper
     }
 
     /**
+     * Canonical Southern Vietnam provinces (post-merger 8 provinces/cities) + common aliases
+     * used to match Buyer procurement queries against live HarvestListing locations.
+     *
+     * @var array<string, array<int, string>>
+     */
+    private const BUYER_PROVINCE_ALIASES = [
+        'Hồ Chí Minh' => ['tp hcm', 'tphcm', 'tp.hcm', 'ho chi minh', 'sai gon', 'binh duong', 'ba ria', 'vung tau'],
+        'Đồng Nai' => ['dong nai', 'binh phuoc'],
+        'Tây Ninh' => ['tay ninh', 'long an'],
+        'Đồng Tháp' => ['dong thap', 'tien giang'],
+        'Vĩnh Long' => ['vinh long', 'ben tre', 'tra vinh'],
+        'Cần Thơ' => ['can tho', 'hau giang', 'soc trang'],
+        'An Giang' => ['an giang', 'kien giang'],
+        'Cà Mau' => ['ca mau', 'bac lieu'],
+    ];
+
+    /**
+     * Detect whether an authenticated Buyer is asking a procurement / sourcing / supply-lookup question
+     * (e.g. "Tôi cần mua thanh long", "Đồng Nai hiện tại có bao nhiêu nguồn tin") that should be
+     * answered strictly from live MEKAGREEN Business Context instead of Farmer Agronomy RAG.
+     */
+    public static function isBuyerProcurementQuery(?User $user, string $question): bool
+    {
+        if (! $user || ! $user->isBuyer()) {
+            return false;
+        }
+        if (isset($user->status) && $user->status !== '' && $user->status !== 'ACTIVE') {
+            return false;
+        }
+
+        $trimmed = trim($question);
+        if ($trimmed === '') {
+            return false;
+        }
+
+        $ascii = self::normalizeAscii($trimmed);
+
+        // If Buyer explicitly asks technical cultivation / disease / soil / salinity questions, let Agronomy RAG handle it.
+        $technicalCultivationCues = [
+            'ky thuat trong', 'cach trong', 'ky thuat cham soc', 'cham soc cay',
+            'sau benh', 'benh hai', 'sau hai', 'phan bon', 'bon phan',
+            'do man', 'han man', 'xam nhap man', 'nuoc tuoi', 'tuoi nuoc',
+            'dat phen', 'dat chua', 'ph dat', 'ngap ung', 'thoat nuoc',
+            'cat tia', 'tia canh', 'xu ly ra hoa', 'chong den', 'xiet nuoc', 'siet nuoc',
+            'xi mu', 'vang la', 'chay la', 'than thu', 'dom nau', 'thoi re', 'rung trai',
+            'thuoc bvtv', 'hoat chat', 'quy trinh canh tac', 'mat do trong', 'awd',
+        ];
+        if (self::containsAnyPhrase($ascii, $technicalCultivationCues)) {
+            return false;
+        }
+
+        // Direct procurement, sourcing, supply-count, or Buyer portal workflow cues
+        $procurementCues = [
+            'can mua', 'muon mua', 'tim mua', 'thu mua', 'nhap hang', 'lay hang',
+            'mua si', 'mua tai vuon', 'mua o dau', 'mua so luong', 'dat mua', 'gom hang',
+            'nguon cung', 'nguon tin', 'tin nguon cung', 'tin ban', 'tin nao',
+            'bao nhieu tin', 'may tin', 'so tin', 'co tin nao', 'co nguon nao',
+            'nhu cau thu mua', 'de nghi thu mua', 'bao gia', 'thoa thuan',
+            'dang mo ket noi', 'san luong kha dung', 'tim nha vuon', 'tim vuon',
+            'ket noi nha vuon', 'doi tac nha vuon', 'lich nhan hang',
+        ];
+        if (self::containsAnyPhrase($ascii, $procurementCues)) {
+            return true;
+        }
+
+        // Province mentioned alongside availability / count cues (e.g. "đồng nai có bao nhiêu ...", "vĩnh long có nguồn nào không")
+        $matchedProvince = self::detectProvinceInAscii($ascii);
+        if ($matchedProvince !== null) {
+            $availabilityCues = [
+                'bao nhieu', 'may ', 'co gi', 'co nong san', 'co vuon', 'co hang',
+                'hien tai co', 'dang mo', 'danh sach', 'thong ke', 'nguon', 'tin', 'mua',
+            ];
+            if (self::containsAnyPhrase($ascii, $availabilityCues)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Build non-sensitive procurement context for an ACTIVE authenticated Buyer (read-only).
      * Strictly verifies ownership on selectedDemandId, surfaces only publicly approved
      * HarvestListings with available_quantity_kg > 0, and NEVER exposes Farmer phone, Zalo,
@@ -449,7 +530,8 @@ class AgronomyContextHelper
      */
     public static function buildBuyerProcurementContext(
         ?User $user,
-        mixed $selectedDemandId = null
+        mixed $selectedDemandId = null,
+        string $question = ''
     ): string {
         if (! $user || ! $user->isBuyer()) {
             return '';
@@ -523,19 +605,8 @@ class AgronomyContextHelper
                 $lines[] = '- Nhu cầu thu mua đang mở: Chưa có nhu cầu đang mở trên hệ thống.';
             }
 
-            // Suggest up to 5 publicly approved, available HarvestListings (strictly publicVisible, zero private GPS/contact)
-            $cropHints = [];
-            if ($selectedDemand !== null && ! empty($selectedDemand->crop_name)) {
-                $cropHints[] = mb_strtolower(trim((string) $selectedDemand->crop_name));
-            }
-            foreach ($openDemands as $d) {
-                if (! empty($d->crop_name)) {
-                    $cropHints[] = mb_strtolower(trim((string) $d->crop_name));
-                }
-            }
-            $cropHints = array_values(array_unique(array_filter($cropHints)));
-
-            $suppliesQuery = HarvestListing::query()
+            // Load publicly approved, currently available HarvestListings (strictly publicVisible, zero private GPS/contact)
+            $allOpenSupplies = HarvestListing::query()
                 ->publicVisible()
                 ->where('available_quantity_kg', '>', 0)
                 ->whereIn('status', [
@@ -547,63 +618,253 @@ class AgronomyContextHelper
                     'cropSeason.productionArea.commune.parent',
                 ])
                 ->orderBy('expected_harvest_date', 'asc')
-                ->orderByDesc('id');
+                ->orderByDesc('id')
+                ->get();
 
-            $matchedSupplies = collect();
-            if (count($cropHints) > 0) {
-                $matchedSupplies = (clone $suppliesQuery)
-                    ->whereHas('cropSeason', function ($q) use ($cropHints) {
-                        $q->where(function ($sub) use ($cropHints) {
-                            foreach ($cropHints as $hint) {
-                                $like = '%' . addcslashes($hint, '\\%_') . '%';
-                                $sub->orWhereRaw('LOWER(crop_name) LIKE ?', [$like]);
-                            }
-                        });
-                    })
-                    ->limit(5)
-                    ->get();
+            $totalOpenCount = $allOpenSupplies->count();
+            $totalOpenKg = (float) $allOpenSupplies->sum(fn (HarvestListing $l) => (float) $l->available_quantity_kg);
+
+            // Live province-level aggregation so Buyer questions like "Đồng Nai có bao nhiêu nguồn tin" are 100% exact
+            $provinceStats = [];
+            foreach ($allOpenSupplies as $listing) {
+                $provName = trim((string) ($listing->cropSeason?->productionArea?->commune?->parent?->name ?? 'Khác'));
+                if ($provName === '') {
+                    $provName = 'Khác';
+                }
+                if (! isset($provinceStats[$provName])) {
+                    $provinceStats[$provName] = ['count' => 0, 'kg' => 0.0, 'crops' => []];
+                }
+                $provinceStats[$provName]['count']++;
+                $provinceStats[$provName]['kg'] += (float) $listing->available_quantity_kg;
+                $cName = trim((string) ($listing->cropSeason?->crop_name ?? ''));
+                if ($cName !== '') {
+                    $provinceStats[$provName]['crops'][$cName] = true;
+                }
             }
+            uasort($provinceStats, static fn (array $a, array $b): int => $b['count'] <=> $a['count']);
 
-            if ($matchedSupplies->isEmpty()) {
-                $matchedSupplies = $suppliesQuery->limit(5)->get();
-            }
+            $lines[] = sprintf(
+                '- Tổng quan nguồn cung đã kiểm duyệt đang mở trên MEKAGREEN: %d tin (tổng khả dụng %s kg).',
+                $totalOpenCount,
+                number_format($totalOpenKg, 0, ',', '.')
+            );
 
-            if ($matchedSupplies->isNotEmpty()) {
-                $lines[] = '- Một số tin nguồn cung đã kiểm duyệt đang mở kết nối trên MEKAGREEN (tham khảo, chỉ đọc, không chứa SĐT/Zalo/GPS):';
-                foreach ($matchedSupplies as $listing) {
-                    $season = $listing->cropSeason;
-                    $area = $season?->productionArea;
-                    $loc = implode(', ', array_filter([
-                        $area?->commune?->name,
-                        $area?->commune?->parent?->name,
-                    ]));
-                    $std = ! empty($area?->farming_standard) ? " | Tiêu chuẩn: {$area->farming_standard}" : '';
-                    $harvestDate = $listing->expected_harvest_date?->format('d/m/Y') ?: 'Chưa rõ';
-                    $avail = number_format((float) $listing->available_quantity_kg, 0, ',', '.');
-                    $variety = ! empty($season?->variety) ? " ({$season->variety})" : '';
-                    $refPrice = ! empty($listing->reference_price)
-                        ? ' | Giá tham khảo nhà vườn ghi: ' . self::truncateText((string) $listing->reference_price, 60)
-                        : '';
-                    $lines[] = sprintf(
-                        '  * [%s] %s%s — Còn khả dụng: %s kg | Thu hoạch dự kiến: %s | Địa bàn: %s%s%s',
-                        $listing->code,
-                        $season?->crop_name ?: 'Nông sản',
-                        $variety,
-                        $avail,
-                        $harvestDate,
-                        $loc !== '' ? $loc : 'Nam Bộ',
-                        $std,
-                        $refPrice
+            if (count($provinceStats) > 0) {
+                $provSummaries = [];
+                foreach ($provinceStats as $provName => $stat) {
+                    $cropList = implode(', ', array_slice(array_keys($stat['crops']), 0, 5));
+                    $provSummaries[] = sprintf(
+                        '%s: %d tin (%s kg%s)',
+                        $provName,
+                        $stat['count'],
+                        number_format($stat['kg'], 0, ',', '.'),
+                        $cropList !== '' ? '; gồm ' . $cropList : ''
                     );
+                }
+                $lines[] = '- Phân bố tin nguồn cung đang mở theo tỉnh/thành: ' . implode(' | ', $provSummaries);
+            }
+
+            // Detect province & crop directly from the Buyer's current question for exact DB filtering
+            $questionAscii = self::normalizeAscii($question);
+            $questionProvince = $questionAscii !== '' ? self::detectProvinceInAscii($questionAscii) : null;
+            $questionCrop = $questionAscii !== '' ? self::detectCropInBuyerQuestion($questionAscii, $allOpenSupplies) : null;
+
+            if ($questionProvince !== null || $questionCrop !== null) {
+                $filteredSupplies = $allOpenSupplies->filter(function (HarvestListing $listing) use ($questionProvince, $questionCrop): bool {
+                    $provName = (string) ($listing->cropSeason?->productionArea?->commune?->parent?->name ?? '');
+                    $cropName = (string) ($listing->cropSeason?->crop_name ?? '');
+                    $variety = (string) ($listing->cropSeason?->variety ?? '');
+
+                    if ($questionProvince !== null) {
+                        $provAscii = self::normalizeAscii($provName);
+                        $targetProvAscii = self::normalizeAscii($questionProvince);
+                        if (! str_contains($provAscii, $targetProvAscii)) {
+                            return false;
+                        }
+                    }
+
+                    if ($questionCrop !== null) {
+                        $haystack = self::normalizeAscii($cropName . ' ' . $variety);
+                        $targetCropAscii = self::normalizeAscii($questionCrop);
+                        if (! str_contains($haystack, $targetCropAscii)) {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                })->values();
+
+                $filterLabelParts = array_filter([
+                    $questionCrop !== null ? "nông sản \"{$questionCrop}\"" : null,
+                    $questionProvince !== null ? "khu vực \"{$questionProvince}\"" : null,
+                ]);
+                $filterLabel = implode(' tại ', $filterLabelParts);
+                $filteredKg = (float) $filteredSupplies->sum(fn (HarvestListing $l) => (float) $l->available_quantity_kg);
+
+                if ($filteredSupplies->isNotEmpty()) {
+                    $lines[] = sprintf(
+                        '- Kết quả lọc trực tiếp từ dữ liệu MEKAGREEN cho %s: %d tin nguồn cung đang mở (tổng khả dụng %s kg, hiển thị tối đa 8 tin sớm nhất):',
+                        $filterLabel,
+                        $filteredSupplies->count(),
+                        number_format($filteredKg, 0, ',', '.')
+                    );
+                    foreach ($filteredSupplies->take(8) as $listing) {
+                        $lines[] = '  * ' . self::formatPublicSupplyLine($listing);
+                    }
+                } else {
+                    $lines[] = sprintf(
+                        '- Kết quả lọc trực tiếp từ dữ liệu MEKAGREEN cho %s: Hiện có 0 tin nguồn cung đang mở phù hợp.',
+                        $filterLabel
+                    );
+                }
+            } else {
+                // Default overview suggestions based on Buyer's open demands (or top 5 soonest open supplies)
+                $cropHints = [];
+                if ($selectedDemand !== null && ! empty($selectedDemand->crop_name)) {
+                    $cropHints[] = self::normalizeAscii((string) $selectedDemand->crop_name);
+                }
+                foreach ($openDemands as $d) {
+                    if (! empty($d->crop_name)) {
+                        $cropHints[] = self::normalizeAscii((string) $d->crop_name);
+                    }
+                }
+                $cropHints = array_values(array_unique(array_filter($cropHints)));
+
+                $matchedSupplies = collect();
+                if (count($cropHints) > 0) {
+                    $matchedSupplies = $allOpenSupplies->filter(function (HarvestListing $listing) use ($cropHints): bool {
+                        $cAscii = self::normalizeAscii((string) ($listing->cropSeason?->crop_name ?? ''));
+                        foreach ($cropHints as $hint) {
+                            if ($hint !== '' && str_contains($cAscii, $hint)) {
+                                return true;
+                            }
+                        }
+
+                        return false;
+                    })->take(5)->values();
+                }
+
+                if ($matchedSupplies->isEmpty()) {
+                    $matchedSupplies = $allOpenSupplies->take(5)->values();
+                }
+
+                if ($matchedSupplies->isNotEmpty()) {
+                    $lines[] = '- Một số tin nguồn cung đã kiểm duyệt đang mở kết nối trên MEKAGREEN (tham khảo, chỉ đọc, không chứa SĐT/Zalo/GPS):';
+                    foreach ($matchedSupplies as $listing) {
+                        $lines[] = '  * ' . self::formatPublicSupplyLine($listing);
+                    }
                 }
             }
 
-            $lines[] = '- Lưu ý nguyên tắc: Chỉ tư vấn tham khảo dựa trên dữ liệu công khai đã duyệt; không bịa giá thị trường, không tiết lộ SĐT/Zalo/GPS riêng tư của nhà vườn và không tự gửi đề nghị hay xác nhận thỏa thuận.';
+            $lines[] = '- Lưu ý nguyên tắc: Chỉ tư vấn tham khảo dựa trên dữ liệu công khai đã duyệt; không bịa giá thị trường, không hiển thị mã tin kỹ thuật (HL-/BD-/PA-), không tiết lộ SĐT/Zalo/GPS riêng tư của nhà vườn và không tự gửi đề nghị hay xác nhận thỏa thuận.';
 
             return "\n\nHồ sơ & Ngữ cảnh thu mua thực tế của thương nhân đang đăng nhập (chỉ đọc, đã ẩn toàn bộ thông tin liên hệ và tọa độ GPS riêng tư của nhà vườn):\n" . implode("\n", $lines);
         } catch (Throwable) {
             return '';
         }
+    }
+
+    private static function formatPublicSupplyLine(HarvestListing $listing): string
+    {
+        $season = $listing->cropSeason;
+        $area = $season?->productionArea;
+        $loc = implode(', ', array_filter([
+            $area?->commune?->name,
+            $area?->commune?->parent?->name,
+        ]));
+        $std = ! empty($area?->farming_standard) ? " | Tiêu chuẩn: {$area->farming_standard}" : '';
+        $harvestDate = $listing->expected_harvest_date?->format('d/m/Y') ?: 'Chưa rõ';
+        $avail = number_format((float) $listing->available_quantity_kg, 0, ',', '.');
+        $variety = ! empty($season?->variety) ? " ({$season->variety})" : '';
+        $refPrice = ! empty($listing->reference_price)
+            ? ' | Giá tham khảo nhà vườn ghi: ' . self::truncateText((string) $listing->reference_price, 60)
+            : '';
+
+        return sprintf(
+            '%s%s — Còn khả dụng: %s kg | Thu hoạch dự kiến: %s | Địa bàn: %s%s%s',
+            $season?->crop_name ?: 'Nông sản',
+            $variety,
+            $avail,
+            $harvestDate,
+            $loc !== '' ? $loc : 'Nam Bộ',
+            $std,
+            $refPrice
+        );
+    }
+
+    private static function detectProvinceInAscii(string $ascii): ?string
+    {
+        foreach (self::BUYER_PROVINCE_ALIASES as $canonical => $aliases) {
+            foreach ($aliases as $alias) {
+                if (str_contains($ascii, $alias)) {
+                    return $canonical;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param \Illuminate\Support\Collection<int, HarvestListing> $openSupplies
+     */
+    private static function detectCropInBuyerQuestion(string $questionAscii, $openSupplies): ?string
+    {
+        $candidateNames = [];
+        foreach ($openSupplies as $listing) {
+            $name = trim((string) ($listing->cropSeason?->crop_name ?? ''));
+            if ($name !== '') {
+                $candidateNames[$name] = self::normalizeAscii($name);
+            }
+        }
+
+        // Also check common Southern Vietnam crops so 0-match queries (e.g. "tôi cần mua măng cụt") report exact 0 count
+        $fallbackCrops = [
+            'Thanh long', 'Sầu riêng', 'Xoài', 'Bưởi da xanh', 'Bưởi', 'Cam sành', 'Cam',
+            'Chôm chôm', 'Mít Thái', 'Mít', 'Nhãn', 'Dừa xiêm', 'Dừa', 'Lúa nước', 'Lúa',
+            'Măng cụt', 'Mận', 'Ổi', 'Vú sữa', 'Sapoche', 'Chuối', 'Chanh', 'Quýt', 'Khóm', 'Dứa',
+        ];
+        foreach ($fallbackCrops as $name) {
+            if (! isset($candidateNames[$name])) {
+                $candidateNames[$name] = self::normalizeAscii($name);
+            }
+        }
+
+        // Match longest crop name first ("bưởi da xanh" before "bưởi", "lúa nước" before "lúa")
+        uasort($candidateNames, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+
+        foreach ($candidateNames as $originalName => $normalizedName) {
+            if ($normalizedName === '') {
+                continue;
+            }
+            if (preg_match('/(?<![a-z0-9])' . preg_quote($normalizedName, '/') . '(?![a-z0-9])/', $questionAscii) === 1) {
+                return $originalName;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array<int, string> $phrases
+     */
+    private static function containsAnyPhrase(string $haystackAscii, array $phrases): bool
+    {
+        foreach ($phrases as $phrase) {
+            if ($phrase !== '' && str_contains($haystackAscii, $phrase)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function normalizeAscii(string $value): string
+    {
+        $lower = mb_strtolower(trim($value));
+        $ascii = Str::ascii($lower);
+
+        return preg_replace('/\s+/', ' ', $ascii) ?: '';
     }
 
     private static function formatDemandSummaryLine(BuyerDemand $demand): string
@@ -622,8 +883,7 @@ class AgronomyContextHelper
             : '';
 
         return sprintf(
-            '[%s] %s — %s%s | Cần: %s kg | Thời gian: %s | Khu vực: %s%s',
-            $demand->code,
+            '%s — %s%s | Cần: %s kg | Thời gian: %s | Khu vực: %s%s',
             self::truncateText((string) $demand->title, 90),
             $demand->crop_name,
             $variety,
