@@ -468,4 +468,74 @@ class PublicMapApiTest extends TestCase
         $this->assertStringNotContainsString($farmer->full_name, $raw);
         $this->assertStringNotContainsString('10.456789', $raw);
     }
+
+    public function test_communes_cluster_data_returns_verified_administrative_centroids_only_and_never_leaks_farmer_gps(): void
+    {
+        // Save original centroid for commune 28405 (Xã Mỹ Đức Tây, tỉnh Đồng Tháp) and restore after test
+        $origCentroid = DB::table('administrative_units')
+            ->where('code', '28405')
+            ->first(['centroid_latitude', 'centroid_longitude']);
+
+        try {
+            $farmer = $this->createFarmer();
+            $area = $this->createArea($farmer, [
+                'commune_code' => '28405',
+                'is_stats_public' => true,
+                'exact_latitude' => '10.3712345',
+                'exact_longitude' => '105.9212345',
+            ]);
+            $season = $this->createSeason($area, [
+                'crop_id' => null,
+                'crop_name' => 'Xoài Cát Commune QA',
+                'variety' => 'Hòa Lộc',
+                'category' => 'fruit',
+                'is_stats_public' => true,
+            ]);
+            $this->createListing($farmer, $season, [
+                'expected_quantity_kg' => '3200.00',
+                'expected_harvest_date' => '2027-02-10',
+                'moderation_status' => HarvestListing::MODERATION_APPROVED,
+                'published_at' => now(),
+                'is_public_map_consented' => true,
+            ]);
+
+            // 1. When administrative centroid is NULL, commune MUST be omitted from data.communes (never fabricated, still in data.provinces)
+            DB::table('administrative_units')->where('code', '28405')->update([
+                'centroid_latitude' => null,
+                'centroid_longitude' => null,
+            ]);
+            $resNull = $this->getJson('/api/public/map/stats?province_code=82&crop_name=' . urlencode('Xoài Cát Commune QA'));
+            $resNull->assertStatus(200)
+                ->assertJsonCount(1, 'data.provinces')
+                ->assertJsonCount(0, 'data.communes');
+
+            // 2. When verified administrative centroid exists inside province bounds, data.communes returns the administrative center ONLY
+            DB::table('administrative_units')->where('code', '28405')->update([
+                'centroid_latitude' => 10.3555000,
+                'centroid_longitude' => 105.9666000,
+            ]);
+            $resVerified = $this->getJson('/api/public/map/stats?province_code=82&crop_name=' . urlencode('Xoài Cát Commune QA'));
+            $resVerified->assertStatus(200)
+                ->assertJsonCount(1, 'data.provinces')
+                ->assertJsonCount(1, 'data.communes')
+                ->assertJsonPath('data.communes.0.commune_code', '28405')
+                ->assertJsonPath('data.communes.0.province_code', '82')
+                ->assertJsonPath('data.communes.0.coordinates_verified', true)
+                ->assertJsonPath('data.communes.0.coordinate_source', 'ADMINISTRATIVE_CENTER')
+                ->assertJsonPath('data.communes.0.published_supply_stats.approved_listings_count', 1)
+                ->assertJsonPath('data.communes.0.published_supply_stats.published_available_quantity_kg', '3200.00');
+
+            // Strictly verify farmer exact GPS and PII never appear anywhere in payload
+            $raw = $resVerified->getContent();
+            $this->assertStringNotContainsString('10.3712345', $raw);
+            $this->assertStringNotContainsString('105.9212345', $raw);
+            $this->assertStringNotContainsString($farmer->phone, $raw);
+            $this->assertStringNotContainsString($farmer->full_name, $raw);
+        } finally {
+            DB::table('administrative_units')->where('code', '28405')->update([
+                'centroid_latitude' => $origCentroid?->centroid_latitude,
+                'centroid_longitude' => $origCentroid?->centroid_longitude,
+            ]);
+        }
+    }
 }

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import L from 'leaflet'
+import { MarkerClusterGroup } from 'leaflet.markercluster'
+import 'leaflet.markercluster/dist/MarkerCluster.Default.css'
 import {
   AlertCircle,
   ChevronUp,
@@ -51,6 +53,7 @@ import {
   type PublicMapErrorInfo,
 } from '../../services/api/publicMapService'
 import type {
+  PublicMapCommuneEntry,
   PublicMapCropOption,
   PublicMapOptionsResponse,
   PublicMapProvinceEntry,
@@ -80,81 +83,199 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;')
 }
 
-function buildProvinceMarkerIcon(
-  province: PublicMapProvinceEntry,
+interface MapPlotPoint {
+  key: string
+  level: 'commune' | 'province'
+  provinceCode: string
+  provinceDisplayName: string
+  title: string
+  subtitle: string
+  lat: number
+  lng: number
+  metricCount: number
+  sourceEntry: PublicMapProvinceEntry | PublicMapCommuneEntry
+}
+
+interface MetricAwareMarkerOptions extends L.MarkerOptions {
+  metricCount?: number
+  provinceCode?: string
+}
+
+interface LeafletClusterLike {
+  getAllChildMarkers(): L.Marker[]
+}
+
+type LeafletClusterGroupLike = L.FeatureGroup & {
+  clearLayers(): L.LayerGroup
+}
+
+function isCommuneDisclosedForMode(
+  commune: PublicMapCommuneEntry,
+  viewMode: PublicMapViewMode
+): boolean {
+  if (viewMode === 'supply') {
+    return Boolean(commune.published_supply_stats?.disclosed)
+  }
+  return Boolean(commune.area_stats?.disclosed || commune.season_stats?.disclosed)
+}
+
+function resolvePointMetricCount(
+  entry: PublicMapProvinceEntry | PublicMapCommuneEntry,
+  viewMode: PublicMapViewMode
+): number {
+  if (viewMode === 'supply') {
+    return Math.max(1, Number(entry.published_supply_stats?.approved_listings_count ?? 1))
+  }
+  const seasons = Number(entry.season_stats?.active_seasons_count ?? 0)
+  if (seasons > 0) return seasons
+  return Math.max(1, Number(entry.area_stats?.production_areas_count ?? 1))
+}
+
+function buildCompactMarkerIcon(
+  point: MapPlotPoint,
   viewMode: PublicMapViewMode,
   isSelected: boolean
 ): L.DivIcon {
-  const displayName = normalizeSouthernProvinceDisplayName(
-    province.province_code,
-    province.province_name
+  const selection = selectDistinctCropIcons(
+    getProvinceCropIconInputs(point.sourceEntry as PublicMapProvinceEntry, viewMode),
+    1
   )
-  const shortName = displayName.replace(/^(Tỉnh|Thành phố)\s+/i, '')
-  const metric = getProvinceMetricSummaryForMode(province, viewMode)
-  const compactMetric = metric ? metric.split('•')[0].trim() : ''
-  const desktopLabel = metric ? `${displayName} • ${metric}` : displayName
-  const mobileLabel = compactMetric ? `${shortName} · ${compactMetric}` : shortName
-  const ring = isSelected
-    ? 'ring-3 ring-[#2E7D32]/35 scale-105'
-    : 'hover:scale-105'
+  const primaryIcon = selection.visible[0]
+  const iconHtml = primaryIcon
+    ? renderCropCatalogIconMarkup(primaryIcon.iconSlug, 18)
+    : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#087a43" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>`
 
-  // Real crop icons from disclosed API data only (max 3 distinct crops + "+N"); none => neutral label-only pill
-  const selection = selectDistinctCropIcons(getProvinceCropIconInputs(province, viewMode), 3)
-  const chipsHtml = selection.visible
-    .map(
-      (chip, idx) =>
-        `<span class="mekagreen-map-crop-chip${idx > 0 ? ' mekagreen-map-crop-chip--overlap' : ''}">${renderCropCatalogIconMarkup(chip.iconSlug, 19)}</span>`,
-    )
-    .join('')
-  const overflowHtml =
+  const extraCropDot =
     selection.overflowCount > 0
-      ? `<span class="mekagreen-map-crop-overflow">+${selection.overflowCount}</span>`
+      ? `<span style="font-size:10px;font-weight:700;color:${isSelected ? '#A7F3D0' : '#586B61'};margin-left:1px;">+${selection.overflowCount}</span>`
       : ''
-  const hasIcons = selection.visible.length > 0
-  const iconsBlock = hasIcons
-    ? `<span class="mekagreen-map-crop-stack">${chipsHtml}${overflowHtml}</span>`
-    : ''
 
   const html = `
-    <div style="position:absolute;left:0;top:0;transform:translate(-50%,-100%);" class="inline-flex flex-col items-center cursor-pointer transition-transform duration-150 ${ring}">
-      <div class="inline-flex items-center ${hasIcons ? 'pl-1 pr-2.5 sm:pr-3 py-0.5 sm:py-1' : 'px-2 sm:px-2.5 py-0.5 sm:py-1'} rounded-full bg-[#2E7D32] text-white border-2 border-white shadow-md whitespace-nowrap text-[10.5px] sm:text-[11px] font-semibold leading-none">
-        ${iconsBlock}<span class="hidden sm:inline">${escapeHtml(desktopLabel)}</span><span class="sm:hidden">${escapeHtml(mobileLabel)}</span>
+    <div class="mekagreen-compact-pin${isSelected ? ' mekagreen-compact-pin--selected' : ''}" data-marker-level="${point.level}" data-province-code="${escapeHtml(point.provinceCode)}">
+      <div class="mekagreen-compact-pill">
+        <span class="mekagreen-compact-icon">${iconHtml}</span>
+        <span class="mekagreen-compact-count">${point.metricCount}</span>${extraCropDot}
       </div>
-      <div class="w-2 h-2 bg-[#2E7D32] rotate-45 -mt-1 border-r border-b border-white"></div>
+      <div class="mekagreen-compact-tip"></div>
     </div>
   `
 
   return L.divIcon({
     html,
-    className: 'mekagreen-province-stat-marker',
+    className: 'mekagreen-compact-marker',
     iconSize: [0, 0],
     iconAnchor: [0, 0],
-    popupAnchor: [0, -28],
+    popupAnchor: [0, -34],
   })
 }
 
-function buildProvinceTooltipHtml(
-  province: PublicMapProvinceEntry,
-  viewMode: PublicMapViewMode,
-  displayName: string
-): string {
-  const selection = selectDistinctCropIcons(getProvinceCropIconInputs(province, viewMode), 3)
-  if (selection.all.length === 0) {
-    return `<strong>${escapeHtml(displayName)}</strong>`
-  }
-  const unit = viewMode === 'supply' ? 'tin' : 'vụ'
-  const rows = selection.all
-    .slice(0, 6)
+function buildCompactTooltipHtml(point: MapPlotPoint, viewMode: PublicMapViewMode): string {
+  const unit = viewMode === 'supply' ? 'tin nguồn cung' : 'mùa vụ/vùng trồng'
+  const selection = selectDistinctCropIcons(
+    getProvinceCropIconInputs(point.sourceEntry as PublicMapProvinceEntry, viewMode),
+    3
+  )
+  const cropList = selection.all
+    .slice(0, 3)
+    .map((c) => escapeHtml(c.label))
+    .join(', ')
+
+  return `<div>
+    <div style="font-weight:700;color:#0f172a;font-size:12.5px;">${escapeHtml(point.title)}</div>
+    <div style="font-size:11.5px;color:#475569;margin-top:2px;">${escapeHtml(point.subtitle)} · <strong>${point.metricCount}</strong> ${unit}</div>
+    ${cropList ? `<div style="font-size:11px;color:#087a43;margin-top:3px;font-weight:600;">${cropList}</div>` : ''}
+  </div>`
+}
+
+function buildPointPopupHtml(point: MapPlotPoint, viewMode: PublicMapViewMode): string {
+  const entry = point.sourceEntry
+  const isSupply = viewMode === 'supply'
+  const selection = selectDistinctCropIcons(
+    getProvinceCropIconInputs(entry as PublicMapProvinceEntry, viewMode),
+    4
+  )
+
+  const primaryStatLabel = isSupply ? 'Tin đã duyệt' : 'Mùa vụ / Vùng'
+  const primaryStatVal = isSupply
+    ? `${entry.published_supply_stats.approved_listings_count ?? 0} tin`
+    : `${entry.season_stats.active_seasons_count ?? entry.area_stats.production_areas_count ?? 0}`
+
+  const secondaryStatLabel = isSupply ? 'Sản lượng khả dụng' : 'Dự kiến / Diện tích'
+  const secondaryStatVal = isSupply
+    ? formatKgValue(entry.published_supply_stats.published_available_quantity_kg ?? '0')
+    : entry.season_stats.disclosed && entry.season_stats.expected_yield_kg
+      ? formatKgValue(entry.season_stats.expected_yield_kg)
+      : entry.area_stats.total_planted_area_ha
+        ? `${entry.area_stats.total_planted_area_ha} ha`
+        : '—'
+
+  const cropRowsHtml = selection.all
+    .slice(0, 4)
     .map((c) => {
-      const kg = c.totalSecondaryWeight > 0 ? ` • ${formatKgValue(String(c.totalSecondaryWeight))}` : ''
-      return `<div style="display:flex;align-items:center;gap:6px;margin-top:4px;"><span style="width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;">${renderCropCatalogIconMarkup(c.iconSlug, 18)}</span><span style="font-weight:600;">${escapeHtml(c.label)}</span><span style="color:#52645C;">${c.totalWeight} ${unit}${escapeHtml(kg)}</span></div>`
+      const unit = isSupply ? 'tin' : 'vụ'
+      const kg =
+        c.totalSecondaryWeight > 0 ? ` · ${formatKgValue(String(c.totalSecondaryWeight))}` : ''
+      return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #f1f5f9;">
+        <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+          <span style="width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${renderCropCatalogIconMarkup(c.iconSlug, 18)}</span>
+          <span style="font-weight:600;color:#0f172a;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.label)}</span>
+        </div>
+        <span style="font-size:11.5px;color:#475569;white-space:nowrap;font-weight:600;">${c.totalWeight} ${unit}${escapeHtml(kg)}</span>
+      </div>`
     })
     .join('')
-  const more =
-    selection.all.length > 6
-      ? `<div style="margin-top:4px;color:#52645C;">+${selection.all.length - 6} loại khác</div>`
+
+  const harvestMonthsRaw = isSupply
+    ? (entry.published_supply_stats.harvest_months ?? []).map((m) => m.harvest_month)
+    : (entry.harvest_month_breakdown ?? []).map((m) => m.harvest_month)
+  const uniqueMonths = Array.from(new Set(harvestMonthsRaw)).slice(0, 3)
+  const monthsHtml =
+    uniqueMonths.length > 0
+      ? `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px;">
+          ${uniqueMonths
+            .map(
+              (m) =>
+                `<span style="font-size:11px;font-weight:600;color:#064e3b;background:#eaf7ef;border:1px solid #c6e3d2;border-radius:9999px;padding:2px 8px;">Thu hoạch: ${escapeHtml(formatHarvestMonthLabel(m))}</span>`
+            )
+            .join('')}
+        </div>`
       : ''
-  return `<div><strong>${escapeHtml(displayName)}</strong>${rows}${more}</div>`
+
+  const privacyCaption =
+    point.level === 'commune'
+      ? 'Tâm hành chính xã/phường · Không hiển thị GPS nhà vườn'
+      : 'Tâm hành chính tỉnh/thành · Không hiển thị GPS nhà vườn'
+
+  return `
+    <div style="font-family:inherit;color:#0f172a;">
+      <div style="padding:12px 34px 10px 14px;background:linear-gradient(135deg,#eaf7ef 0%,#f8faf7 100%);border-bottom:1px solid #dceae1;">
+        <div style="font-size:14px;font-weight:800;color:#064e3b;line-height:1.25;">${escapeHtml(point.title)}</div>
+        <div style="font-size:11.5px;color:#475569;margin-top:2px;">${escapeHtml(point.subtitle)}</div>
+      </div>
+      <div style="padding:10px 14px 12px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+          <div style="background:#f8faf7;border:1px solid #e1ebe4;border-radius:10px;padding:7px 9px;">
+            <div style="font-size:10.5px;color:#586b61;font-weight:600;">${primaryStatLabel}</div>
+            <div style="font-size:14px;font-weight:800;color:#064e3b;margin-top:1px;">${escapeHtml(primaryStatVal)}</div>
+          </div>
+          <div style="background:#f8faf7;border:1px solid #e1ebe4;border-radius:10px;padding:7px 9px;">
+            <div style="font-size:10.5px;color:#586b61;font-weight:600;">${secondaryStatLabel}</div>
+            <div style="font-size:14px;font-weight:800;color:#064e3b;margin-top:1px;">${escapeHtml(secondaryStatVal)}</div>
+          </div>
+        </div>
+        ${cropRowsHtml ? `<div style="margin-top:4px;">${cropRowsHtml}</div>` : ''}
+        ${monthsHtml}
+        <div style="margin-top:8px;font-size:10.5px;color:#64748b;line-height:1.35;">${privacyCaption}</div>
+        <button
+          type="button"
+          data-open-province-detail="${escapeHtml(point.provinceCode)}"
+          style="margin-top:10px;width:100%;min-height:36px;border-radius:10px;background:#087a43;color:#ffffff;font-size:12.5px;font-weight:700;border:0;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;"
+        >
+          <span>Xem chi tiết địa phương →</span>
+        </button>
+      </div>
+    </div>
+  `
 }
 
 
@@ -402,6 +523,51 @@ export function MapPage() {
     return result
   }, [disclosedProvinces, viewMode])
 
+  // Verified administrative-center commune markers + safe province fallback (never private farmer GPS)
+  const activePlotPoints = useMemo<MapPlotPoint[]>(() => {
+    const points: MapPlotPoint[] = []
+    const coveredProvinceCodes = new Set<string>()
+
+    for (const c of statsData?.data.communes ?? []) {
+      if (!c.coordinates_verified) continue
+      if (!isCommuneDisclosedForMode(c, viewMode)) continue
+      const provDisplay = normalizeSouthernProvinceDisplayName(c.province_code, c.province_name)
+      coveredProvinceCodes.add(c.province_code)
+      points.push({
+        key: `commune:${c.commune_code}`,
+        level: 'commune',
+        provinceCode: c.province_code,
+        provinceDisplayName: provDisplay,
+        title: c.commune_name,
+        subtitle: provDisplay,
+        lat: c.centroid_latitude,
+        lng: c.centroid_longitude,
+        metricCount: resolvePointMetricCount(c, viewMode),
+        sourceEntry: c,
+      })
+    }
+
+    // Fallback to province representative center ONLY for disclosed provinces without verified commune markers
+    for (const p of verifiedDisclosedProvinces) {
+      if (coveredProvinceCodes.has(p.province_code)) continue
+      const provDisplay = normalizeSouthernProvinceDisplayName(p.province_code, p.province_name)
+      points.push({
+        key: `province:${p.province_code}`,
+        level: 'province',
+        provinceCode: p.province_code,
+        provinceDisplayName: provDisplay,
+        title: provDisplay,
+        subtitle: 'Tổng hợp cấp tỉnh/thành',
+        lat: p.centroid_latitude,
+        lng: p.centroid_longitude,
+        metricCount: resolvePointMetricCount(p, viewMode),
+        sourceEntry: p,
+      })
+    }
+
+    return points
+  }, [statsData, verifiedDisclosedProvinces, viewMode])
+
   // Panels, Popovers & Drawers State
   // Desktop 8-province panel opens by default while GIS markers are unavailable; user can collapse anytime.
   const [isDesktopPanelOpen, setIsDesktopPanelOpen] = useState<boolean>(true)
@@ -471,7 +637,9 @@ export function MapPage() {
   // Leaflet Map Refs & Setup
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
   const mapInstanceRef = useRef<L.Map | null>(null)
+  const clusterGroupRef = useRef<LeafletClusterGroupLike | null>(null)
   const markersMapRef = useRef<Map<string, L.Marker>>(new Map())
+  const lastFitSignatureRef = useRef<string>('')
   const initialProvinceParamRef = useRef(selectedProvinceFilter)
 
   const prefersReducedMotion = () =>
@@ -674,47 +842,151 @@ export function MapPage() {
     return () => clearTimeout(timer)
   }, [isDesktopPanelOpen, activeFiltersCount])
 
-  // Render markers strictly when coordinates_verified === true
+  const fitToActiveMarkers = useCallback(
+    (points: MapPlotPoint[], panelVisibleOnDesktop: boolean, animate = false) => {
+      const map = mapInstanceRef.current
+      if (!map) return
+      const isDesktopViewport = typeof window !== 'undefined' && window.innerWidth >= 1024
+      const leftPad = isDesktopViewport && panelVisibleOnDesktop ? 356 : 24
+      const topPad = isDesktopViewport ? 72 : 64
+      const rightPad = isDesktopViewport ? 56 : 52
+      const bottomPad = isDesktopViewport ? 44 : 92
+      const shouldAnimate = animate && !prefersReducedMotion()
+      const bounds =
+        points.length > 0
+          ? L.latLngBounds(points.map((pt) => [pt.lat, pt.lng] as [number, number]))
+          : SOUTHERN_VN_OVERVIEW_BOUNDS
+      const options: L.FitBoundsOptions = {
+        paddingTopLeft: [leftPad, topPad],
+        paddingBottomRight: [rightPad, bottomPad],
+        maxZoom: points.length === 1 ? 11 : 10,
+        animate: shouldAnimate,
+        duration: shouldAnimate ? 0.75 : 0,
+        easeLinearity: 0.25,
+      }
+      if (shouldAnimate) {
+        map.flyToBounds(bounds, options)
+      } else {
+        map.fitBounds(bounds, options)
+      }
+    },
+    []
+  )
+
+  // Render clustered commune/province markers with rich Leaflet Popup & smart sidebar-aware fitBounds
   useEffect(() => {
     const map = mapInstanceRef.current
     if (!map) return
 
+    if (clusterGroupRef.current) {
+      clusterGroupRef.current.clearLayers()
+      map.removeLayer(clusterGroupRef.current)
+      clusterGroupRef.current = null
+    }
     markersMapRef.current.forEach((marker) => marker.remove())
     markersMapRef.current.clear()
 
-    if (verifiedDisclosedProvinces.length === 0) {
+    if (activePlotPoints.length === 0) {
       return
     }
 
-    verifiedDisclosedProvinces.forEach((province) => {
-      const coords: [number, number] = [province.centroid_latitude, province.centroid_longitude]
-      const displayName = normalizeSouthernProvinceDisplayName(
-        province.province_code,
-        province.province_name
-      )
-      const marker = L.marker(coords, {
-        icon: buildProvinceMarkerIcon(
-          province,
-          viewMode,
-          province.province_code === selectedProvinceCode
-        ),
-        title: displayName,
-      }).addTo(map)
+    const clusterGroup = new MarkerClusterGroup({
+      showCoverageOnHover: false,
+      zoomToBoundsOnClick: true,
+      spiderfyOnMaxZoom: true,
+      removeOutsideVisibleBounds: true,
+      maxClusterRadius: 56,
+      disableClusteringAtZoom: 11,
+      iconCreateFunction: (cluster) => {
+        const children = (cluster as unknown as LeafletClusterLike).getAllChildMarkers()
+        const totalItems = children.reduce(
+          (sum: number, child: L.Marker) =>
+            sum + ((child.options as MetricAwareMarkerOptions).metricCount ?? 1),
+          0
+        )
+        const sizeClass =
+          totalItems >= 15
+            ? 'mekagreen-cluster-bubble--lg'
+            : totalItems >= 6
+              ? 'mekagreen-cluster-bubble--md'
+              : 'mekagreen-cluster-bubble--sm'
+        const sizePx = totalItems >= 15 ? 52 : totalItems >= 6 ? 46 : 40
+        const subLabel = viewMode === 'supply' ? 'tin' : 'vụ'
+        return L.divIcon({
+          html: `<div class="mekagreen-cluster-bubble ${sizeClass}"><span>${totalItems}</span><span class="mekagreen-cluster-sub">${subLabel}</span></div>`,
+          className: 'mekagreen-cluster-wrapper',
+          iconSize: L.point(sizePx, sizePx),
+        })
+      },
+    }) as unknown as LeafletClusterGroupLike
 
-      marker.bindTooltip(buildProvinceTooltipHtml(province, viewMode, displayName), {
+    activePlotPoints.forEach((point) => {
+      const markerOptions: MetricAwareMarkerOptions = {
+        icon: buildCompactMarkerIcon(
+          point,
+          viewMode,
+          point.provinceCode === selectedProvinceCode
+        ),
+        title: `${point.title} — ${point.subtitle}`,
+        metricCount: point.metricCount,
+        provinceCode: point.provinceCode,
+      }
+      const marker = L.marker([point.lat, point.lng], markerOptions)
+
+      marker.bindTooltip(buildCompactTooltipHtml(point, viewMode), {
         direction: 'top',
         offset: [0, -34],
         opacity: 0.98,
         className: 'mekagreen-province-tooltip',
       })
 
-      marker.on('click', () => {
-        handleOpenProvinceRef.current(province.province_code)
+      marker.bindPopup(buildPointPopupHtml(point, viewMode), {
+        className: 'mekagreen-map-popup',
+        maxWidth: 300,
+        minWidth: 270,
+        autoPanPaddingTopLeft: L.point(
+          typeof window !== 'undefined' && window.innerWidth >= 1024 && isDesktopPanelOpen ? 356 : 24,
+          72
+        ),
+        autoPanPaddingBottomRight: L.point(48, 48),
       })
 
-      markersMapRef.current.set(province.province_code, marker)
+      marker.on('popupopen', (ev) => {
+        const popupEl = ev.popup.getElement()
+        const btn = popupEl?.querySelector<HTMLButtonElement>('[data-open-province-detail]')
+        if (btn) {
+          btn.onclick = () => {
+            marker.closePopup()
+            handleOpenProvinceRef.current(point.provinceCode, { keepMobileSheetCollapsed: false })
+          }
+        }
+      })
+
+      clusterGroup.addLayer(marker)
+      markersMapRef.current.set(point.key, marker)
     })
-  }, [verifiedDisclosedProvinces, viewMode, selectedProvinceCode])
+
+    map.addLayer(clusterGroup)
+    clusterGroupRef.current = clusterGroup
+
+    // Auto fitBounds when dataset or filter signature changes (never overrides manual zoom/pan on selection)
+    const fitSignature = `${viewMode}|${selectedProvinceFilter}|${selectedCategory}|${selectedCropId}|${selectedCropName}|${selectedHarvestMonth}|${activePlotPoints.map((p) => p.key).join(',')}`
+    if (lastFitSignatureRef.current !== fitSignature) {
+      lastFitSignatureRef.current = fitSignature
+      fitToActiveMarkers(activePlotPoints, isDesktopPanelOpen, false)
+    }
+  }, [
+    activePlotPoints,
+    viewMode,
+    selectedProvinceCode,
+    selectedProvinceFilter,
+    selectedCategory,
+    selectedCropId,
+    selectedCropName,
+    selectedHarvestMonth,
+    isDesktopPanelOpen,
+    fitToActiveMarkers,
+  ])
 
   // Filter Event Handlers
   const handleResetFilters = () => {
@@ -890,11 +1162,8 @@ export function MapPage() {
     const map = mapInstanceRef.current
     if (!map) return
     map.invalidateSize({ animate: false })
-    if (verifiedDisclosedProvinces.length > 0) {
-      const bounds = L.latLngBounds(
-        verifiedDisclosedProvinces.map((p) => [p.centroid_latitude, p.centroid_longitude])
-      )
-      map.fitBounds(bounds, { padding: [56, 56], maxZoom: 9, animate: true })
+    if (activePlotPoints.length > 0) {
+      fitToActiveMarkers(activePlotPoints, isDesktopPanelOpen, true)
       return
     }
     fitOverviewBounds(isDesktopPanelOpen, true)

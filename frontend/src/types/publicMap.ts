@@ -129,6 +129,23 @@ export interface PublicMapProvinceEntry {
   breakdown_disclosure: PublicMapBreakdownDisclosure
 }
 
+export interface PublicMapCommuneEntry {
+  commune_code: string
+  commune_name: string
+  province_code: string
+  province_name: string
+  centroid_latitude: number
+  centroid_longitude: number
+  coordinates_verified: boolean
+  coordinate_source: 'ADMINISTRATIVE_CENTER' | string
+  area_stats: PublicMapAreaStats
+  season_stats: PublicMapSeasonStats
+  published_supply_stats: PublicMapSupplyStats
+  crop_breakdown: PublicMapCropBreakdownItem[]
+  harvest_month_breakdown: PublicMapHarvestMonthBreakdownItem[]
+  breakdown_disclosure: PublicMapBreakdownDisclosure
+}
+
 export interface PublicMapSupplyPresenceItem {
   province_code: string
   province_name: string
@@ -185,6 +202,7 @@ export interface PublicMapStatsMeta {
 export interface PublicMapStatsResponse {
   data: {
     provinces: PublicMapProvinceEntry[]
+    communes?: PublicMapCommuneEntry[]
     supply_presence_provinces?: PublicMapSupplyPresenceItem[]
     summary: PublicMapStatsSummary | null
   }

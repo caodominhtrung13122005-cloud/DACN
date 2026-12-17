@@ -161,13 +161,18 @@ class PublicMapStatsService
 
         $hasSeasonFilters = $this->hasSeasonDimensionFilters($filters);
 
-        // 1. Fetch each metric grain independently (prevents M:N JOIN multiplication)
-        $areaByProvince = $hasSeasonFilters
+        // 1. Fetch each metric grain independently (prevents M:N JOIN multiplication).
+        // Each row carries both province_code and commune_code so province-level totals and
+        // verified administrative-center commune clusters share the exact same consented dataset.
+        $areaRowsAll = $hasSeasonFilters
             ? collect()
-            : $this->fetchAreasByProvinceAndFarmer($provinceCodes)->groupBy('province_code');
+            : $this->fetchAreasByCommuneAndFarmer($provinceCodes);
+        $seasonRowsAll = $this->fetchSeasonCellRows($provinceCodes);
+        $supplyRowsAll = $this->fetchSupplyCellRows($provinceCodes);
 
-        $seasonByProvince = $this->fetchSeasonCellRows($provinceCodes)->groupBy('province_code');
-        $supplyByProvince = $this->fetchSupplyCellRows($provinceCodes)->groupBy('province_code');
+        $areaByProvince = $areaRowsAll->groupBy('province_code');
+        $seasonByProvince = $seasonRowsAll->groupBy('province_code');
+        $supplyByProvince = $supplyRowsAll->groupBy('province_code');
 
         $disclosedProvinces = [];
         foreach ($provincesCatalog as $code => $provinceModel) {
@@ -185,19 +190,52 @@ class PublicMapStatsService
             }
         }
 
+        $areaByCommune = collect();
+        foreach ($areaRowsAll as $r) {
+            $k = (string) $r->commune_code;
+            $areaByCommune->put($k, ($areaByCommune->get($k) ?? collect())->push($r));
+        }
+        $seasonByCommune = collect();
+        foreach ($seasonRowsAll as $r) {
+            $k = (string) $r->commune_code;
+            $seasonByCommune->put($k, ($seasonByCommune->get($k) ?? collect())->push($r));
+        }
+        $supplyByCommune = collect();
+        foreach ($supplyRowsAll as $r) {
+            $k = (string) $r->commune_code;
+            $supplyByCommune->put($k, ($supplyByCommune->get($k) ?? collect())->push($r));
+        }
+
+        // 2. Build commune-level aggregated clusters STRICTLY for communes that have verified
+        // administrative centroids (NEVER uses farmer exact_latitude/exact_longitude).
+        // Communes lacking verified centroids remain aggregated inside data.provinces.
+        $disclosedCommunes = $this->buildDisclosedCommunes(
+            $provinceCodes,
+            $provincesCatalog,
+            $hasSeasonFilters,
+            $areaByCommune,
+            $seasonByCommune,
+            $supplyByCommune,
+            $filters
+        );
+
         $hasData = count($disclosedProvinces) > 0;
         $summary = $hasData ? $this->buildSummaryFromDisclosedProvinces($disclosedProvinces) : null;
-        $coordsVerified = collect($disclosedProvinces)->contains('coordinates_verified', true);
+        $coordsVerified = collect($disclosedProvinces)->contains('coordinates_verified', true)
+            || count($disclosedCommunes) > 0;
 
         return [
             'data' => [
                 'provinces' => $disclosedProvinces,
+                'communes' => $disclosedCommunes,
                 'supply_presence_provinces' => [],
                 'summary' => $summary,
             ],
             'meta' => [
                 'scope' => 'SOUTHERN_VIETNAM_ONLY',
                 'aggregation_level' => 'PROVINCE',
+                'commune_clusters_available' => count($disclosedCommunes) > 0,
+                'commune_clusters_count' => count($disclosedCommunes),
                 'min_farmers_threshold' => self::MIN_FARMERS_THRESHOLD,
                 'has_sufficient_data' => $hasData,
                 'has_supply_presence' => false,
@@ -207,9 +245,9 @@ class PublicMapStatsService
                 'geo_status' => $coordsVerified ? 'PARTIAL_VERIFIED_CENTROIDS' : 'UNVERIFIED_CENTROIDS_OMITTED',
                 'double_counting_prevented' => true,
                 'accounting_rule' => 'Diện tích/số vùng trồng (production_areas), sản lượng dự kiến mùa vụ (crop_seasons.expected_yield_kg) và nguồn cung đã công bố (harvest_listings đã duyệt) là 3 đại lượng độc lập, không cộng gộp và không nhân bản khi JOIN.',
-                'privacy_notice' => 'Thống kê công khai cấp tỉnh/thành tại Nam Bộ chỉ tổng hợp nguồn cung đã được Quản trị viên duyệt và dữ liệu canh tác được nhà vườn chủ động đồng ý chia sẻ. Tuyệt đối không công khai SĐT, Zalo hay tọa độ GPS chính xác của nhà vườn.',
+                'privacy_notice' => 'Thống kê công khai tại Nam Bộ chỉ tổng hợp nguồn cung đã được Quản trị viên duyệt và dữ liệu canh tác được nhà vườn chủ động đồng ý chia sẻ theo trung tâm hành chính xã/phường hoặc tỉnh/thành. Tuyệt đối không công khai SĐT, Zalo hay tọa độ GPS chính xác của nhà vườn.',
                 'message' => $hasData
-                    ? 'Đã tổng hợp dữ liệu thống kê nông nghiệp công khai cấp tỉnh/thành tại Nam Bộ.'
+                    ? 'Đã tổng hợp dữ liệu thống kê nông nghiệp công khai tại Nam Bộ.'
                     : 'Chưa có nguồn cung đã duyệt hoặc dữ liệu canh tác công khai phù hợp với bộ lọc hiện tại.',
                 'filters' => [
                     'province_code' => $filters['province_code'] ?? null,
@@ -241,16 +279,17 @@ class PublicMapStatsService
             ->whereIn('prov.code', $provinceCodes);
     }
 
-    private function fetchAreasByProvinceAndFarmer(array $provinceCodes): Collection
+    private function fetchAreasByCommuneAndFarmer(array $provinceCodes): Collection
     {
         return $this->baseAreasQuery($provinceCodes)
             ->selectRaw(
                 'prov.code as province_code, ' .
+                'comm.code as commune_code, ' .
                 'pa.farmer_id, ' .
                 'COUNT(pa.id) as areas_count, ' .
                 "SUM(CASE WHEN pa.area_unit = 'm2' THEN pa.area_value / 10000.0 ELSE pa.area_value END) as planted_area_ha"
             )
-            ->groupByRaw('prov.code, pa.farmer_id')
+            ->groupByRaw('prov.code, comm.code, pa.farmer_id')
             ->get();
     }
 
@@ -288,6 +327,7 @@ class PublicMapStatsService
         return $this->baseSeasonsQuery($provinceCodes)
             ->selectRaw(
                 'prov.code as province_code, ' .
+                'comm.code as commune_code, ' .
                 'pa.farmer_id, ' .
                 'cs.category, ' .
                 'CASE WHEN c.id IS NOT NULL THEN cs.crop_id ELSE NULL END as published_crop_id, ' .
@@ -299,7 +339,7 @@ class PublicMapStatsService
                 'SUM(COALESCE(cs.expected_yield_kg, 0)) as expected_yield_kg'
             )
             ->groupByRaw(
-                'prov.code, pa.farmer_id, cs.category, ' .
+                'prov.code, comm.code, pa.farmer_id, cs.category, ' .
                 'CASE WHEN c.id IS NOT NULL THEN cs.crop_id ELSE NULL END, ' .
                 'LOWER(TRIM(COALESCE(c.common_name, cs.crop_name))), ' .
                 "DATE_FORMAT(cs.expected_harvest_start, '%Y-%m')"
@@ -348,6 +388,7 @@ class PublicMapStatsService
         return $this->baseSupplyQuery($provinceCodes)
             ->selectRaw(
                 'prov.code as province_code, ' .
+                'comm.code as commune_code, ' .
                 'hl.farmer_id, ' .
                 'cs.category, ' .
                 'CASE WHEN c.id IS NOT NULL THEN cs.crop_id ELSE NULL END as published_crop_id, ' .
@@ -359,7 +400,7 @@ class PublicMapStatsService
                 'SUM(hl.available_quantity_kg) as available_quantity_kg'
             )
             ->groupByRaw(
-                'prov.code, hl.farmer_id, cs.category, ' .
+                'prov.code, comm.code, hl.farmer_id, cs.category, ' .
                 'CASE WHEN c.id IS NOT NULL THEN cs.crop_id ELSE NULL END, ' .
                 'LOWER(TRIM(COALESCE(c.common_name, cs.crop_name))), ' .
                 "DATE_FORMAT(hl.expected_harvest_date, '%Y-%m')"
@@ -440,6 +481,134 @@ class PublicMapStatsService
             'harvest_month_breakdown' => $seasonAgg['harvest_breakdown'],
             'breakdown_disclosure' => $seasonAgg['breakdown_disclosure'],
         ];
+    }
+
+    /**
+     * Build commune-level aggregated map entries strictly for communes that have verified
+     * administrative center coordinates in `administrative_units` (never reads farmer exact GPS).
+     * Communes without verified centroids are intentionally omitted here and remain aggregated
+     * inside `data.provinces` so no synthetic or random markers are ever generated.
+     *
+     * @param  array<int, string>  $provinceCodes
+     * @param  Collection<string, AdministrativeUnit>  $provincesCatalog
+     * @param  Collection<string, Collection<int, object>>  $areaByCommune
+     * @param  Collection<string, Collection<int, object>>  $seasonByCommune
+     * @param  Collection<string, Collection<int, object>>  $supplyByCommune
+     * @param  array<string, mixed>  $filters
+     * @return array<int, array<string, mixed>>
+     */
+    private function buildDisclosedCommunes(
+        array $provinceCodes,
+        Collection $provincesCatalog,
+        bool $hasSeasonFilters,
+        Collection $areaByCommune,
+        Collection $seasonByCommune,
+        Collection $supplyByCommune,
+        array $filters
+    ): array {
+        $candidateCodes = $areaByCommune->keys()
+            ->merge($seasonByCommune->keys())
+            ->merge($supplyByCommune->keys())
+            ->map(fn ($v) => trim((string) $v))
+            ->filter(fn (string $v) => $v !== '')
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($candidateCodes === []) {
+            return [];
+        }
+
+        $communesCatalog = AdministrativeUnit::query()
+            ->where('level', 'COMMUNE')
+            ->whereIn('parent_code', $provinceCodes)
+            ->whereIn('code', $candidateCodes)
+            ->whereNotNull('centroid_latitude')
+            ->whereNotNull('centroid_longitude')
+            ->orderBy('parent_code')
+            ->orderBy('code')
+            ->get();
+
+        $results = [];
+        foreach ($communesCatalog as $communeModel) {
+            $provCode = (string) $communeModel->parent_code;
+            $lat = (float) $communeModel->centroid_latitude;
+            $lng = (float) $communeModel->centroid_longitude;
+
+            // Defense-in-depth: never emit commune coordinates outside official province bounds
+            $bounds = SouthernVietnamGeo::PROVINCE_BOUNDS[$provCode] ?? null;
+            if (
+                $bounds === null ||
+                $lat < $bounds['min_lat'] || $lat > $bounds['max_lat'] ||
+                $lng < $bounds['min_lng'] || $lng > $bounds['max_lng']
+            ) {
+                continue;
+            }
+
+            $code = (string) $communeModel->code;
+            $areaRows = $areaByCommune->get($code, collect());
+            $seasonRows = $seasonByCommune->get($code, collect());
+            $supplyRows = $supplyByCommune->get($code, collect());
+
+            $areaFarmersCount = $areaRows->pluck('farmer_id')->map(fn ($v) => (int) $v)->unique()->count();
+            $areaDisclosed = ! $hasSeasonFilters && $areaFarmersCount >= self::MIN_FARMERS_THRESHOLD;
+            $seasonAgg = $this->aggregateFilteredGrain($seasonRows, $filters, 'seasons');
+            $supplyAgg = $this->aggregateFilteredGrain($supplyRows, $filters, 'supply');
+
+            if (! $areaDisclosed && ! $seasonAgg['disclosed'] && ! $supplyAgg['disclosed']) {
+                continue;
+            }
+
+            $provinceModel = $provincesCatalog->get($provCode);
+            $areaStats = $areaDisclosed ? [
+                'disclosed' => true,
+                'contributing_farmers_count' => $areaFarmersCount,
+                'production_areas_count' => (int) $areaRows->sum('areas_count'),
+                'total_planted_area_ha' => $this->formatDecimal((float) $areaRows->sum('planted_area_ha')),
+            ] : [
+                'disclosed' => false,
+                'contributing_farmers_count' => null,
+                'production_areas_count' => null,
+                'total_planted_area_ha' => null,
+            ];
+
+            $seasonStats = $seasonAgg['disclosed'] ? $seasonAgg['stats'] : [
+                'disclosed' => false,
+                'contributing_farmers_count' => null,
+                'active_seasons_count' => null,
+                'seasons_with_expected_yield_count' => null,
+                'expected_yield_kg' => null,
+            ];
+
+            $supplyStats = $supplyAgg['disclosed'] ? $supplyAgg['stats'] : [
+                'disclosed' => false,
+                'contributing_farmers_count' => null,
+                'approved_listings_count' => null,
+                'published_expected_quantity_kg' => null,
+                'published_available_quantity_kg' => null,
+                'crops' => [],
+                'harvest_months' => [],
+            ];
+
+            $results[] = [
+                'commune_code' => $code,
+                'commune_name' => $communeModel->name,
+                'province_code' => $provCode,
+                'province_name' => $provinceModel?->name ?? '',
+                'centroid_latitude' => $lat,
+                'centroid_longitude' => $lng,
+                'coordinates_verified' => true,
+                'coordinate_source' => 'ADMINISTRATIVE_CENTER',
+                'area_stats' => $areaStats,
+                'season_stats' => $seasonStats,
+                'published_supply_stats' => $supplyStats,
+                'crop_breakdown' => $seasonAgg['crop_breakdown'],
+                'harvest_month_breakdown' => $seasonAgg['harvest_breakdown'],
+                'breakdown_disclosure' => $seasonAgg['breakdown_disclosure'],
+            ];
+        }
+
+        return $results;
     }
 
     /**

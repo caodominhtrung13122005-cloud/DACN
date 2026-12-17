@@ -239,6 +239,177 @@ html[data-reduced-motion='true'] [data-aos] {
   }
 }
 
+/* Public /map MarkerCluster & Compact Commune Marker Styles */
+.mekagreen-cluster-wrapper {
+  background: transparent;
+  border: 0;
+}
+
+.mekagreen-cluster-bubble {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: #087a43;
+  color: #ffffff;
+  border: 3px solid #ffffff;
+  box-shadow:
+    0 0 0 6px rgba(8, 122, 67, 0.22),
+    0 6px 16px rgba(6, 78, 59, 0.28);
+  font-weight: 800;
+  line-height: 1;
+  transition: transform 0.16s ease, background-color 0.16s ease;
+}
+
+.mekagreen-cluster-bubble:hover {
+  transform: scale(1.08);
+  background: #064e3b;
+}
+
+.mekagreen-cluster-bubble--sm {
+  width: 40px;
+  height: 40px;
+  font-size: 13px;
+}
+
+.mekagreen-cluster-bubble--md {
+  width: 46px;
+  height: 46px;
+  font-size: 14px;
+}
+
+.mekagreen-cluster-bubble--lg {
+  width: 52px;
+  height: 52px;
+  font-size: 15px;
+}
+
+.mekagreen-cluster-sub {
+  font-size: 9px;
+  font-weight: 600;
+  opacity: 0.9;
+  margin-top: 2px;
+}
+
+.mekagreen-compact-marker {
+  background: transparent;
+  border: 0;
+}
+
+.mekagreen-compact-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -100%);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.mekagreen-compact-pin:hover {
+  transform: translate(-50%, -100%) scale(1.08);
+  z-index: 40;
+}
+
+.mekagreen-compact-pin--selected {
+  transform: translate(-50%, -100%) scale(1.1);
+  z-index: 50;
+}
+
+.mekagreen-compact-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 2px 8px 2px 4px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2px solid #087a43;
+  box-shadow: 0 4px 12px rgba(16, 42, 33, 0.22);
+  white-space: nowrap;
+}
+
+.mekagreen-compact-pin--selected .mekagreen-compact-pill {
+  background: #064e3b;
+  border-color: #ffffff;
+  box-shadow:
+    0 0 0 3px rgba(8, 122, 67, 0.35),
+    0 6px 16px rgba(6, 78, 59, 0.34);
+}
+
+.mekagreen-compact-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: #eaf7ef;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mekagreen-compact-pin--selected .mekagreen-compact-icon {
+  background: #ffffff;
+}
+
+.mekagreen-compact-count {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #064e3b;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.mekagreen-compact-pin--selected .mekagreen-compact-count {
+  color: #ffffff;
+}
+
+.mekagreen-compact-tip {
+  width: 8px;
+  height: 8px;
+  background: #087a43;
+  transform: rotate(45deg);
+  margin-top: -5px;
+  border-right: 1.5px solid #ffffff;
+  border-bottom: 1.5px solid #ffffff;
+}
+
+.leaflet-popup.mekagreen-map-popup .leaflet-popup-content-wrapper {
+  border-radius: 16px;
+  padding: 0;
+  border: 1px solid #d5e2db;
+  box-shadow: 0 14px 32px rgba(16, 42, 33, 0.18);
+  overflow: hidden;
+}
+
+.leaflet-popup.mekagreen-map-popup .leaflet-popup-content {
+  margin: 0;
+  width: 286px !important;
+}
+
+.leaflet-popup.mekagreen-map-popup .leaflet-popup-close-button {
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: #f1f5f9;
+  color: #334155;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.leaflet-popup.mekagreen-map-popup .leaflet-popup-close-button:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
 /* GĐ4.1 Clean Print / Save PDF Layout for /farming-tools Printable Modules */
 .farming-tools-print-only {
   display: none;
