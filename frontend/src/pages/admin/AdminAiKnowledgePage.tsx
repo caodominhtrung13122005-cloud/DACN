@@ -611,7 +611,12 @@ export function AdminAiKnowledgePage() {
             <RotateCw className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
             Tải lại
           </Button>
-          <Button type="button" variant="primary" size="sm" onClick={openCreateChunkModal}>
+          <Button
+            type="button"
+            variant={activeTab === 'dry-run' ? 'secondary' : 'primary'}
+            size="sm"
+            onClick={openCreateChunkModal}
+          >
             <Plus className="w-4 h-4 mr-1" aria-hidden="true" />
             Tạo chunk nháp
           </Button>
