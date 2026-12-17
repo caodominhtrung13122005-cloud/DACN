@@ -6,10 +6,8 @@ import {
   cropLibraryService,
   type PublicCropDetailApiResponse,
 } from '../../services/api/cropLibraryService'
-import { farmerPortalService } from '../../services/api/farmerPortalService'
 import { productionAreaService } from '../../services/api/productionAreaService'
 import type { ApiBuyerDemand, ApiPublicCrop } from '../../features/farming/types/apiContract'
-import type { FarmerDashboardData, FarmerReminder } from '../../types/farmerPortal'
 import type { ProductionArea } from '../../types/productionArea'
 import {
   buildUnifiedCropDirectory,
@@ -34,7 +32,7 @@ import {
   type WorkspaceSeasonDraft,
 } from '../../features/farming-tools/workspaceState'
 import type { FarmingToolKey } from '../../features/farming-tools/components/FarmingToolsBanner'
-import { FarmingToolsHubOverview } from '../../features/farming-tools/components/FarmingToolsHubOverview'
+import { PublicFarmingToolsHome } from '../../features/farming-tools/components/PublicFarmingToolsHome'
 import { FarmingToolsWorkspaceToolbar } from '../../features/farming-tools/components/FarmingToolsWorkspaceToolbar'
 import { CropVisualPickerModal } from '../../features/farming-tools/components/CropVisualPicker'
 import { SeasonPlannerModule } from '../../features/farming-tools/components/SeasonPlannerModule'
@@ -78,16 +76,6 @@ export function FarmingToolsPage() {
   const [failedDetailSlugs, setFailedDetailSlugs] = useState<Record<string, boolean>>({})
   const [farmerAreas, setFarmerAreas] = useState<ProductionArea[]>([])
   const [selectedFarmerAreaId, setSelectedFarmerAreaId] = useState<string>('')
-  const [farmerDashboardState, setFarmerDashboardState] = useState<{
-    userKey: string | null
-    data: FarmerDashboardData | null
-    error: boolean
-  }>({ userKey: null, data: null, error: false })
-  const [farmerRemindersState, setFarmerRemindersState] = useState<{
-    fetchKey: string | null
-    items: FarmerReminder[]
-    error: boolean
-  }>({ fetchKey: null, items: [], error: false })
   const [farmerDemandsState, setFarmerDemandsState] = useState<{
     fetchKey: string | null
     items: ApiBuyerDemand[]
@@ -247,7 +235,7 @@ export function FarmingToolsPage() {
     failedDetailSlugs,
   ])
 
-  // Load Farmer production areas & dashboard summary ONLY when authenticated as FARMER
+  // Load Farmer production areas ONLY when authenticated as FARMER (used inside Condition & Season tools)
   useEffect(() => {
     if (!isFarmer) return
     let active = true
@@ -261,59 +249,10 @@ export function FarmingToolsPage() {
         if (active) setFarmerAreas([])
       })
 
-    farmerPortalService
-      .getDashboard()
-      .then((data) => {
-        if (active) {
-          setFarmerDashboardState({ userKey: activeUserKey, data, error: false })
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setFarmerDashboardState({ userKey: activeUserKey, data: null, error: true })
-        }
-      })
-
     return () => {
       active = false
     }
   }, [isFarmer, activeUserKey])
-
-  const remindersFetchKey = `${activeUserKey}|${selectedFarmerAreaId}`
-  // Load Farmer reminders ONLY when authenticated as FARMER (filtered by selected production_area_id)
-  useEffect(() => {
-    if (!isFarmer || activeTool !== null) return
-    let active = true
-
-    farmerPortalService
-      .getReminders({
-        status: 'ALL',
-        production_area_id: selectedFarmerAreaId || undefined,
-        per_page: 20,
-      })
-      .then((res) => {
-        if (active) {
-          setFarmerRemindersState({
-            fetchKey: remindersFetchKey,
-            items: res.data || [],
-            error: false,
-          })
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setFarmerRemindersState({
-            fetchKey: remindersFetchKey,
-            items: [],
-            error: true,
-          })
-        }
-      })
-
-    return () => {
-      active = false
-    }
-  }, [isFarmer, activeTool, selectedFarmerAreaId, remindersFetchKey])
 
   const demandsFetchKey = `${activeUserKey}|${workspace.catalogCropSlug}`
   // Load Farmer approved buyer demands ONLY when authenticated as FARMER (matched by active crop)
@@ -351,15 +290,6 @@ export function FarmingToolsPage() {
   }, [isFarmer, activeTool, workspace.cropName, demandsFetchKey])
 
   const visibleFarmerAreas = isFarmer ? farmerAreas : []
-  const isCurrentFarmerDashboard = isFarmer && farmerDashboardState.userKey === activeUserKey
-  const visibleFarmerDashboard = isCurrentFarmerDashboard ? farmerDashboardState.data : null
-  const visibleFarmerDashboardLoading = isFarmer && !isCurrentFarmerDashboard
-  const visibleFarmerDashboardError = isCurrentFarmerDashboard && farmerDashboardState.error
-
-  const isCurrentFarmerReminders = isFarmer && farmerRemindersState.fetchKey === remindersFetchKey
-  const visibleFarmerReminders = isCurrentFarmerReminders ? farmerRemindersState.items : []
-  const visibleFarmerRemindersLoading = isFarmer && activeTool === null && !isCurrentFarmerReminders
-  const visibleFarmerRemindersError = isCurrentFarmerReminders && farmerRemindersState.error
 
   const isCurrentFarmerDemands = isFarmer && farmerDemandsState.fetchKey === demandsFetchKey
   const visibleFarmerDemands = isCurrentFarmerDemands ? farmerDemandsState.items : []
@@ -383,8 +313,8 @@ export function FarmingToolsPage() {
     !failedDetailSlugs[workspace.publishedCropSlug]
 
   return (
-    <div className="bg-[#FAFAF7] min-h-[calc(100vh-80px)] pt-5 pb-24 sm:pt-6 text-stone-900">
-      <div className="max-w-7xl xl:max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
+    <div className="bg-[#F8FAF7] min-h-[calc(100vh-80px)] pt-5 pb-10 sm:pt-6 sm:pb-12 text-[#102A21]">
+      <div className="max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
         {/* 1. Compact Tool Navigation Bar (only when inside a core tool) */}
         {activeTool !== null && (
           <FarmingToolsWorkspaceToolbar
@@ -397,24 +327,15 @@ export function FarmingToolsPage() {
           />
         )}
 
-        {/* 2. Redesigned 8-Section Farming Dashboard */}
+        {/* 2. V5 Modern Agricultural Public Tools Page */}
         {activeTool === null && (
-          <FarmingToolsHubOverview
+          <PublicFarmingToolsHome
             user={user}
             isAuthenticated={isAuthenticated}
             cropDirectory={cropDirectory}
             workspace={workspace}
             workspaceOverview={workspaceOverview}
             selectedPublishedCrop={selectedPublishedCrop}
-            farmerAreas={visibleFarmerAreas}
-            selectedFarmerAreaId={selectedFarmerAreaId}
-            onSelectFarmerArea={(areaId) => handleSelectFarmerArea(areaId)}
-            farmerDashboard={visibleFarmerDashboard}
-            farmerDashboardLoading={visibleFarmerDashboardLoading}
-            farmerDashboardError={visibleFarmerDashboardError}
-            farmerReminders={visibleFarmerReminders}
-            farmerRemindersLoading={visibleFarmerRemindersLoading}
-            farmerRemindersError={visibleFarmerRemindersError}
             farmerDemands={visibleFarmerDemands}
             farmerDemandsLoading={visibleFarmerDemandsLoading}
             farmerDemandsError={visibleFarmerDemandsError}

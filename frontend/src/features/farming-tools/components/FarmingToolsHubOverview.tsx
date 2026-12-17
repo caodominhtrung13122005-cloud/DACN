@@ -248,7 +248,7 @@ export function FarmingToolsHubOverview({
   const outputSupportUrl = isFarmer
     ? '/farmer/output-support'
     : isBuyer
-      ? '/buyer/supplies'
+      ? '/buyer/supply'
       : buildOutputSupportUrl(workspace, selectedPublishedCrop, null)
   const logActivityUrl = isFarmer
     ? selectedFarmerAreaId
@@ -725,7 +725,7 @@ export function FarmingToolsHubOverview({
             {isBuyer ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <Link
-                  to="/buyer/supplies"
+                  to="/buyer/supply"
                   className="min-h-[52px] px-4 py-3 rounded-xl border border-[#CFE7D7] bg-[#F4FAF6] hover:border-[#166534] text-[#063D2C] text-[15.5px] font-bold flex items-center justify-between gap-2 transition-colors"
                 >
                   <span>Nguồn cung đã duyệt</span>

@@ -5,9 +5,10 @@ import orangePhoto from '../../assets/card-orange-tambinh.webp'
 import rambutanPhoto from '../../assets/about-farmer-rambutan.webp'
 import ricePhoto from '../../assets/tools-rice-paddy-mekong.webp'
 import coconutPhoto from '../../assets/tools-coconut-garden-bentre.webp'
+import dragonFruitPhoto from '../../assets/tools-dragonfruit-orchard.jpg'
 import pestInspectPhoto from '../../assets/tools-leaf-pest-inspection.webp'
 import digitalFarmerPhoto from '../../assets/tools-farmer-digital-garden.webp'
-import mapLandscapePhoto from '../../assets/hero-mekong-orchard-800.webp'
+import mapLandscapePhoto from '../../assets/marketplace-hero-orchard.webp'
 import outputHandshakePhoto from '../../assets/about-partner-handshake.webp'
 import type { ApiPublicCrop } from '../farming/types/apiContract'
 import type { FarmingToolsWorkspaceState } from './workspaceState'
@@ -51,6 +52,8 @@ export function getCropPhotoAsset(
         return { src: coconutPhoto, alt: 'Vườn dừa xiêm Bến Tre Nam Bộ' }
       case 'chom-chom':
         return { src: rambutanPhoto, alt: 'Nhà vườn chăm sóc chôm chôm Nam Bộ' }
+      case 'thanh-long':
+        return { src: dragonFruitPhoto, alt: 'Vườn thanh long Nam Bộ' }
     }
   }
   return {
