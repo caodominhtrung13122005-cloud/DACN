@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  AlertCircle,
   ArrowDown,
   Calendar,
+  CheckCircle2,
   Flag,
   Handshake,
-  Info,
   Layers,
+  Loader2,
   Pause,
   Play,
   Send,
@@ -19,6 +21,8 @@ import {
   Wheat,
 } from 'lucide-react'
 import { smoothScrollTo } from '../../utils/smoothScroll'
+import { contactSubmissionService } from '../../services/api/contactSubmissionService'
+import { parseApiValidationError } from '../../utils/apiError'
 
 // Import optimized WebP authentic photography assets
 import farmerMangoImg from '../../assets/about-farmer-mango.webp'
@@ -127,6 +131,83 @@ export function AboutPage() {
 
   const scrollToContact = () => {
     smoothScrollTo('#lien-he', { offset: -88 })
+  }
+
+  const [contactForm, setContactForm] = useState({
+    full_name: '',
+    email: '',
+    phone: '',
+    message: '',
+  })
+  const [contactFieldErrors, setContactFieldErrors] = useState<Record<string, string>>({})
+  const [contactSubmitting, setContactSubmitting] = useState(false)
+  const [contactSubmitError, setContactSubmitError] = useState<string | null>(null)
+  const [contactSuccess, setContactSuccess] = useState<string | null>(null)
+
+  const handleContactFieldChange = (
+    field: 'full_name' | 'email' | 'phone' | 'message',
+    value: string
+  ) => {
+    setContactForm((prev) => ({ ...prev, [field]: value }))
+    if (contactFieldErrors[field]) {
+      setContactFieldErrors((prev) => {
+        const next = { ...prev }
+        delete next[field]
+        return next
+      })
+    }
+    if (contactSubmitError) {
+      setContactSubmitError(null)
+    }
+  }
+
+  const handleContactSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+
+    const trimmed = {
+      full_name: contactForm.full_name.trim(),
+      email: contactForm.email.trim(),
+      phone: contactForm.phone.trim(),
+      message: contactForm.message.trim(),
+    }
+
+    const clientErrors: Record<string, string> = {}
+    if (trimmed.full_name.length < 2) {
+      clientErrors.full_name = 'Vui lòng nhập họ và tên (tối thiểu 2 ký tự).'
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed.email)) {
+      clientErrors.email = 'Vui lòng nhập địa chỉ email hợp lệ.'
+    }
+    if (!/^[0-9+\-\s().]{8,25}$/.test(trimmed.phone)) {
+      clientErrors.phone = 'Vui lòng nhập số điện thoại hợp lệ (8–25 ký tự số).'
+    }
+    if (trimmed.message.length < 10) {
+      clientErrors.message = 'Vui lòng nhập nội dung trao đổi (tối thiểu 10 ký tự).'
+    }
+
+    if (Object.keys(clientErrors).length > 0) {
+      setContactFieldErrors(clientErrors)
+      setContactSubmitError('Vui lòng kiểm tra lại các thông tin còn thiếu hoặc chưa đúng định dạng.')
+      return
+    }
+
+    try {
+      setContactSubmitting(true)
+      setContactSubmitError(null)
+      setContactFieldErrors({})
+      const res = await contactSubmissionService.submitPublic(trimmed)
+      setContactSuccess(res.message)
+      setContactForm({ full_name: '', email: '', phone: '', message: '' })
+    } catch (err) {
+      const parsed = parseApiValidationError(
+        err,
+        'Không thể gửi thông tin lúc này. Vui lòng thử lại sau ít phút.'
+      )
+      setContactFieldErrors(parsed.fieldErrors)
+      setContactSubmitError(parsed.message)
+    } finally {
+      setContactSubmitting(false)
+    }
   }
 
   return (
@@ -1085,161 +1166,244 @@ export function AboutPage() {
               {/* Eyebrow Badge */}
               <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#063D2C]/90 border border-emerald-400/40 text-emerald-300 text-sm sm:text-[15px] lg:text-base font-black uppercase tracking-wider shadow-sm">
                 <span className="text-emerald-400">🌿</span>
-                <span>THÔNG TIN TIẾP NHẬN</span>
+                <span>LIÊN HỆ &amp; GÓP Ý</span>
               </div>
 
               {/* Heading */}
               <div className="space-y-2">
                 <h2 className="font-heading font-black text-3xl sm:text-4xl lg:text-[2.85rem] text-white tracking-tight leading-[1.15]">
-                  Kênh thông tin và <span className="text-[#A3E635]">trạng thái tiếp nhận</span>
+                  Gửi thông tin và <span className="text-[#A3E635]">nhu cầu trao đổi</span>
                 </h2>
                 {/* Organic curved underline accent */}
                 <div className="w-16 h-1 bg-[#A3E635] rounded-full" aria-hidden="true" />
               </div>
 
-              {/* Natural Short Narrative (Matching PO Visual Reference) */}
+              {/* Natural Short Narrative */}
               <p className="text-base sm:text-lg text-white/95 leading-relaxed font-normal max-w-xl">
-                MEKAGREEN hiện đang tập trung hoàn thiện các tính năng cốt lõi cho Cổng Nông dân. Biểu mẫu gửi thông tin trực tuyến đang trong quá trình xây dựng và sẽ mở tiếp nhận khi hệ thống sẵn sàng xử lý yêu cầu. Quý nhà vườn và đối tác quan tâm có thể theo dõi tiến độ cập nhật trên hệ thống.
+                Nhà vườn, hợp tác xã và đơn vị thu mua có thể gửi câu hỏi, góp ý tính năng hoặc nhu cầu trao đổi trực tiếp qua biểu mẫu bên cạnh. Yêu cầu của bạn được lưu trực tiếp vào hệ thống quản trị MEKAGREEN để theo dõi và xử lý.
               </p>
 
               {/* 3 Target Groups / Features with Elegant Circular Badges & Dividers */}
               <div className="pt-2">
                 <div className="grid grid-cols-3 gap-3 sm:gap-4 max-w-xl divide-x divide-white/20">
-                  {/* Feature 1: Kênh biểu mẫu trực tuyến */}
+                  {/* Feature 1: Tiếp nhận trực tuyến */}
                   <div className="pr-2 sm:pr-4 space-y-2.5">
                     <div className="w-11 h-11 rounded-full border border-white/40 bg-[#041F14]/70 flex items-center justify-center text-emerald-300 shadow-sm">
                       <Sprout className="w-5 h-5 stroke-[2.2]" aria-hidden="true" />
                     </div>
                     <div>
-                      <div className="text-sm sm:text-[15.5px] font-black text-white leading-snug">Kênh biểu mẫu trực tuyến</div>
+                      <div className="text-sm sm:text-[15.5px] font-black text-white leading-snug">Tiếp nhận trực tuyến</div>
                     </div>
                   </div>
 
-                  {/* Feature 2: Kênh trao đổi chính thức */}
+                  {/* Feature 2: Lưu nhận nhanh chóng */}
                   <div className="px-2 sm:px-4 space-y-2.5">
                     <div className="w-11 h-11 rounded-full border border-white/40 bg-[#041F14]/70 flex items-center justify-center text-emerald-300 shadow-sm">
                       <Handshake className="w-5 h-5 stroke-[2.2]" aria-hidden="true" />
                     </div>
                     <div>
-                      <div className="text-sm sm:text-[15.5px] font-black text-white leading-snug">Kênh trao đổi chính thức</div>
+                      <div className="text-sm sm:text-[15.5px] font-black text-white leading-snug">Lưu nhận nhanh chóng</div>
                     </div>
                   </div>
 
-                  {/* Feature 3: Định hướng Cổng Nông dân */}
+                  {/* Feature 3: Quản trị viên theo dõi */}
                   <div className="pl-2 sm:pl-4 space-y-2.5">
                     <div className="w-11 h-11 rounded-full border border-white/40 bg-[#041F14]/70 flex items-center justify-center text-emerald-300 shadow-sm">
                       <Wheat className="w-5 h-5 stroke-[2.2]" aria-hidden="true" />
                     </div>
                     <div>
-                      <div className="text-sm sm:text-[15.5px] font-black text-white leading-snug">Định hướng Cổng Nông dân</div>
+                      <div className="text-sm sm:text-[15.5px] font-black text-white leading-snug">Quản trị viên theo dõi</div>
                     </div>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* RIGHT COLUMN: Contact Preview Form Floating Card (~50% width on Desktop) */}
+            {/* RIGHT COLUMN: Live Contact Form Floating Card (~50% width on Desktop) */}
             <div data-aos="fade-left" data-aos-duration="850" data-aos-delay="100" className="lg:col-span-6 flex justify-center lg:justify-end">
               <div className="w-full max-w-xl bg-[#FDFCF7] p-6 sm:p-8 lg:p-9 rounded-[32px] shadow-2xl border border-white/80 space-y-5 text-stone-900">
                 {/* Header Title & Status Badge */}
-                <div className="flex items-center justify-between pb-3 border-b border-stone-200/70">
-                  <div>
-                    <h3 className="font-heading font-black text-xl sm:text-2xl text-[#063D2C]">
+                <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 pb-3 border-b border-stone-200/70">
+                  <div className="min-w-0">
+                    <h3 className="font-heading font-black text-lg sm:text-[22px] text-[#063D2C] leading-snug">
                       Biểu mẫu tiếp nhận thông tin
                     </h3>
                     <div className="w-10 h-0.5 bg-[#087F5B] rounded-full mt-1.5" />
                   </div>
-                  <span className="inline-flex items-center px-3.5 py-1 rounded-full text-[13px] sm:text-sm font-black bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]">
-                    Chưa mở tiếp nhận
+                  <span className="inline-flex items-center shrink-0 whitespace-nowrap px-3 py-1 rounded-full text-xs sm:text-[13px] font-black bg-[#E9F7EE] text-[#065F46] border border-[#BFE6CE]">
+                    Đang mở tiếp nhận
                   </span>
                 </div>
 
-                <form onSubmit={(e) => e.preventDefault()} noValidate className="space-y-4">
-                  {/* Field 1 & 2: Họ và tên & Email */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <label htmlFor="fullName" className="text-sm sm:text-[14.5px] font-black text-stone-900 block">
-                        Họ và tên <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        id="fullName"
-                        disabled
-                        readOnly
-                        placeholder="Nhập họ và tên"
-                        className="w-full h-11 px-3.5 rounded-xl border border-stone-200/90 text-sm bg-white text-stone-700 placeholder:text-stone-500 cursor-not-allowed select-none shadow-2xs"
-                        aria-disabled="true"
-                      />
+                {contactSuccess ? (
+                  <div
+                    id="contact-submit-success"
+                    role="status"
+                    aria-live="polite"
+                    className="py-7 px-5 sm:px-6 rounded-2xl bg-[#F3FAF6] border border-[#CBEAD7] text-center space-y-4"
+                  >
+                    <div className="w-14 h-14 mx-auto rounded-full bg-[#E1F5EA] border border-[#B7E4CA] flex items-center justify-center">
+                      <CheckCircle2 className="w-7 h-7 text-[#087F5B]" aria-hidden="true" />
                     </div>
-
-                    <div className="space-y-1.5">
-                      <label htmlFor="email" className="text-sm sm:text-[14.5px] font-black text-stone-900 block">
-                        Email <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        type="email"
-                        id="email"
-                        disabled
-                        readOnly
-                        placeholder="Nhập email liên hệ"
-                        className="w-full h-11 px-3.5 rounded-xl border border-stone-200/90 text-sm bg-white text-stone-700 placeholder:text-stone-500 cursor-not-allowed select-none shadow-2xs"
-                        aria-disabled="true"
-                      />
+                    <div className="space-y-2 max-w-md mx-auto">
+                      <p className="font-heading font-black text-xl sm:text-2xl text-[#063D2C] leading-snug">
+                        Cảm ơn bạn đã gửi thông tin
+                      </p>
+                      <p className="text-sm sm:text-[15.5px] text-stone-700 leading-relaxed">
+                        {contactSuccess}
+                      </p>
+                    </div>
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setContactSuccess(null)}
+                        className="h-11 px-6 rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white font-bold text-sm sm:text-[15px] transition-colors shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] focus-visible:ring-offset-2"
+                      >
+                        Gửi thêm thông tin khác
+                      </button>
                     </div>
                   </div>
+                ) : (
+                  <form onSubmit={handleContactSubmit} noValidate className="space-y-4">
+                    {/* Field 1 & 2: Họ và tên & Email */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label htmlFor="fullName" className="text-sm sm:text-[14.5px] font-black text-stone-900 block">
+                          Họ và tên <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          id="fullName"
+                          name="full_name"
+                          value={contactForm.full_name}
+                          onChange={(e) => handleContactFieldChange('full_name', e.target.value)}
+                          disabled={contactSubmitting}
+                          maxLength={120}
+                          autoComplete="name"
+                          placeholder="Nhập họ và tên"
+                          aria-invalid={Boolean(contactFieldErrors.full_name)}
+                          className={`w-full h-11 px-3.5 rounded-xl border text-sm bg-white text-stone-900 placeholder:text-stone-400 shadow-2xs transition-colors focus:outline-none focus:ring-2 focus:ring-[#087F5B]/30 focus:border-[#087F5B] disabled:opacity-60 ${
+                            contactFieldErrors.full_name ? 'border-red-400' : 'border-stone-200/90'
+                          }`}
+                        />
+                        {contactFieldErrors.full_name && (
+                          <p className="text-xs font-semibold text-red-600">{contactFieldErrors.full_name}</p>
+                        )}
+                      </div>
 
-                  {/* Field 3: Số điện thoại */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="phone" className="text-sm sm:text-[14.5px] font-black text-stone-900 block">
-                      Số điện thoại <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="tel"
-                      id="phone"
-                      disabled
-                      readOnly
-                      placeholder="Nhập số điện thoại"
-                      className="w-full h-11 px-3.5 rounded-xl border border-stone-200/90 text-sm bg-white text-stone-700 placeholder:text-stone-500 cursor-not-allowed select-none shadow-2xs"
-                      aria-disabled="true"
-                    />
-                  </div>
+                      <div className="space-y-1.5">
+                        <label htmlFor="email" className="text-sm sm:text-[14.5px] font-black text-stone-900 block">
+                          Email <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="email"
+                          id="email"
+                          name="email"
+                          value={contactForm.email}
+                          onChange={(e) => handleContactFieldChange('email', e.target.value)}
+                          disabled={contactSubmitting}
+                          maxLength={160}
+                          autoComplete="email"
+                          placeholder="Nhập email liên hệ"
+                          aria-invalid={Boolean(contactFieldErrors.email)}
+                          className={`w-full h-11 px-3.5 rounded-xl border text-sm bg-white text-stone-900 placeholder:text-stone-400 shadow-2xs transition-colors focus:outline-none focus:ring-2 focus:ring-[#087F5B]/30 focus:border-[#087F5B] disabled:opacity-60 ${
+                            contactFieldErrors.email ? 'border-red-400' : 'border-stone-200/90'
+                          }`}
+                        />
+                        {contactFieldErrors.email && (
+                          <p className="text-xs font-semibold text-red-600">{contactFieldErrors.email}</p>
+                        )}
+                      </div>
+                    </div>
 
-                  {/* Field 4: Tin nhắn / Nhu cầu hợp tác */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="message" className="text-sm sm:text-[14.5px] font-black text-stone-900 block">
-                      Tin nhắn / Nhu cầu hợp tác <span className="text-red-500">*</span>
-                    </label>
-                    <textarea
-                      id="message"
-                      rows={3}
-                      disabled
-                      readOnly
-                      placeholder="Cho chúng tôi biết nhu cầu hoặc nội dung bạn muốn trao đổi..."
-                      className="w-full p-3.5 rounded-xl border border-stone-200/90 text-sm bg-white text-stone-700 placeholder:text-stone-500 cursor-not-allowed select-none resize-none shadow-2xs"
-                      aria-disabled="true"
-                    />
-                  </div>
+                    {/* Field 3: Số điện thoại */}
+                    <div className="space-y-1.5">
+                      <label htmlFor="phone" className="text-sm sm:text-[14.5px] font-black text-stone-900 block">
+                        Số điện thoại <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="tel"
+                        id="phone"
+                        name="phone"
+                        value={contactForm.phone}
+                        onChange={(e) => handleContactFieldChange('phone', e.target.value)}
+                        disabled={contactSubmitting}
+                        maxLength={25}
+                        autoComplete="tel"
+                        placeholder="Ví dụ: 0912 345 678"
+                        aria-invalid={Boolean(contactFieldErrors.phone)}
+                        className={`w-full h-11 px-3.5 rounded-xl border text-sm bg-white text-stone-900 placeholder:text-stone-400 shadow-2xs transition-colors focus:outline-none focus:ring-2 focus:ring-[#087F5B]/30 focus:border-[#087F5B] disabled:opacity-60 ${
+                          contactFieldErrors.phone ? 'border-red-400' : 'border-stone-200/90'
+                        }`}
+                      />
+                      {contactFieldErrors.phone && (
+                        <p className="text-xs font-semibold text-red-600">{contactFieldErrors.phone}</p>
+                      )}
+                    </div>
 
-                  {/* Honest Warning Notice Box */}
-                  <div className="p-3.5 rounded-2xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-sm sm:text-[14px] font-bold flex items-center gap-2.5">
-                    <Info className="w-4 h-4 text-[#B45309] shrink-0" aria-hidden="true" />
-                    <span>Chức năng gửi thông tin trực tuyến hiện chưa mở tiếp nhận dữ liệu.</span>
-                  </div>
+                    {/* Field 4: Tin nhắn / Nhu cầu hợp tác */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label htmlFor="message" className="text-sm sm:text-[14.5px] font-black text-stone-900 block">
+                          Tin nhắn / Nhu cầu hợp tác <span className="text-red-500">*</span>
+                        </label>
+                        <span className="text-xs font-medium text-stone-500">
+                          {contactForm.message.length}/2000
+                        </span>
+                      </div>
+                      <textarea
+                        id="message"
+                        name="message"
+                        rows={3}
+                        value={contactForm.message}
+                        onChange={(e) => handleContactFieldChange('message', e.target.value)}
+                        disabled={contactSubmitting}
+                        maxLength={2000}
+                        placeholder="Cho chúng tôi biết nhu cầu hoặc nội dung bạn muốn trao đổi..."
+                        aria-invalid={Boolean(contactFieldErrors.message)}
+                        className={`w-full p-3.5 rounded-xl border text-sm bg-white text-stone-900 placeholder:text-stone-400 resize-none shadow-2xs transition-colors focus:outline-none focus:ring-2 focus:ring-[#087F5B]/30 focus:border-[#087F5B] disabled:opacity-60 ${
+                          contactFieldErrors.message ? 'border-red-400' : 'border-stone-200/90'
+                        }`}
+                      />
+                      {contactFieldErrors.message && (
+                        <p className="text-xs font-semibold text-red-600">{contactFieldErrors.message}</p>
+                      )}
+                    </div>
 
-                  {/* Submit Button (Explicitly disabled with honest status) */}
-                  <div className="pt-1">
-                    <button
-                      type="button"
-                      disabled
-                      aria-disabled="true"
-                      title="Chức năng gửi thông tin trực tuyến hiện chưa mở tiếp nhận dữ liệu"
-                      className="w-full h-12 rounded-xl bg-stone-200 text-stone-700 font-black text-sm sm:text-base inline-flex items-center justify-center gap-2 cursor-not-allowed select-none transition-all shadow-2xs"
-                    >
-                      <Send className="w-4 h-4 stroke-[2]" aria-hidden="true" />
-                      <span>Hệ thống chưa mở tiếp nhận</span>
-                    </button>
-                  </div>
-                </form>
+                    {/* Error Notice Box */}
+                    {contactSubmitError && (
+                      <div
+                        role="alert"
+                        className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-sm font-semibold flex items-start gap-2.5"
+                      >
+                        <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
+                        <span>{contactSubmitError}</span>
+                      </div>
+                    )}
+
+                    {/* Submit Button */}
+                    <div className="pt-1">
+                      <button
+                        id="contact-submit-btn"
+                        type="submit"
+                        disabled={contactSubmitting}
+                        className="w-full h-12 rounded-xl bg-[#087F5B] hover:bg-[#06694B] active:bg-[#05583F] text-white font-black text-sm sm:text-base inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] focus-visible:ring-offset-2"
+                      >
+                        {contactSubmitting ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                            <span>Đang gửi thông tin...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Send className="w-4 h-4 stroke-[2.2]" aria-hidden="true" />
+                            <span>Gửi thông tin</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
             </div>
           </div>

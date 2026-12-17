@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\BuyerOutputMatchController;
 use App\Http\Controllers\Api\BuyerPurchaseProposalController;
 use App\Http\Controllers\Api\BuyerReportController;
 use App\Http\Controllers\Api\BuyerSavedListingController;
+use App\Http\Controllers\Api\ContactSubmissionController;
 use App\Http\Controllers\Api\CropController;
 use App\Http\Controllers\Api\CropSeasonController;
 use App\Http\Controllers\Api\FarmerCalendarController;
@@ -54,6 +55,9 @@ Route::get('/crops/{slug}', [CropController::class, 'show']);
 
 // Meka AI Farming Consultation Endpoint
 Route::post('/farming/ai-assistant', [FarmingAiController::class, 'ask'])->middleware('throttle:30,1');
+
+// Public Contact Submission Endpoint (Rate-limited anti-spam)
+Route::post('/contact-submissions', [ContactSubmissionController::class, 'store'])->middleware('throttle:5,1');
 
 // Public Southern Vietnam Agricultural Map Endpoints (Admin Moderation & Opt-In Consent Enforced; MIN_FARMERS_THRESHOLD = 1)
 Route::prefix('public/map')->group(function () {
@@ -247,6 +251,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('/proposals', [AdminConnectionController::class, 'proposals']);
         Route::get('/agreements', [AdminConnectionController::class, 'agreements']);
         Route::get('/moderation-logs', [AdminConnectionController::class, 'moderationLogs']);
+
+        // Admin Public Contact Submissions Inbox
+        Route::get('/contact-submissions', [ContactSubmissionController::class, 'index']);
+        Route::patch('/contact-submissions/{id}', [ContactSubmissionController::class, 'update'])->whereNumber('id');
 
         // Admin Crop Library & Knowledge Sources Management (Publication Gate Enforced)
         Route::get('/crop-categories', [AdminCropController::class, 'categories']);

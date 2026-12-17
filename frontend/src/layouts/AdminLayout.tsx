@@ -14,6 +14,7 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   Package,
   PanelLeftClose,
@@ -156,6 +157,13 @@ const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
         icon: History,
         isActive: (pathname) => pathname.startsWith('/admin/logs'),
       },
+      {
+        id: 'contacts',
+        label: 'Liên hệ tiếp nhận',
+        to: '/admin/contacts',
+        icon: Mail,
+        isActive: (pathname) => pathname.startsWith('/admin/contacts'),
+      },
     ],
   },
 ]
@@ -176,6 +184,7 @@ function getAdminPageTitle(pathname: string, search: string): string {
     return params.get('tab') === 'agreements' ? 'Thỏa thuận cam kết' : 'Đề nghị thu mua'
   }
   if (pathname.startsWith('/admin/logs')) return 'Nhật ký quản trị'
+  if (pathname.startsWith('/admin/contacts')) return 'Liên hệ tiếp nhận'
   return 'Cổng quản trị'
 }
 
