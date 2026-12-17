@@ -88,15 +88,18 @@ export const farmerHarvestListingService = {
   async adminGetHarvestListings(
     moderationStatus: HarvestListingModerationStatus | 'ALL' = 'PENDING',
     page = 1,
+    q?: string,
   ): Promise<ApiPaginatedResponse<AdminHarvestListing>> {
+    const params: Record<string, string | number> = {
+      moderation_status: moderationStatus,
+      page,
+    }
+    if (q && q.trim() !== '') {
+      params.q = q.trim()
+    }
     const res = await apiClient.get<ApiPaginatedResponse<AdminHarvestListing>>(
       '/admin/harvest-listings',
-      {
-        params: {
-          moderation_status: moderationStatus,
-          page,
-        },
-      },
+      { params },
     )
     return res.data
   },

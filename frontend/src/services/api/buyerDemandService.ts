@@ -232,9 +232,17 @@ export const buyerDemandService = {
   async adminGetBuyerDemands(
     moderationStatus: BuyerDemandModerationStatus | 'ALL' = 'PENDING',
     page = 1,
+    q?: string,
   ): Promise<ApiPaginatedResponse<ApiBuyerDemand>> {
+    const params: Record<string, string | number> = {
+      moderation_status: moderationStatus,
+      page,
+    }
+    if (q && q.trim() !== '') {
+      params.q = q.trim()
+    }
     const res = await apiClient.get<ApiPaginatedResponse<ApiBuyerDemand>>('/admin/buyer-demands', {
-      params: { moderation_status: moderationStatus, page },
+      params,
     })
     return res.data
   },

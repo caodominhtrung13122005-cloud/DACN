@@ -11,7 +11,9 @@ use App\Services\AdminReportService;
 use App\Services\BuyerDemandModerationService;
 use App\Services\HarvestListingModerationService;
 use App\Services\PortalNotificationService;
+use App\Support\SqlLikeEscape;
 use DomainException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,6 +47,8 @@ class AdminModerationController extends Controller
                 'string',
                 Rule::in(array_merge(['ALL'], HarvestListing::MODERATION_STATUSES)),
             ],
+            'q' => ['nullable', 'string', 'max:120'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
         ]);
 
         $filterStatus = $validated['moderation_status'] ?? HarvestListing::MODERATION_PENDING;
@@ -60,7 +64,28 @@ class AdminModerationController extends Controller
             }
         }
 
-        $listings = $query->paginate(20);
+        if (! empty($validated['q'])) {
+            $keyword = SqlLikeEscape::contains((string) $validated['q']);
+            if ($keyword !== null) {
+                $query->where(function (Builder $q) use ($keyword) {
+                    $q->where('code', 'like', $keyword)
+                        ->orWhere('trace_code', 'like', $keyword)
+                        ->orWhere('packaging_spec', 'like', $keyword)
+                        ->orWhereHas('cropSeason', function (Builder $cs) use ($keyword) {
+                            $cs->where('crop_name', 'like', $keyword)
+                                ->orWhere('variety', 'like', $keyword)
+                                ->orWhere('season_name', 'like', $keyword);
+                        })
+                        ->orWhereHas('cropSeason.productionArea', fn (Builder $pa) => $pa->where('name', 'like', $keyword))
+                        ->orWhereHas('cropSeason.productionArea.commune', fn (Builder $c) => $c->where('name', 'like', $keyword))
+                        ->orWhereHas('cropSeason.productionArea.commune.parent', fn (Builder $p) => $p->where('name', 'like', $keyword))
+                        ->orWhereHas('farmer', fn (Builder $u) => $u->where('full_name', 'like', $keyword)->orWhere('phone', 'like', $keyword))
+                        ->orWhereHas('farmer.farmerProfile', fn (Builder $fp) => $fp->where('farm_name', 'like', $keyword));
+                });
+            }
+        }
+
+        $listings = $query->paginate((int) ($validated['per_page'] ?? 20));
 
         return AdminHarvestListingResource::collection($listings)->response();
     }
@@ -149,12 +174,15 @@ class AdminModerationController extends Controller
                 'string',
                 Rule::in(array_merge(['ALL'], BuyerDemand::MODERATION_STATUSES)),
             ],
+            'q' => ['nullable', 'string', 'max:120'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
         ]);
 
         $filterStatus = $validated['moderation_status'] ?? BuyerDemand::MODERATION_PENDING;
 
         $query = BuyerDemand::with(['crop.category', 'province', 'commune.parent', 'buyer.buyerProfile', 'moderationLogs.admin:id,full_name'])
-            ->orderByDesc('created_at');
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
 
         if ($filterStatus !== 'ALL') {
             $query->where('moderation_status', $filterStatus);
@@ -163,7 +191,24 @@ class AdminModerationController extends Controller
             }
         }
 
-        $demands = $query->paginate(20);
+        if (! empty($validated['q'])) {
+            $keyword = SqlLikeEscape::contains((string) $validated['q']);
+            if ($keyword !== null) {
+                $query->where(function (Builder $q) use ($keyword) {
+                    $q->where('code', 'like', $keyword)
+                        ->orWhere('title', 'like', $keyword)
+                        ->orWhere('crop_name', 'like', $keyword)
+                        ->orWhere('variety', 'like', $keyword)
+                        ->orWhere('quality_requirements', 'like', $keyword)
+                        ->orWhereHas('province', fn (Builder $p) => $p->where('name', 'like', $keyword))
+                        ->orWhereHas('commune', fn (Builder $c) => $c->where('name', 'like', $keyword))
+                        ->orWhereHas('buyer', fn (Builder $u) => $u->where('full_name', 'like', $keyword)->orWhere('phone', 'like', $keyword))
+                        ->orWhereHas('buyer.buyerProfile', fn (Builder $bp) => $bp->where('company_name', 'like', $keyword));
+                });
+            }
+        }
+
+        $demands = $query->paginate((int) ($validated['per_page'] ?? 20));
 
         return BuyerDemandResource::collection($demands)->response();
     }

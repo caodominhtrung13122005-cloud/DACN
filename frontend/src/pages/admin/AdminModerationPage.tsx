@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   CheckCircle2,
@@ -15,7 +15,6 @@ import {
   XCircle,
 } from 'lucide-react'
 import { Alert, Button, Modal, Skeleton, Textarea } from '../../components/ui'
-import { normalizeVietnameseSearch } from '../../features/farming/utils/searchUtils'
 import { adminPortalService } from '../../services/api/adminPortalService'
 import { buyerDemandService } from '../../services/api/buyerDemandService'
 import { farmerHarvestListingService } from '../../services/api/farmerHarvestListingService'
@@ -160,8 +159,10 @@ export function AdminModerationPage() {
   const [expandedDemandHistory, setExpandedDemandHistory] = useState<Record<number, boolean>>({})
   const demandSeqRef = useRef(0)
 
-  // ---- Client-side quick filter (strictly scoped to currently loaded page; no backend search param) ----
-  const [pageQuickFilter, setPageQuickFilter] = useState('')
+  // ---- Full-DB Server-Side Search (combined with moderation_status & pagination) ----
+  const [searchInput, setSearchInput] = useState('')
+  const [appliedSearch, setAppliedSearch] = useState('')
+  const prevTabRef = useRef(activeTab)
 
   // ---- Modal 5: Listing & Demand Detail Modals ----
   const [detailListing, setDetailListing] = useState<AdminHarvestListing | null>(null)
@@ -203,6 +204,7 @@ export function AdminModerationPage() {
       const res = await farmerHarvestListingService.adminGetHarvestListings(
         listingFilter,
         listingPage,
+        appliedSearch,
       )
       if (seq !== listingSeqRef.current) return
       setListings(res.data || [])
@@ -221,14 +223,18 @@ export function AdminModerationPage() {
         setLoadingListings(false)
       }
     }
-  }, [listingFilter, listingPage])
+  }, [listingFilter, listingPage, appliedSearch])
 
   const fetchDemands = useCallback(async () => {
     const seq = ++demandSeqRef.current
     try {
       setLoadingDemands(true)
       setDemandsError(null)
-      const res = await buyerDemandService.adminGetBuyerDemands(demandFilter, demandPage)
+      const res = await buyerDemandService.adminGetBuyerDemands(
+        demandFilter,
+        demandPage,
+        appliedSearch,
+      )
       if (seq !== demandSeqRef.current) return
       setDemands(res.data || [])
       setDemandMeta({
@@ -246,7 +252,34 @@ export function AdminModerationPage() {
         setLoadingDemands(false)
       }
     }
-  }, [demandFilter, demandPage])
+  }, [demandFilter, demandPage, appliedSearch])
+
+  useEffect(() => {
+    if (prevTabRef.current !== activeTab) {
+      prevTabRef.current = activeTab
+      void Promise.resolve().then(() => {
+        setSearchInput('')
+        setAppliedSearch('')
+        setListingPage(1)
+        setDemandPage(1)
+      })
+    }
+  }, [activeTab])
+
+  const handleSearchSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    const next = searchInput.trim()
+    setAppliedSearch(next)
+    if (activeTab === 'listings') setListingPage(1)
+    else setDemandPage(1)
+  }
+
+  const handleClearSearch = () => {
+    setSearchInput('')
+    setAppliedSearch('')
+    if (activeTab === 'listings') setListingPage(1)
+    else setDemandPage(1)
+  }
 
   useEffect(() => {
     void Promise.resolve().then(() => fetchSummary())
@@ -394,52 +427,8 @@ export function AdminModerationPage() {
   const isBusy = actingKey !== null
   const activeLoading = activeTab === 'listings' ? loadingListings : loadingDemands
 
-  const normalizedQuickFilter = useMemo(
-    () => normalizeVietnameseSearch(pageQuickFilter),
-    [pageQuickFilter],
-  )
-
-  const filteredListings = useMemo(() => {
-    if (!normalizedQuickFilter) return listings
-    return listings.filter((item) => {
-      const hay = normalizeVietnameseSearch(
-        [
-          item.code,
-          item.crop_season?.crop_name,
-          item.crop_season?.variety,
-          item.crop_season?.season_name,
-          item.farmer_summary?.farm_name,
-          item.farmer_summary?.full_name,
-          item.location.production_area_name,
-          item.location.commune_name,
-          item.location.province_name,
-        ]
-          .filter(Boolean)
-          .join(' '),
-      )
-      return hay.includes(normalizedQuickFilter)
-    })
-  }, [listings, normalizedQuickFilter])
-
-  const filteredDemands = useMemo(() => {
-    if (!normalizedQuickFilter) return demands
-    return demands.filter((d) => {
-      const hay = normalizeVietnameseSearch(
-        [
-          d.code,
-          d.title,
-          d.crop_name,
-          d.variety,
-          d.buyer_organization.display_name,
-          d.commune?.name,
-          d.province?.name,
-        ]
-          .filter(Boolean)
-          .join(' '),
-      )
-      return hay.includes(normalizedQuickFilter)
-    })
-  }, [demands, normalizedQuickFilter])
+  const filteredListings = listings
+  const filteredDemands = demands
 
   const currentTabFilter = activeTab === 'listings' ? listingFilter : demandFilter
 
@@ -567,35 +556,49 @@ export function AdminModerationPage() {
         </button>
       </div>
 
-      {/* Transparent Client-Side Quick Filter (current page only) */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-        <div className="relative flex-1 max-w-[460px]">
+      {/* Full-DB Server-Side Search Bar */}
+      <form
+        onSubmit={handleSearchSubmit}
+        className="flex flex-col sm:flex-row sm:items-center gap-2.5"
+      >
+        <div className="relative flex-1 max-w-[520px]">
           <Search
             className="w-4 h-4 text-[#52645C] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <input
             type="text"
-            value={pageQuickFilter}
-            onChange={(e) => setPageQuickFilter(e.target.value)}
-            placeholder="Lọc nhanh trong trang hiện tại (mã tin, cây, địa bàn)..."
-            aria-label="Lọc nhanh trong trang hiện tại"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder={
+              activeTab === 'listings'
+                ? 'Tìm toàn hệ thống theo mã tin, cây trồng, nhà vườn, địa bàn...'
+                : 'Tìm toàn hệ thống theo mã nhu cầu, tiêu đề, cây trồng, thương nhân...'
+            }
+            aria-label="Tìm kiếm kiểm duyệt toàn hệ thống"
+            data-testid="admin-moderation-search-input"
             className="w-full h-10 pl-10 pr-3.5 rounded-xl bg-white border border-[#DFE7E2] text-[13.5px] text-[#172B24] placeholder:text-[#52645C] focus:outline-none focus:border-[#087F5B]"
           />
         </div>
-        {pageQuickFilter.trim() && (
+        <div className="flex items-center gap-2 shrink-0">
           <button
-            type="button"
-            onClick={() => setPageQuickFilter('')}
-            className="text-xs font-semibold text-[#087F5B] hover:underline self-start sm:self-center cursor-pointer"
+            type="submit"
+            data-testid="admin-moderation-search-btn"
+            className="h-10 px-4 rounded-xl bg-[#087F5B] hover:bg-[#063D2C] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
           >
-            Xóa lọc nhanh
+            Tìm kiếm
           </button>
-        )}
-        <span className="text-xs text-[#52645C]">
-          Lọc nhanh trong trang hiện tại (tối đa 20 bản ghi/trang).
-        </span>
-      </div>
+          {(appliedSearch || searchInput.trim()) && (
+            <button
+              type="button"
+              onClick={handleClearSearch}
+              className="h-10 px-3.5 rounded-xl bg-white border border-[#DFE7E2] text-[13px] font-semibold text-[#063D2C] hover:bg-[#F5F7F6] cursor-pointer"
+            >
+              Xóa tìm kiếm
+            </button>
+          )}
+        </div>
+      </form>
 
       {/* ================================================================== */}
       {/* VIEW 1: HARVEST LISTINGS MODERATION (Figma 04 · 7:167)             */}
@@ -665,19 +668,19 @@ export function AdminModerationPage() {
                 0
               </div>
               <h2 className="text-[20px] font-semibold text-[#172B24]">
-                {normalizedQuickFilter
-                  ? 'Không khớp bản ghi nào trong trang hiện tại'
+                {appliedSearch
+                  ? 'Không tìm thấy tin nguồn cung phù hợp'
                   : `Không có tin nguồn cung ${FILTER_DISPLAY_LABEL[listingFilter] ?? ''}`}
               </h2>
               <p className="text-[14px] text-[#52645C]">
-                {normalizedQuickFilter
-                  ? 'Thử xóa từ khóa lọc nhanh hoặc chuyển sang trang khác.'
+                {appliedSearch
+                  ? 'Thử xóa từ khóa tìm kiếm hoặc chuyển sang tab trạng thái khác.'
                   : 'Các tin nguồn cung mới sẽ xuất hiện tại đây khi nông dân gửi duyệt.'}
               </p>
               <div className="pt-1 flex justify-center gap-2">
-                {normalizedQuickFilter ? (
-                  <Button size="sm" variant="secondary" onClick={() => setPageQuickFilter('')}>
-                    Xóa lọc nhanh
+                {appliedSearch ? (
+                  <Button size="sm" variant="secondary" onClick={handleClearSearch}>
+                    Xóa tìm kiếm
                   </Button>
                 ) : (
                   <button
@@ -1104,19 +1107,19 @@ export function AdminModerationPage() {
                 0
               </div>
               <h2 className="text-[20px] font-semibold text-[#172B24]">
-                {normalizedQuickFilter
-                  ? 'Không khớp bản ghi nào trong trang hiện tại'
+                {appliedSearch
+                  ? 'Không tìm thấy nhu cầu thu mua phù hợp'
                   : `Không có nhu cầu ${FILTER_DISPLAY_LABEL[demandFilter] ?? ''}`}
               </h2>
               <p className="text-[14px] text-[#52645C]">
-                {normalizedQuickFilter
-                  ? 'Thử xóa từ khóa lọc nhanh hoặc chuyển sang trang khác.'
+                {appliedSearch
+                  ? 'Thử xóa từ khóa tìm kiếm hoặc chuyển sang tab trạng thái khác.'
                   : 'Các nhu cầu thu mua mới sẽ xuất hiện tại đây.'}
               </p>
               <div className="pt-1 flex justify-center gap-2">
-                {normalizedQuickFilter ? (
-                  <Button size="sm" variant="secondary" onClick={() => setPageQuickFilter('')}>
-                    Xóa lọc nhanh
+                {appliedSearch ? (
+                  <Button size="sm" variant="secondary" onClick={handleClearSearch}>
+                    Xóa tìm kiếm
                   </Button>
                 ) : (
                   <button
