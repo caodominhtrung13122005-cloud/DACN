@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeAssistantResponse } from '../../src/features/meka-ai/mekaAiResponseNormalizer'
-import type { AiCropQuestionResponse } from '../../src/types/aiAssistant'
+import { normalizeAssistantResponse } from '../../src/features/meka-ai/mekaAiResponseNormalizer.ts'
+import type { AiCropQuestionResponse } from '../../src/types/aiAssistant.ts'
 
 function makeResponse(overrides: Partial<AiCropQuestionResponse>): AiCropQuestionResponse {
   return {

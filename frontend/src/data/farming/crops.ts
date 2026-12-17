@@ -19,7 +19,7 @@ export const CROPS: Crop[] = [
     scientificName: 'Mangifera indica L.',
     categoryKey: 'fruit',
     shortDescription:
-      'Cây ăn quả thân gỗ nhiệt đới lâu năm, canh tác tập trung tại vùng Đồng bằng sông Cửu Long (Đồng Tháp, Tiền Giang, An Giang, Vĩnh Long) và Đông Nam Bộ (Đồng Nai, Bình Phước, Tây Ninh).',
+      'Cây ăn quả thân gỗ nhiệt đới lâu năm, canh tác tập trung tại vùng Đồng bằng sông Cửu Long (Đồng Tháp, An Giang, Vĩnh Long) và Đông Nam Bộ (Đồng Nai, Tây Ninh).',
     soilRequirements:
       'Phù hợp với loại đất như đất phù sa, đất đỏ, đất xám; đất có thành phần cơ giới tơi xốp, đất thịt pha cát hay thịt nhẹ; pH đất thích hợp: 5,0 - 6,5 (Mục 1, Trang 3 QĐ số 115/QĐ-TT-VPPN của Cục Trồng trọt và Viện SOFRI). Tại ĐBSCL: Lên liếp rộng 5 - 8 m, mương rộng 1,5 - 3,0 m, sâu 1,0 - 1,5 m và đắp mô cao 0,4 - 0,6 m, đường kính 1,0 - 1,4 m (Mục 2.1.a, Trang 3). Tại vùng đất cao ráo thoát nước tốt Đông Nam Bộ: Đào hố trồng kích thước 1 m x 1 m x 0,8 m (vùng đất xấu đào hố to hơn), bón lót phân chuồng hoai mục (10 - 15 kg) hoặc phân hữu cơ vi sinh (2 - 4 kg) kết hợp super lân và vôi trước khi trồng 2 - 4 tuần (Mục 2.1.b, Trang 3; phương án đào hố này không áp dụng cho địa hình trũng ngập lũ ĐBSCL).',
     climateRequirements:
@@ -137,7 +137,7 @@ export const CROPS: Crop[] = [
     scientificName: 'Cocos nucifera L.',
     categoryKey: 'industrial',
     shortDescription:
-      'Cây công nghiệp lâu năm lấy nước giải khát, thích nghi đặc biệt với vùng đất trũng nhiễm phèn mặn nhẹ tại Bến Tre, Trà Vinh, Tiền Giang.',
+      'Cây công nghiệp lâu năm lấy nước giải khát, thích nghi đặc biệt với vùng đất trũng nhiễm phèn mặn nhẹ tại Vĩnh Long, Đồng Tháp.',
     soilRequirements:
       'Đất phù sa ven sông rạch, chịu được độ mặn nhẹ dưới 4‰, tầng canh tác dày và thoát nước theo triều.',
     climateRequirements:
@@ -154,7 +154,7 @@ export const CROPS: Crop[] = [
     scientificName: 'Arachis hypogaea L.',
     categoryKey: 'legume',
     shortDescription:
-      'Cây họ đậu lấy hạt giàu dầu và đạm, trồng phổ biến tại các vùng đất giồng cát ven biển ĐBSCL (Trà Vinh, Bến Tre) và đất xám Đông Nam Bộ (Tây Ninh).',
+      'Cây họ đậu lấy hạt giàu dầu và đạm, trồng phổ biến tại các vùng đất giồng cát ven biển ĐBSCL (Vĩnh Long) và đất xám Đông Nam Bộ (Tây Ninh).',
     soilRequirements:
       'Đất cát pha, đất giồng cát tơi xốp, dễ đâm tia củ và thoát nước nhanh.',
     climateRequirements:
@@ -171,7 +171,7 @@ export const CROPS: Crop[] = [
     scientificName: 'Ochna integerrima',
     categoryKey: 'flower_ornamental',
     shortDescription:
-      'Cây hoa cảnh biểu tượng truyền thống của phương Nam, được trồng phổ biến tại các làng nghề hoa kiểng Chợ Lách (Bến Tre), Sa Đéc (Đồng Tháp) và Thủ Đức (TP.HCM).',
+      'Cây hoa cảnh biểu tượng truyền thống của phương Nam, được trồng phổ biến tại các làng nghề hoa kiểng Chợ Lách (Vĩnh Long), Sa Đéc (Đồng Tháp) và Thủ Đức (TP.HCM).',
     soilRequirements:
       'Đất thịt pha sét nhẹ trộn tro trấu, xơ dừa hoai mục, đất thoát nước tốt trong chậu hoặc bờ liếp cao.',
     climateRequirements:

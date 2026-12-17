@@ -77,7 +77,6 @@ export function KnowledgeSearchSection({
   const [internalSelectedSlug, setInternalSelectedSlug] = useState<string | null>(null)
   const [selectedTopic, setSelectedTopic] =
     useState<FarmingAiTopicKey>('planting_care')
-  const [showAiComingSoonNotice, setShowAiComingSoonNotice] = useState(false)
 
   const safeCategories = useMemo(
     () =>
@@ -135,7 +134,6 @@ export function KnowledgeSearchSection({
     if (selectedCropSlug === undefined) {
       setInternalSelectedSlug(null)
     }
-    setShowAiComingSoonNotice(false)
     if (hasSearchQuery) {
       onSearchChange('')
     }
@@ -163,24 +161,20 @@ export function KnowledgeSearchSection({
 
     if (!nextMatching.some((c) => c.slug === selectedCrop.slug)) {
       setActiveCropSlug(null)
-      setShowAiComingSoonNotice(false)
     }
   }
 
   const handleSelectCrop = (crop: CropCatalogEntry) => {
     if (selectedCrop?.slug === crop.slug) {
       setActiveCropSlug(null)
-      setShowAiComingSoonNotice(false)
       return
     }
     setActiveCropSlug(crop.slug)
     setSelectedTopic('planting_care')
-    setShowAiComingSoonNotice(false)
   }
 
   const handleSelectTopic = (topic: FarmingAiTopicKey) => {
     setSelectedTopic(topic)
-    setShowAiComingSoonNotice(false)
   }
 
   const handleAskAiClick = (contract: FarmingAiNavigationContract) => {
@@ -257,7 +251,6 @@ export function KnowledgeSearchSection({
         !collapsedCrops.some((c) => c.slug === selectedCrop.slug)
       ) {
         setActiveCropSlug(null)
-        setShowAiComingSoonNotice(false)
       }
       setVisibleCount(INITIAL_VISIBLE_COUNT)
     }
@@ -489,9 +482,7 @@ export function KnowledgeSearchSection({
               onSelectTopic={handleSelectTopic}
               onClose={() => {
                 setActiveCropSlug(null)
-                setShowAiComingSoonNotice(false)
               }}
-              showAiComingSoonNotice={showAiComingSoonNotice}
               onAskAiClick={handleAskAiClick}
             />
           )}

@@ -49,7 +49,7 @@ export function getCropPhotoAsset(
         return { src: ricePhoto, alt: 'Cánh đồng lúa nước Đồng bằng sông Cửu Long' }
       case 'dua':
       case 'dua-xiem':
-        return { src: coconutPhoto, alt: 'Vườn dừa xiêm Bến Tre Nam Bộ' }
+        return { src: coconutPhoto, alt: 'Vườn dừa xiêm Vĩnh Long Nam Bộ' }
       case 'chom-chom':
         return { src: rambutanPhoto, alt: 'Nhà vườn chăm sóc chôm chôm Nam Bộ' }
       case 'thanh-long':

@@ -1,7 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import {
   ArrowRight,
-  Bot,
   CheckCircle2,
   Clock,
   MessageSquareText,
@@ -25,7 +24,6 @@ export interface CropQuickViewPanelProps {
   selectedTopic: FarmingAiTopicKey
   onSelectTopic: (topic: FarmingAiTopicKey) => void
   onClose: () => void
-  showAiComingSoonNotice: boolean
   onAskAiClick: (contract: FarmingAiNavigationContract) => void
 }
 
@@ -43,7 +41,6 @@ export function CropQuickViewPanel({
   selectedTopic,
   onSelectTopic,
   onClose,
-  showAiComingSoonNotice,
   onAskAiClick,
 }: CropQuickViewPanelProps) {
   const aiContract = useMemo(
@@ -184,7 +181,7 @@ export function CropQuickViewPanel({
         </p>
       </div>
 
-      {/* 3. Bottom Action Row: "Hỏi AI về cây [Tên cây]" + Optional Published Profile Link + Coming Soon Status */}
+      {/* 3. Bottom Action Row: "Hỏi AI về cây [Tên cây]" + Optional Published Profile Link */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
         <div className="flex items-center flex-wrap gap-2.5">
           <button
@@ -222,23 +219,6 @@ export function CropQuickViewPanel({
             <ArrowRight className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
           </Link>
         </div>
-
-        {showAiComingSoonNotice && (
-          <div
-            id="quick-view-ai-coming-soon-notice"
-            role="status"
-            aria-live="polite"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold text-amber-950 bg-amber-50/95 border border-amber-300 shadow-2xs"
-          >
-            <Bot className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
-            <span>
-              Meka AI sắp ra mắt • Đã chọn:{' '}
-              <strong>
-                {aiContract.cropName} ({aiContract.topicLabel})
-              </strong>
-            </span>
-          </div>
-        )}
       </div>
     </div>
   )

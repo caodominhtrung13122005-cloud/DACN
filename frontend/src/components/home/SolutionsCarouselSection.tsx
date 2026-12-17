@@ -43,7 +43,7 @@ const SOLUTION_SLIDES: SolutionSlideItem[] = [
       'Nhà vườn đăng nguồn nông sản dự kiến thu hoạch qua kiểm duyệt; đơn vị thu mua tra cứu, gửi đề nghị và xác nhận thỏa thuận hai chiều có kiểm soát.',
     imageSrc: '/images/solutions/solution-05-output-support.webp',
     imageAlt:
-      'Hoạt động kiểm tra chất lượng xoài và đóng thùng tại trung tâm thu mua nông sản Bến Tre',
+      'Hoạt động kiểm tra chất lượng xoài và đóng thùng tại trung tâm thu mua nông sản Vĩnh Long',
     badge: 'Đang hoạt động',
     link: '/output-support',
     linkText: 'Tìm hiểu kết nối đầu ra',
