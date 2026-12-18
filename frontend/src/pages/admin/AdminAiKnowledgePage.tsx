@@ -5,6 +5,8 @@ import {
   Archive,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Database,
   Edit3,
   Eye,
@@ -46,14 +48,14 @@ const SOURCE_TIER_LABELS: Record<AiKnowledgeSourceTier, string> = {
 const SOURCE_STATUS_BADGE: Record<AiKnowledgeSourceStatus, { label: string; cls: string }> = {
   verified: { label: 'Đã xác minh', cls: 'bg-[#E6F4EE] text-[#087F5B] border-[#B7E1CD]' },
   draft: { label: 'Chờ xác minh', cls: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]' },
-  archived: { label: 'Đã lưu trữ', cls: 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]' },
+  archived: { label: 'Phiên bản lưu trữ', cls: 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]' },
 }
 
 const CHUNK_STATUS_BADGE: Record<AiKnowledgeChunkStatus, { label: string; cls: string }> = {
-  verified: { label: 'Đã duyệt (RAG)', cls: 'bg-[#E6F4EE] text-[#087F5B] border-[#B7E1CD]' },
+  verified: { label: 'Đã duyệt (Đang dùng)', cls: 'bg-[#E6F4EE] text-[#087F5B] border-[#B7E1CD]' },
   source_checked: { label: 'Đã rà nguồn', cls: 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]' },
   draft: { label: 'Bản nháp', cls: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]' },
-  archived: { label: 'Đã lưu trữ', cls: 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]' },
+  archived: { label: 'Phiên bản lưu trữ', cls: 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]' },
 }
 
 function formatDateTime(iso: string | null | undefined): string {
@@ -142,6 +144,7 @@ export function AdminAiKnowledgePage() {
   const [nearDups, setNearDups] = useState<AiKnowledgeDuplicateMatch[]>([])
   const [editorError, setEditorError] = useState<string | null>(null)
   const [editorSubmitting, setEditorSubmitting] = useState(false)
+  const [editorAdvancedOpen, setEditorAdvancedOpen] = useState(false)
 
   const [reviewTargetChunk, setReviewTargetChunk] = useState<AiKnowledgeChunkItem | null>(null)
   const [reviewAction, setReviewAction] = useState<'mark_source_checked' | 'verify' | 'request_revision' | 'archive'>('verify')
@@ -372,6 +375,7 @@ export function AdminAiKnowledgePage() {
     setExactDup(null)
     setNearDups([])
     setEditorError(null)
+    setEditorAdvancedOpen(false)
     setEditorOpen(true)
   }
 
@@ -391,6 +395,7 @@ export function AdminAiKnowledgePage() {
       setExactDup(null)
       setNearDups([])
       setEditorError(null)
+      setEditorAdvancedOpen(false)
       setEditorOpen(true)
     } catch (err) {
       setChunksError(parseApiValidationError(err, 'Không thể tải chi tiết chunk để chỉnh sửa.').message)
@@ -594,7 +599,7 @@ export function AdminAiKnowledgePage() {
             Trung tâm Quản trị Tri thức Meka AI
           </h1>
           <p className="text-[13.5px] text-[#64748B] mt-0.5">
-            Kiểm soát nguồn tài liệu chính thống, kiểm duyệt Structured Chunks, quản lý phiên bản và soi truy xuất RAG V2 (0 quota).
+            Quản lý nguồn tài liệu chính thống, kiểm duyệt Kho tri thức, theo dõi phiên bản và kiểm tra truy xuất Meka AI.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -618,7 +623,7 @@ export function AdminAiKnowledgePage() {
             onClick={openCreateChunkModal}
           >
             <Plus className="w-4 h-4 mr-1" aria-hidden="true" />
-            Tạo chunk nháp
+            Tạo đoạn kiến thức
           </Button>
         </div>
       </div>
@@ -650,12 +655,12 @@ export function AdminAiKnowledgePage() {
             },
             {
               key: 'chunks' as TabKey,
-              label: `Tri thức & Kiểm duyệt (${dashboard?.chunks.total ?? 0})`,
+              label: `Kho tri thức & Kiểm duyệt (${dashboard?.chunks.total ?? 0})`,
               icon: Database,
             },
             {
               key: 'dry-run' as TabKey,
-              label: 'RAG Dry-Run Inspector',
+              label: 'Kiểm tra truy xuất',
               icon: FileSearch,
             },
           ].map((t) => {
@@ -705,15 +710,15 @@ export function AdminAiKnowledgePage() {
                 </div>
 
                 <div className="bg-white rounded-xl border border-[#E2E8F0] p-4">
-                  <p className="text-[12.5px] font-medium text-[#64748B]">Chunks đang phục vụ RAG V2</p>
+                  <p className="text-[12.5px] font-medium text-[#64748B]">Đoạn kiến thức đang phục vụ AI</p>
                   <p className="text-[26px] font-bold text-[#087F5B] mt-1">{dashboard.chunks.verified_active}</p>
                   <p className="text-[12px] text-[#475569] mt-1">
-                    Trên tổng <strong>{dashboard.chunks.total}</strong> chunks trong MySQL
+                    Trên tổng <strong>{dashboard.chunks.total}</strong> đoạn kiến thức trong hệ thống
                   </p>
                 </div>
 
                 <div className="bg-white rounded-xl border border-[#E2E8F0] p-4">
-                  <p className="text-[12.5px] font-medium text-[#64748B]">Chunks chờ kiểm duyệt</p>
+                  <p className="text-[12.5px] font-medium text-[#64748B]">Đoạn kiến thức chờ duyệt</p>
                   <p className="text-[26px] font-bold text-[#B45309] mt-1">{dashboard.chunks.unverified_total}</p>
                   <p className="text-[12px] text-[#475569] mt-1">
                     {dashboard.chunks.draft} bản nháp · {dashboard.chunks.source_checked} đã rà nguồn
@@ -730,7 +735,7 @@ export function AdminAiKnowledgePage() {
                     onClick={() => setTab('dry-run')}
                     className="mt-2 text-[12.5px] font-semibold text-[#087F5B] hover:underline cursor-pointer"
                   >
-                    Mở RAG Dry-Run Inspector →
+                    Mở Kiểm tra truy xuất →
                   </button>
                 </div>
               </div>
@@ -745,11 +750,11 @@ export function AdminAiKnowledgePage() {
                       onClick={() => setTab('chunks')}
                       className="text-[12.5px] font-semibold text-[#087F5B] hover:underline cursor-pointer"
                     >
-                      Quản lý chunks
+                      Quản lý kho tri thức
                     </button>
                   </div>
                   {dashboard.by_crop.length === 0 ? (
-                    <p className="text-[13.5px] text-[#64748B]">Chưa có dữ liệu chunk nào.</p>
+                    <p className="text-[13.5px] text-[#64748B]">Chưa có đoạn kiến thức nào.</p>
                   ) : (
                     <div className="space-y-2.5">
                       {dashboard.by_crop.map((item) => (
@@ -786,7 +791,7 @@ export function AdminAiKnowledgePage() {
 
                 {/* 12-Topic Distribution */}
                 <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 space-y-3">
-                  <h2 className="text-[15px] font-bold text-[#0F172A]">Phân bố theo 12 nhóm kiến thức RAG V2</h2>
+                  <h2 className="text-[15px] font-bold text-[#0F172A]">Phân bố theo 12 nhóm kiến thức</h2>
                   <div className="space-y-2">
                     {dashboard.by_topic.map((t) => (
                       <div key={t.topic_key} className="flex items-center justify-between gap-2 text-[13px] py-1 border-b border-[#F1F5F9] last:border-0">
@@ -847,7 +852,7 @@ export function AdminAiKnowledgePage() {
               <option value="">Tất cả trạng thái</option>
               <option value="verified">Đã xác minh</option>
               <option value="draft">Chờ xác minh</option>
-              <option value="archived">Đã lưu trữ</option>
+              <option value="archived">Phiên bản lưu trữ</option>
             </select>
 
             <select
@@ -887,7 +892,7 @@ export function AdminAiKnowledgePage() {
                     <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[12px] font-semibold text-[#475569] uppercase tracking-wider">
                       <th className="py-3 px-4">Tài liệu / Cơ quan phát hành</th>
                       <th className="py-3 px-4">Loại nguồn</th>
-                      <th className="py-3 px-4">Chunks</th>
+                      <th className="py-3 px-4">Đoạn kiến thức</th>
                       <th className="py-3 px-4">Trạng thái</th>
                       <th className="py-3 px-4 text-right">Thao tác</th>
                     </tr>
@@ -951,6 +956,15 @@ export function AdminAiKnowledgePage() {
       {/* TAB 3: CHUNKS + REVIEW + VERSIONING */}
       {activeTab === 'chunks' && (
         <div className="space-y-4">
+          <div className="rounded-xl border border-[#DCEAE1] bg-[#F2FBF7]/80 px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-[#065F46]">
+            <span className="font-semibold text-[#063D2C]">Quy trình cập nhật:</span>
+            <span>1. Tạo bản nháp</span>
+            <span className="text-[#94A3B8]" aria-hidden="true">→</span>
+            <span>2. Bấm <strong>Kiểm tra</strong> đối chiếu tài liệu gốc</span>
+            <span className="text-[#94A3B8]" aria-hidden="true">→</span>
+            <span>3. Bấm <strong>Duyệt</strong> để đưa vào bộ tìm kiếm AI</span>
+          </div>
+
           <div className="bg-white rounded-xl border border-[#E2E8F0] p-4 grid grid-cols-1 md:grid-cols-5 gap-3">
             <div className="md:col-span-2 relative">
               <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
@@ -961,7 +975,7 @@ export function AdminAiKnowledgePage() {
                   setChunkQ(e.target.value)
                   setChunkPage(1)
                 }}
-                placeholder="Tìm tiêu đề, nội dung hoặc mã chunk..."
+                placeholder="Tìm tiêu đề, nội dung hoặc mã đoạn kiến thức..."
                 className="w-full pl-9 pr-3 py-2 rounded-lg border border-[#CBD5E1] text-[13.5px] focus:outline-none focus:border-[#087F5B]"
               />
             </div>
@@ -1010,10 +1024,10 @@ export function AdminAiKnowledgePage() {
               className="rounded-lg border border-[#CBD5E1] px-3 py-2 text-[13.5px] bg-white"
             >
               <option value="">Tất cả trạng thái</option>
-              <option value="verified">Đã duyệt (RAG)</option>
+              <option value="verified">Đã duyệt (Đang dùng)</option>
               <option value="source_checked">Đã rà nguồn</option>
               <option value="draft">Bản nháp</option>
-              <option value="archived">Đã lưu trữ</option>
+              <option value="archived">Phiên bản lưu trữ</option>
             </select>
 
             <div className="md:col-span-5 flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -1069,7 +1083,7 @@ export function AdminAiKnowledgePage() {
               </div>
             ) : chunks.length === 0 ? (
               <div className="p-10 text-center text-[14px] text-[#64748B]">
-                Không tìm thấy chunk tri thức nào khớp bộ lọc.
+                Không tìm thấy đoạn kiến thức nào khớp bộ lọc.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1114,7 +1128,7 @@ export function AdminAiKnowledgePage() {
                                 {c.is_content_verified ? 'Đã kiểm tra nguồn' : 'Chưa kiểm tra nguồn'}
                               </span>
                               <span className="text-[12px] text-[#64748B]">
-                                v{c.version} · {c.is_retrieval_eligible ? 'Đang chạy RAG' : 'Ngoài tập RAG'}
+                                v{c.version} · {c.is_retrieval_eligible ? 'Đang dùng trong AI' : 'Chưa phát hành'}
                               </span>
                             </div>
                           </td>
@@ -1124,8 +1138,8 @@ export function AdminAiKnowledgePage() {
                                 type="button"
                                 variant="secondary"
                                 size="sm"
-                                title="Xem chi tiết chunk"
-                                aria-label="Xem chi tiết chunk"
+                                title="Xem chi tiết đoạn kiến thức"
+                                aria-label="Xem chi tiết đoạn kiến thức"
                                 onClick={() => void openChunkDetail(c.id)}
                               >
                                 <Eye className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1135,8 +1149,8 @@ export function AdminAiKnowledgePage() {
                                   type="button"
                                   variant="secondary"
                                   size="sm"
-                                  title="Chỉnh sửa chunk"
-                                  aria-label="Chỉnh sửa chunk"
+                                  title="Chỉnh sửa đoạn kiến thức"
+                                  aria-label="Chỉnh sửa đoạn kiến thức"
                                   onClick={() => void openEditChunkModal(c)}
                                 >
                                   <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1192,7 +1206,7 @@ export function AdminAiKnowledgePage() {
 
             {chunksMeta.last_page > 1 && (
               <div className="px-4 py-3 border-t border-[#E2E8F0] flex items-center justify-between text-[13px] text-[#475569]">
-                <span>Trang {chunksMeta.current_page} / {chunksMeta.last_page} ({chunksMeta.total} chunks)</span>
+                <span>Trang {chunksMeta.current_page} / {chunksMeta.last_page} ({chunksMeta.total} đoạn kiến thức)</span>
                 <div className="flex gap-2">
                   <Button type="button" variant="secondary" size="sm" disabled={chunkPage <= 1} onClick={() => setChunkPage((p) => p - 1)}>
                     Trước
@@ -1253,7 +1267,7 @@ export function AdminAiKnowledgePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-[#F8FAFC] p-3 rounded-lg border border-[#E2E8F0] text-[12.5px]">
               <div><span className="text-[#64748B]">Mã nguồn:</span> <code>{selectedSourceDetail.code}</code></div>
               <div><span className="text-[#64748B]">Phân loại:</span> {SOURCE_TIER_LABELS[selectedSourceDetail.source_tier]}</div>
-              <div><span className="text-[#64748B]">Chunks gắn nguồn:</span> {selectedSourceDetail.verified_chunks_count} duyệt / {selectedSourceDetail.chunks_count} tổng</div>
+              <div><span className="text-[#64748B]">Đoạn kiến thức gắn nguồn:</span> {selectedSourceDetail.verified_chunks_count} duyệt / {selectedSourceDetail.chunks_count} tổng</div>
               <div><span className="text-[#64748B]">Cập nhật:</span> {formatDateTime(selectedSourceDetail.updated_at)}</div>
               {selectedSourceDetail.verification_notes && (
                 <div className="sm:col-span-2"><span className="text-[#64748B]">Ghi chú xác minh:</span> {selectedSourceDetail.verification_notes}</div>
@@ -1319,7 +1333,7 @@ export function AdminAiKnowledgePage() {
       <Modal
         isOpen={selectedChunkDetail !== null}
         onClose={() => setSelectedChunkDetail(null)}
-        title="Chi tiết Chunk Tri thức"
+        title="Chi tiết đoạn kiến thức"
         size="lg"
       >
         {selectedChunkDetail && (
@@ -1394,160 +1408,214 @@ export function AdminAiKnowledgePage() {
       <Modal
         isOpen={editorOpen}
         onClose={() => setEditorOpen(false)}
-        title={editingChunk ? `Chỉnh sửa Chunk (${editingChunk.chunk_code} · v${editingChunk.version})` : 'Tạo Chunk Tri thức Mới (Bản nháp)'}
+        title={
+          editingChunk
+            ? `Chỉnh sửa đoạn kiến thức (${editingChunk.chunk_code} · v${editingChunk.version})`
+            : 'Tạo đoạn kiến thức mới (Bản nháp)'
+        }
         size="lg"
       >
-        <div className="space-y-3.5 text-[13.5px]">
+        <div className="space-y-4 text-[13.5px]">
           {editingChunk?.verification_status === 'verified' && (
             <Alert variant="info">
-              Chunk này đang ở trạng thái <strong>Đã duyệt (RAG)</strong>. Khi lưu, hệ thống sẽ tạo{' '}
-              <strong>phiên bản Bản nháp mới (v{editingChunk.version + 1})</strong> và giữ nguyên bản đã duyệt hiện tại cho đến khi bạn duyệt bản mới.
+              Đoạn kiến thức này đang <strong>Đã duyệt (Đang dùng)</strong>. Khi lưu, hệ thống sẽ tạo{' '}
+              <strong>phiên bản Bản nháp mới (v{editingChunk.version + 1})</strong> và giữ nguyên bản đang dùng cho đến khi bạn duyệt bản mới.
             </Alert>
           )}
 
           {editorError && <Alert variant="error">{editorError}</Alert>}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Nhóm 1: Nội dung */}
+          <div className="space-y-3 rounded-xl border border-[#E2E8F0] p-4 bg-white">
+            <p className="text-[12px] font-bold uppercase tracking-wider text-[#087F5B]">1. Nội dung</p>
+
             <div>
-              <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">Cây trồng / Phạm vi</label>
-              <select
-                value={formCropSlug}
-                disabled={Boolean(editingChunk)}
-                onChange={(e) => setFormCropSlug(e.target.value)}
-                className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 bg-white disabled:bg-[#F1F5F9]"
-              >
-                {cropOptions.map((c) => (
-                  <option key={c.slug} value={c.slug}>
-                    {c.name} ({c.slug})
-                  </option>
-                ))}
-              </select>
+              <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">
+                Tiêu đề đoạn kiến thức <span className="text-[#DC2626]">*</span>
+              </label>
+              <input
+                type="text"
+                value={formTitle}
+                onChange={(e) => setFormTitle(e.target.value)}
+                placeholder="Ví dụ: Bưởi da xanh — Cải tạo pH đất và lên liếp thoát nước"
+                className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 focus:outline-none focus:border-[#087F5B]"
+              />
             </div>
+
             <div>
-              <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">Nhóm kiến thức (12 nhóm)</label>
-              <select
-                value={formTopicKey}
-                onChange={(e) => setFormTopicKey(e.target.value)}
-                className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 bg-white"
-              >
-                {topicOptions.map((t) => (
-                  <option key={t.key} value={t.key}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <label className="text-[12.5px] font-semibold text-[#334155]">
+                  Nội dung kiến thức <span className="text-[#DC2626]">*</span>
+                </label>
+                <button
+                  type="button"
+                  disabled={dupChecking}
+                  onClick={() => void handleCheckDuplicates()}
+                  title="Đối chiếu trùng lặp bằng SHA-256 và tương đồng Jaccard"
+                  className="text-[12px] font-semibold text-[#087F5B] hover:underline cursor-pointer"
+                >
+                  {dupChecking ? 'Đang kiểm tra...' : 'Kiểm tra trùng lặp'}
+                </button>
+              </div>
+              <textarea
+                rows={5}
+                value={formContent}
+                onChange={(e) => setFormContent(e.target.value)}
+                placeholder="Nhập kiến thức có căn cứ nguồn tài liệu, giữ nguyên đơn vị gốc (‰, pH, cm, kg/ha)..."
+                className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 focus:outline-none focus:border-[#087F5B]"
+              />
             </div>
-          </div>
 
-          <div>
-            <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">Tiêu đề chunk</label>
-            <input
-              type="text"
-              value={formTitle}
-              onChange={(e) => setFormTitle(e.target.value)}
-              placeholder="Ví dụ: Bưởi da xanh — Cải tạo pH đất và lên liếp thoát nước"
-              className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2"
-            />
-          </div>
+            {exactDup && (
+              <Alert variant="error">
+                Trùng lặp tuyệt đối nội dung (<code>content_hash</code>) với đoạn kiến thức{' '}
+                <strong>{exactDup.chunk_code}</strong> ({exactDup.title}).
+              </Alert>
+            )}
 
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-[12.5px] font-semibold text-[#334155]">Nội dung tri thức chuẩn hóa</label>
-              <button
-                type="button"
-                disabled={dupChecking}
-                onClick={() => void handleCheckDuplicates()}
-                className="text-[12px] font-semibold text-[#087F5B] hover:underline cursor-pointer"
-              >
-                {dupChecking ? 'Đang kiểm tra...' : 'Kiểm tra trùng lặp (hash + Jaccard)'}
-              </button>
-            </div>
-            <textarea
-              rows={5}
-              value={formContent}
-              onChange={(e) => setFormContent(e.target.value)}
-              placeholder="Nhập kiến thức có căn cứ nguồn tài liệu, giữ nguyên đơn vị gốc (‰, pH, cm, kg/ha)..."
-              className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2"
-            />
-          </div>
-
-          {exactDup && (
-            <Alert variant="error">
-              Trùng lặp tuyệt đối `content_hash` với chunk <strong>{exactDup.chunk_code}</strong> ({exactDup.title}).
-            </Alert>
-          )}
-
-          {nearDups.length > 0 && (
-            <div className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-3 text-[12.5px] text-[#92400E] space-y-1">
-              <p className="font-semibold flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4" aria-hidden="true" />
-                Cảnh báo nội dung gần trùng (Jaccard ≥ 82%):
-              </p>
-              {nearDups.map((d) => (
-                <p key={d.id}>
-                  • <code>{d.chunk_code}</code> — {d.title} (tương đồng {Math.round((d.similarity ?? 0) * 100)}%)
+            {nearDups.length > 0 && (
+              <div className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-3 text-[12.5px] text-[#92400E] space-y-1">
+                <p className="font-semibold flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4" aria-hidden="true" />
+                  Cảnh báo nội dung gần trùng (tương đồng ≥ 82%):
                 </p>
-              ))}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">Nguồn tài liệu chính thống</label>
-              <select
-                value={formSourceId}
-                onChange={(e) => setFormSourceId(e.target.value ? Number(e.target.value) : '')}
-                className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 bg-white"
-              >
-                <option value="">— Chưa gắn nguồn (không thể duyệt RAG) —</option>
-                {allSourcesOptions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    [{s.verification_status === 'verified' ? '✓' : 'Nháp'}] {s.title}
-                  </option>
+                {nearDups.map((d) => (
+                  <p key={d.id}>
+                    • <code>{d.chunk_code}</code> — {d.title} (tương đồng {Math.round((d.similarity ?? 0) * 100)}%)
+                  </p>
                 ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">Mục / Trang tham chiếu</label>
-              <input
-                type="text"
-                value={formSectionRef}
-                onChange={(e) => setFormSectionRef(e.target.value)}
-                placeholder="Ví dụ: Mục 2.1, Trang 3 QĐ 115"
-                className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2"
-              />
+              </div>
+            )}
+          </div>
+
+          {/* Nhóm 2: Phân loại */}
+          <div className="space-y-3 rounded-xl border border-[#E2E8F0] p-4 bg-white">
+            <p className="text-[12px] font-bold uppercase tracking-wider text-[#087F5B]">2. Phân loại</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">Cây trồng / Phạm vi</label>
+                <select
+                  value={formCropSlug}
+                  disabled={Boolean(editingChunk)}
+                  onChange={(e) => setFormCropSlug(e.target.value)}
+                  className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 bg-white disabled:bg-[#F1F5F9]"
+                >
+                  {cropOptions.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.name} ({c.slug})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">Nhóm kiến thức (12 nhóm)</label>
+                <select
+                  value={formTopicKey}
+                  onChange={(e) => setFormTopicKey(e.target.value)}
+                  className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 bg-white"
+                >
+                  {topicOptions.map((t) => (
+                    <option key={t.key} value={t.key}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">Phạm vi vùng</label>
-              <input
-                type="text"
-                value={formRegionScope}
-                onChange={(e) => setFormRegionScope(e.target.value)}
-                className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2"
-              />
+          {/* Nhóm 3: Nguồn tài liệu */}
+          <div className="space-y-3 rounded-xl border border-[#E2E8F0] p-4 bg-white">
+            <p className="text-[12px] font-bold uppercase tracking-wider text-[#087F5B]">3. Nguồn tài liệu</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">Nguồn tài liệu chính thống</label>
+                <select
+                  value={formSourceId}
+                  onChange={(e) => setFormSourceId(e.target.value ? Number(e.target.value) : '')}
+                  className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 bg-white"
+                >
+                  <option value="">— Chưa gắn nguồn (không thể duyệt phát hành) —</option>
+                  {allSourcesOptions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      [{s.verification_status === 'verified' ? '✓' : 'Nháp'}] {s.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">Mục / Trang tham chiếu</label>
+                <input
+                  type="text"
+                  value={formSectionRef}
+                  onChange={(e) => setFormSectionRef(e.target.value)}
+                  placeholder="Ví dụ: Mục 2.1, Trang 3 QĐ 115"
+                  className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">Phạm vi giống (tùy chọn)</label>
-              <input
-                type="text"
-                value={formVarietyScope}
-                onChange={(e) => setFormVarietyScope(e.target.value)}
-                className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2"
-              />
-            </div>
-            <div>
-              <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">Trọng số ưu tiên (1–100)</label>
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={formPriority}
-                onChange={(e) => setFormPriority(Number(e.target.value))}
-                className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2"
-              />
+          </div>
+
+          {/* Nhóm 4: Kiểm duyệt & Thông tin nâng cao (thu gọn mặc định) */}
+          <div className="rounded-xl border border-[#E2E8F0] overflow-hidden bg-white">
+            <button
+              type="button"
+              onClick={() => setEditorAdvancedOpen((prev) => !prev)}
+              aria-expanded={editorAdvancedOpen}
+              className="w-full flex items-center justify-between gap-2 px-4 py-3 text-left hover:bg-[#FAFAF7] transition-colors cursor-pointer"
+            >
+              <div>
+                <span className="text-[12px] font-bold uppercase tracking-wider text-[#087F5B]">
+                  4. Kiểm duyệt & Thiết lập nâng cao
+                </span>
+                <p className="text-[12px] text-[#64748B] mt-0.5">
+                  Vùng: {formRegionScope || 'Nam Bộ'} · Ưu tiên: {formPriority}/100
+                  {formVarietyScope ? ` · Giống: ${formVarietyScope}` : ''}
+                </p>
+              </div>
+              {editorAdvancedOpen ? (
+                <ChevronUp className="w-4 h-4 text-[#64748B] shrink-0" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-[#64748B] shrink-0" aria-hidden="true" />
+              )}
+            </button>
+
+            {editorAdvancedOpen && (
+              <div className="px-4 pb-4 pt-3 border-t border-[#F1F5F9] bg-[#FAFAF7]/50 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">Phạm vi vùng</label>
+                  <input
+                    type="text"
+                    value={formRegionScope}
+                    onChange={(e) => setFormRegionScope(e.target.value)}
+                    className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">Phạm vi giống (tùy chọn)</label>
+                  <input
+                    type="text"
+                    value={formVarietyScope}
+                    onChange={(e) => setFormVarietyScope(e.target.value)}
+                    className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12.5px] font-semibold text-[#334155] mb-1">Trọng số ưu tiên (1–100)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={formPriority}
+                    onChange={(e) => setFormPriority(Number(e.target.value))}
+                    className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="px-4 py-2.5 bg-[#F8FAFC] border-t border-[#F1F5F9] text-[12px] text-[#475569]">
+              <strong className="text-[#0F172A]">Trạng thái sau khi lưu:</strong> Bản nháp (không tự động phát hành). Sau khi lưu, dùng nút <strong>Kiểm tra</strong> và <strong>Duyệt</strong> ở danh sách để xuất bản.
             </div>
           </div>
 
@@ -1566,7 +1634,7 @@ export function AdminAiKnowledgePage() {
       <Modal
         isOpen={reviewTargetChunk !== null}
         onClose={() => setReviewTargetChunk(null)}
-        title="Kiểm duyệt Chunk Tri thức"
+        title="Kiểm duyệt đoạn kiến thức"
         size="md"
       >
         {reviewTargetChunk && (
@@ -1591,10 +1659,10 @@ export function AdminAiKnowledgePage() {
                 }}
                 className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 bg-white"
               >
-                <option value="mark_source_checked">Đánh dấu đã rà nguồn (source_checked)</option>
-                <option value="verify">Duyệt phát hành vào RAG V2 (verified)</option>
-                <option value="request_revision">Yêu cầu chỉnh sửa — trả về bản nháp (draft)</option>
-                <option value="archive">Từ chối / Lưu trữ (archived)</option>
+                <option value="mark_source_checked">Đánh dấu đã rà nguồn</option>
+                <option value="verify">Duyệt phát hành vào bộ tìm kiếm AI (Đã duyệt)</option>
+                <option value="request_revision">Yêu cầu chỉnh sửa — trả về bản nháp</option>
+                <option value="archive">Từ chối / Chuyển thành phiên bản lưu trữ</option>
               </select>
             </div>
 
