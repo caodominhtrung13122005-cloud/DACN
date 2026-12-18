@@ -34,7 +34,9 @@ import {
 } from '../../features/meka-ai/mekaAiUxHelpers'
 import {
   encodeCropImageToDataUrl,
+  extractImageFileFromClipboardData,
   MEKA_AI_MAX_QUESTION_CHARS,
+  resolvePastedImageName,
 } from '../../services/api/aiAssistantService'
 import { ensureCsrfCookie } from '../../services/api/client'
 import { productionAreaService } from '../../services/api/productionAreaService'
@@ -114,6 +116,7 @@ export function MekaAiFloatingWidget({
   const forceScrollToBottomRef = useRef(true)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const imageLoadSeqRef = useRef<number>(0)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const sourceItemRefs = useRef<Record<string, HTMLLIElement | null>>({})
   const highlightTimerRef = useRef<number | null>(null)
@@ -292,18 +295,35 @@ export function MekaAiFloatingWidget({
     selectedCropName: contextualCropName,
   })
 
-  const handleImageChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
+  const handleIncomingImageFile = async (file: File | null, isClipboardPaste = false) => {
+    const seq = ++imageLoadSeqRef.current
+    setImageError(null)
     if (!file) return
 
-    setImageError(null)
     try {
       const dataUrl = await encodeCropImageToDataUrl(file)
-      setPendingImage(dataUrl, file.name)
+      if (seq !== imageLoadSeqRef.current) return
+      const displayName = isClipboardPaste ? resolvePastedImageName(file) : file.name
+      setPendingImage(dataUrl, displayName)
     } catch (err) {
+      if (seq !== imageLoadSeqRef.current) return
       setImageError(err instanceof Error ? err.message : 'Không thể đọc tệp ảnh đã chọn.')
     }
+  }
+
+  const handleImageChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null
+    event.target.value = ''
+    await handleIncomingImageFile(file, false)
+  }
+
+  const handleComposerPaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const pastedImage = extractImageFileFromClipboardData(event.clipboardData)
+    if (!pastedImage) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (isSending) return
+    void handleIncomingImageFile(pastedImage, true)
   }
 
   const handleMessagesScroll = () => {
@@ -789,60 +809,75 @@ export function MekaAiFloatingWidget({
                       )
                     : null
 
+                const hasUserText = isUser && Boolean(msg.text?.trim())
+                const hasUserImagePreview = isUser && Boolean(msg.imagePreviewUrl)
+
                 return (
                   <div
                     key={msg.id}
                     data-testid={isUser ? 'meka-user-row' : 'meka-bot-row'}
                     className={
                       isUser
-                        ? 'flex flex-col items-end'
+                        ? 'flex flex-col items-end w-full min-w-0'
                         : 'flex items-start gap-2 sm:gap-2.5 w-full min-w-0'
                     }
                   >
                     {!isUser && (showBotAvatar ? <MekaAiAvatar /> : <MekaAiAvatarSpacer />)}
+
+                    {hasUserImagePreview && (
+                      <div
+                        data-testid={hasUserText ? undefined : 'meka-user-bubble'}
+                        className={`flex flex-col items-end max-w-full sm:max-w-[360px] min-w-0 ${
+                          hasUserText ? 'mb-3' : ''
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          data-testid="meka-user-image-thumb"
+                          onClick={(e) =>
+                            handleOpenLightbox(
+                              msg.imagePreviewUrl!,
+                              msg.imageName || 'Ảnh đã gửi',
+                              e.currentTarget
+                            )
+                          }
+                          aria-label={`Xem phóng to ảnh: ${msg.imageName || 'Ảnh đã gửi'}`}
+                          className="group relative inline-flex max-w-full rounded-[14px] overflow-hidden shadow-[0_4px_14px_rgba(6,61,44,0.12)] ring-1 ring-black/5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E7D32]"
+                        >
+                          <img
+                            src={msg.imagePreviewUrl!}
+                            alt={msg.imageName || 'Ảnh cây trồng đã gửi'}
+                            loading="lazy"
+                            className="block w-auto h-auto max-w-full max-h-[320px] sm:max-h-[360px] object-contain"
+                          />
+                          <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-[2px] text-white text-[11.5px] font-medium opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100 transition-opacity duration-150 pointer-events-none">
+                            <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Phóng to</span>
+                          </span>
+                        </button>
+                        {msg.imageName && (
+                          <p
+                            title={msg.imageName}
+                            className="mt-1.5 text-[12px] text-[#52645C] font-medium truncate max-w-full text-right"
+                          >
+                            {msg.imageName}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {(!isUser || hasUserText || (!hasUserImagePreview && Boolean(msg.imageName)) || (msg.stopped && Boolean(msg.stoppedRetry))) && (
                     <div
                       data-testid={isUser ? 'meka-user-bubble' : 'meka-bot-bubble'}
                       className={`${
-                        isUser ? 'max-w-[80%]' : 'flex-1 min-w-0'
+                        isUser ? 'max-w-[85%] sm:max-w-[80%] text-left' : 'flex-1 min-w-0'
                       } min-w-0 break-words rounded-xl px-4 py-3 text-[14.5px] sm:text-[15px] leading-[1.65] ${
                         isUser
                           ? 'bg-[#E8F5E9] text-[#0F172A] border border-[#BBF7D0]'
                           : 'bg-[#FAFAF7] text-[#0F172A] border border-[#E2E8F0]'
                       }`}
                     >
-                      {isUser && msg.imagePreviewUrl ? (
-                        <div className="mb-2 space-y-1">
-                          <button
-                            type="button"
-                            data-testid="meka-user-image-thumb"
-                            onClick={(e) =>
-                              handleOpenLightbox(
-                                msg.imagePreviewUrl!,
-                                msg.imageName || 'Ảnh đã gửi',
-                                e.currentTarget
-                              )
-                            }
-                            aria-label={`Xem phóng to ảnh: ${msg.imageName || 'Ảnh đã gửi'}`}
-                            className="group relative block w-full max-w-[240px] aspect-[4/3] rounded-lg overflow-hidden border border-[#86EFAC] bg-white cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E7D32]"
-                          >
-                            <img
-                              src={msg.imagePreviewUrl}
-                              alt={msg.imageName || 'Ảnh cây trồng đã gửi'}
-                              loading="lazy"
-                              className="w-full h-full object-contain"
-                            />
-                            <span className="absolute right-1.5 bottom-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/60 text-white text-[11px] font-medium opacity-90 group-hover:opacity-100">
-                              <ZoomIn className="w-3 h-3" aria-hidden="true" />
-                              Phóng to
-                            </span>
-                          </button>
-                          {msg.imageName && (
-                            <p className="text-[12px] text-[#166534] font-medium truncate max-w-[240px]">
-                              {msg.imageName}
-                            </p>
-                          )}
-                        </div>
-                      ) : msg.imageName ? (
+                      {!hasUserImagePreview && msg.imageName ? (
                         <div
                           data-testid="meka-db-image-badge"
                           className="inline-flex items-center gap-1.5 px-2.5 py-1 mb-2 rounded-lg bg-white/80 border border-[#BBF7D0] text-[12.5px] text-[#1B5E20] font-medium max-w-full"
@@ -854,7 +889,7 @@ export function MekaAiFloatingWidget({
 
                       {isUser ? (
                         <div>
-                          <p className="whitespace-pre-line">{msg.text}</p>
+                          {hasUserText && <p className="whitespace-pre-line text-left">{msg.text}</p>}
                           {msg.stopped && msg.stoppedRetry && (
                             <div
                               data-testid="meka-stopped-turn-bar"
@@ -1057,6 +1092,7 @@ export function MekaAiFloatingWidget({
                         </div>
                       )}
                     </div>
+                    )}
                   </div>
                 )
               })
@@ -1246,6 +1282,7 @@ export function MekaAiFloatingWidget({
                 maxLength={MEKA_AI_MAX_QUESTION_CHARS}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
+                onPaste={handleComposerPaste}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault()

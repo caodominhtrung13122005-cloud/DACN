@@ -192,7 +192,9 @@ class MekaRagRetriever
             return self::emptyGeneralResult($cleanCrop !== '' ? $cleanCrop : 'Cây trồng Nam Bộ');
         }
 
-        $questionAscii = self::normalizeAscii($cleanQuestion);
+        $rawQuestionAscii = self::normalizeAscii($cleanQuestion);
+        $typoNormalized = VietnamAgronomyLexicon::normalizeControlledTypos($rawQuestionAscii, $cleanQuestion);
+        $questionAscii = $typoNormalized['ascii'];
         $cropAscii = self::normalizeAscii($cleanCrop);
         $history = is_array($options['history'] ?? null) ? $options['history'] : [];
 
@@ -211,7 +213,7 @@ class MekaRagRetriever
 
         // 2a. Realtime market / trader price guard (GĐ8.6a):
         // Queries asking today's farmgate / market price must NEVER trigger agronomy RAG or attach crop PDFs.
-        if (self::isMarketPriceQuery($questionAscii)) {
+        if (self::isMarketPriceQuery($questionAscii, $cleanQuestion)) {
             return self::emptyGeneralResult('', false, true);
         }
 
@@ -892,9 +894,9 @@ class MekaRagRetriever
 
     /**
      * Detect realtime farmgate / trader / market price queries while protecting technical phrases
-     * like "giá thể" (growing medium) or "bán trái" (fruit handling/grading).
+     * like "giá thể" (growing medium), "rệp sáp giả" (mealybug), or "bán trái" (fruit handling/grading).
      */
-    public static function isMarketPriceQuery(string $questionAscii): bool
+    public static function isMarketPriceQuery(string $questionAscii, string $rawQuestion = ''): bool
     {
         if ($questionAscii === '') {
             return false;
@@ -916,21 +918,40 @@ class MekaRagRetriever
             return false;
         }
 
-        if (self::containsAnyKeyword($questionAscii, self::MARKET_PRICE_PHRASES)) {
+        // Strip non-price compounds ("đánh giá", "giá trị", "giá thể", "rệp sáp giả" / "sáp giả")
+        // BEFORE checking crop-price or generic "giá ... bao nhiêu" patterns (supports accented & unaccented).
+        $cleaned = preg_replace(
+            '/(?:^|[^a-z0-9])(?:danh gia|gia tri|gia tang|gia the|gia cong|rep sap gia|sap gia)(?:$|[^a-z0-9])/',
+            ' ',
+            $questionAscii
+        ) ?? $questionAscii;
+
+        if (self::containsAnyKeyword($cleaned, self::MARKET_PRICE_PHRASES)) {
             return true;
+        }
+
+        // Diacritic guard: if the raw query has Vietnamese diacritics and uses "giả" (pseudo/false)
+        // without ever mentioning "giá" (price), do not fire generic ASCII "gia" price patterns.
+        $lowerRaw = mb_strtolower(trim($rawQuestion));
+        $hasDiacritics = $lowerRaw !== '' && $lowerRaw !== self::normalizeAscii($lowerRaw);
+        $isNonPriceGiaOnly = $hasDiacritics
+            && ! VietnamAgronomyLexicon::matchesUnicodeWordBoundary($lowerRaw, 'giá')
+            && VietnamAgronomyLexicon::matchesUnicodeWordBoundary($lowerRaw, 'giả');
+
+        if ($isNonPriceGiaOnly) {
+            return false;
         }
 
         // Patterns like "thanh long giá hôm nay", "sầu riêng giá Ri6", "giá xoài hiện nay", "giá bán ... bao nhiêu"
         $hasCropPricePattern = (bool) preg_match(
             '/(?:^|[^a-z0-9])gia\s+(?:thanh long|sau rieng|xoai|buoi|lua|mit|chom chom|nhan|cam|dua|ri6|monthong|musang king|cat hoa loc|cat chu|st25)(?:$|[^a-z0-9])/',
-            $questionAscii
+            $cleaned
         );
         if ($hasCropPricePattern) {
             return true;
         }
 
-        // "giá ... hôm nay / hiện nay / bao nhiêu / một ký / 1 kg / thu mua / thương lái" (excluding "đánh giá" / "giá trị" / "giá thể")
-        $cleaned = preg_replace('/(?:^|[^a-z0-9])(?:danh gia|gia tri|gia tang|gia the|gia cong)(?:$|[^a-z0-9])/', ' ', $questionAscii) ?? $questionAscii;
+        // "giá ... hôm nay / hiện nay / bao nhiêu / một ký / 1 kg / thu mua / thương lái"
         if (self::matchesWordBoundary($cleaned, 'gia')) {
             return (bool) preg_match(
                 '/(?:^|[^a-z0-9])(?:hom nay|hien nay|bao nhieu|mot ky|1\s*ky|1\s*kg|mot kg|thu mua|thuong lai|thi truong|tai vuon|mien tay|tien giang|ben tre|dong thap|vinh long|can tho|tien)(?:$|[^a-z0-9])/',

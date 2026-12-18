@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   BookOpen,
@@ -11,6 +11,8 @@ import {
   Store,
   Trash2,
   Upload,
+  X,
+  ZoomIn,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { MEKA_AI_AVATAR_SRC } from '../../../components/meka-ai/MekaAiAvatar'
@@ -19,6 +21,21 @@ import { CropCatalogIcon } from '../../farming/components/CropCatalogIcon'
 import { useSouthernProvinces } from '../../farming/hooks/useSouthernProvinces'
 import { normalizeVietnameseSearchText } from '../../farming/utils/southernVietnamGeo'
 import { useMekaAiChat } from '../../meka-ai/MekaAiChatContext'
+import {
+  PEST_DIAGNOSIS_NOTE_MAX_LENGTH,
+  buildPestDiagnosisPrompt,
+  createInitialPestDiagnosisContext,
+  getCropDiagnosisProfile,
+  toggleSymptomSelection,
+  type PestDiagnosisContextState,
+  type PestSymptomId,
+  type PlantPartId,
+} from '../../meka-ai/pestDiagnosisPrompt'
+import {
+  encodeCropImageToDataUrl,
+  extractImageFileFromClipboardData,
+  resolvePastedImageName,
+} from '../../../services/api/aiAssistantService'
 import type { ApiBuyerDemand, ApiPublicCrop } from '../../farming/types/apiContract'
 import type { User } from '../../../types/auth'
 import { formatIsoToViDate } from '../calculators'
@@ -195,8 +212,6 @@ const TOOL_CARDS: ReadonlyArray<ToolCardSpec> = [
   },
 ]
 
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024 // 5MB
-
 function getConditionBadgeClass(tone: WorkspaceStatusTone): string {
   if (tone === 'danger') return 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
   if (tone === 'warning' || tone === 'recheck') {
@@ -241,7 +256,7 @@ export function PublicFarmingToolsHome({
   onSelectCropOnHub,
   onOpenCropPicker,
 }: PublicFarmingToolsHomeProps) {
-  const { openChatWithPrompt, setPendingImage } = useMekaAiChat()
+  const { isOpen: isMekaChatOpen, openChatWithPrompt, setPendingImage } = useMekaAiChat()
   const { provinces: provincesWithCommunes } = useSouthernProvinces()
 
   const isFarmer = isAuthenticated && user?.role === 'FARMER'
@@ -255,12 +270,95 @@ export function PublicFarmingToolsHome({
   const lastDialogTriggerRef = useRef<HTMLButtonElement | null>(null)
   const marketSectionRef = useRef<HTMLElement | null>(null)
 
-  // FROZEN V5 Meka AI image staging state (unchanged)
+  // Section 4 Meka AI image staging & diagnosis context state (with async decode sequence guard)
+  const mekaSectionRef = useRef<HTMLElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const imageLoadSeqRef = useRef<number>(0)
   const [isDraggingOver, setIsDraggingOver] = useState<boolean>(false)
   const [stagedImageDataUrl, setStagedImageDataUrl] = useState<string | null>(null)
   const [stagedImageName, setStagedImageName] = useState<string | null>(null)
   const [stagedImageError, setStagedImageError] = useState<string | null>(null)
+  const [isPromptAccordionOpen, setIsPromptAccordionOpen] = useState<boolean>(false)
+  const [isImageLightboxOpen, setIsImageLightboxOpen] = useState<boolean>(false)
+
+  const activeDirectoryCrop = useMemo(
+    () => findUnifiedCropBySlug(cropDirectory, workspace.catalogCropSlug),
+    [cropDirectory, workspace.catalogCropSlug]
+  )
+
+  const diagnosisProfile = useMemo(
+    () =>
+      getCropDiagnosisProfile({
+        cropSlug: workspace.publishedCropSlug || workspace.catalogCropSlug,
+        cropName: workspace.cropName,
+        categoryKey: activeDirectoryCrop?.categoryKey ?? selectedPublishedCrop?.category?.key ?? null,
+      }),
+    [
+      workspace.publishedCropSlug,
+      workspace.catalogCropSlug,
+      workspace.cropName,
+      activeDirectoryCrop,
+      selectedPublishedCrop,
+    ]
+  )
+
+  const activeCropContextKey = `${workspace.catalogCropSlug}::${workspace.cropName}`
+  const [pestContextRecord, setPestContextRecord] = useState<{
+    cropKey: string
+    context: PestDiagnosisContextState
+    customPrompt: string
+    isCustomEdited: boolean
+  }>(() => ({
+    cropKey: activeCropContextKey,
+    context: createInitialPestDiagnosisContext(),
+    customPrompt: '',
+    isCustomEdited: false,
+  }))
+
+  // Auto-derive fresh context whenever the active crop changes (zero setState-in-effect)
+  const pestContext =
+    pestContextRecord.cropKey === activeCropContextKey
+      ? pestContextRecord.context
+      : createInitialPestDiagnosisContext()
+  const isCustomPromptEdited =
+    pestContextRecord.cropKey === activeCropContextKey ? pestContextRecord.isCustomEdited : false
+  const customPromptDraft =
+    pestContextRecord.cropKey === activeCropContextKey ? pestContextRecord.customPrompt : ''
+
+  const synthesizedDiagnosisPrompt = useMemo(
+    () =>
+      buildPestDiagnosisPrompt({
+        cropName: workspace.cropName,
+        cropSlug: workspace.publishedCropSlug || workspace.catalogCropSlug,
+        categoryKey: activeDirectoryCrop?.categoryKey ?? selectedPublishedCrop?.category?.key ?? null,
+        plantPart: pestContext.plantPart,
+        symptoms: pestContext.symptoms,
+        additionalNotes: pestContext.additionalNotes,
+      }),
+    [
+      workspace.cropName,
+      workspace.publishedCropSlug,
+      workspace.catalogCropSlug,
+      activeDirectoryCrop,
+      selectedPublishedCrop,
+      pestContext,
+    ]
+  )
+
+  const effectiveDiagnosisPrompt = isCustomPromptEdited
+    ? customPromptDraft
+    : synthesizedDiagnosisPrompt
+
+  useEffect(() => {
+    if (!isImageLightboxOpen) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsImageLightboxOpen(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isImageLightboxOpen])
 
   const handleSelectWeatherLocation = (nextLoc: SelectedWeatherLocation) => {
     setSelectedLocation(nextLoc)
@@ -273,11 +371,6 @@ export function PublicFarmingToolsHome({
         (c): c is UnifiedCropDirectoryItem => c !== null
       ),
     [cropDirectory]
-  )
-
-  const activeDirectoryCrop = useMemo(
-    () => findUnifiedCropBySlug(cropDirectory, workspace.catalogCropSlug),
-    [cropDirectory, workspace.catalogCropSlug]
   )
 
   const heroCropPhoto = useMemo(
@@ -369,45 +462,157 @@ export function PublicFarmingToolsHome({
     }, 20)
   }
 
-  // FROZEN V5 Meka AI handlers (unchanged)
-  const handleSelectLeafImageFile = (file: File | null) => {
-    setStagedImageError(null)
-    if (!file) return
-    if (!file.type.startsWith('image/')) {
-      setStagedImageError('Vui lòng chọn tệp hình ảnh (JPG, PNG, WEBP).')
-      return
-    }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setStagedImageError('Ảnh vượt quá 5 MB. Vui lòng chọn ảnh nhẹ hơn.')
-      return
-    }
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setStagedImageDataUrl(reader.result)
-        setStagedImageName(file.name)
-      }
-    }
-    reader.onerror = () => {
-      setStagedImageError('Không thể đọc tệp ảnh vừa chọn. Vui lòng thử lại.')
-    }
-    reader.readAsDataURL(file)
+  const resetPestDiagnosisContext = () => {
+    setPestContextRecord({
+      cropKey: activeCropContextKey,
+      context: createInitialPestDiagnosisContext(),
+      customPrompt: '',
+      isCustomEdited: false,
+    })
+    setIsPromptAccordionOpen(false)
+    setIsImageLightboxOpen(false)
   }
 
+  // Section 4 Meka AI handlers — unified 4MB JPG/PNG/WebP + browser decode validation (upload, drag-drop, Ctrl+V)
+  const handleSelectLeafImageFile = async (file: File | null, isClipboardPaste = false) => {
+    const seq = ++imageLoadSeqRef.current
+    setStagedImageError(null)
+    if (!file) return
+
+    try {
+      const dataUrl = await encodeCropImageToDataUrl(file)
+      if (seq !== imageLoadSeqRef.current) return
+      const displayName = isClipboardPaste ? resolvePastedImageName(file) : file.name
+      setStagedImageDataUrl(dataUrl)
+      setStagedImageName(displayName)
+      resetPestDiagnosisContext()
+    } catch (err) {
+      if (seq !== imageLoadSeqRef.current) return
+      setStagedImageDataUrl(null)
+      setStagedImageName(null)
+      resetPestDiagnosisContext()
+      setStagedImageError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Không thể đọc tệp ảnh vừa chọn. Vui lòng chọn ảnh JPG, PNG hoặc WebP tối đa 4 MB.'
+      )
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  const handleSection4Paste = (event: React.ClipboardEvent<HTMLElement>) => {
+    if (isMekaChatOpen) return
+    const pastedImage = extractImageFileFromClipboardData(event.clipboardData)
+    if (!pastedImage) return
+    event.preventDefault()
+    event.stopPropagation()
+    void handleSelectLeafImageFile(pastedImage, true)
+  }
+
+  // Scoped document paste support when user pastes an image (e.g. Win+Shift+S) on /farming-tools
+  // without focusing another text input, quick calculator dialog, or the open Meka AI chatbot.
+  const selectLeafImageRef = useRef(handleSelectLeafImageFile)
+  useEffect(() => {
+    selectLeafImageRef.current = handleSelectLeafImageFile
+  })
+
+  useEffect(() => {
+    const handleWindowPaste = (event: ClipboardEvent) => {
+      if (event.defaultPrevented || isMekaChatOpen || activeDialogTool !== null) {
+        return
+      }
+
+      const target = event.target as HTMLElement | null
+      if (target) {
+        if (target.closest('[data-testid="meka-ai-dialog"]')) {
+          return
+        }
+        const inSection4 = Boolean(mekaSectionRef.current?.contains(target))
+        if (!inSection4) {
+          const tag = target.tagName
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
+            return
+          }
+        }
+      }
+
+      const pastedImage = extractImageFileFromClipboardData(event.clipboardData)
+      if (!pastedImage) {
+        return
+      }
+
+      event.preventDefault()
+      void selectLeafImageRef.current(pastedImage, true)
+    }
+
+    window.addEventListener('paste', handleWindowPaste)
+    return () => window.removeEventListener('paste', handleWindowPaste)
+  }, [isMekaChatOpen, activeDialogTool])
+
   const handleClearStagedImage = () => {
+    imageLoadSeqRef.current += 1
     setStagedImageDataUrl(null)
     setStagedImageName(null)
     setStagedImageError(null)
+    resetPestDiagnosisContext()
     if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  const handleSelectPlantPart = (partId: PlantPartId) => {
+    setPestContextRecord((prev) => {
+      const base =
+        prev.cropKey === activeCropContextKey
+          ? prev.context
+          : createInitialPestDiagnosisContext()
+      return {
+        cropKey: activeCropContextKey,
+        context: { ...base, plantPart: partId },
+        customPrompt: prev.cropKey === activeCropContextKey ? prev.customPrompt : '',
+        isCustomEdited: prev.cropKey === activeCropContextKey ? prev.isCustomEdited : false,
+      }
+    })
+  }
+
+  const handleTogglePestSymptom = (symptomId: PestSymptomId) => {
+    setPestContextRecord((prev) => {
+      const base =
+        prev.cropKey === activeCropContextKey
+          ? prev.context
+          : createInitialPestDiagnosisContext()
+      return {
+        cropKey: activeCropContextKey,
+        context: { ...base, symptoms: toggleSymptomSelection(base.symptoms, symptomId) },
+        customPrompt: prev.cropKey === activeCropContextKey ? prev.customPrompt : '',
+        isCustomEdited: prev.cropKey === activeCropContextKey ? prev.isCustomEdited : false,
+      }
+    })
+  }
+
+  const handleChangeAdditionalNotes = (value: string) => {
+    const trimmed = value.slice(0, PEST_DIAGNOSIS_NOTE_MAX_LENGTH)
+    setPestContextRecord((prev) => {
+      const base =
+        prev.cropKey === activeCropContextKey
+          ? prev.context
+          : createInitialPestDiagnosisContext()
+      return {
+        cropKey: activeCropContextKey,
+        context: { ...base, additionalNotes: trimmed },
+        customPrompt: prev.cropKey === activeCropContextKey ? prev.customPrompt : '',
+        isCustomEdited: prev.cropKey === activeCropContextKey ? prev.isCustomEdited : false,
+      }
+    })
   }
 
   const handleConfirmSendImageToMekaAi = () => {
     if (!stagedImageDataUrl || !stagedImageName) return
+    const finalPrompt = effectiveDiagnosisPrompt.trim() || synthesizedDiagnosisPrompt
     setPendingImage(stagedImageDataUrl, stagedImageName)
     openChatWithPrompt({
       cropName: workspace.cropName,
       cropSlug: workspace.publishedCropSlug,
-      prompt: `Nhờ Meka AI xem giúp ảnh dấu hiệu trên cây ${workspace.cropName} và gợi ý hướng kiểm tra an toàn.`,
+      prompt: finalPrompt,
     })
   }
 
@@ -617,84 +822,87 @@ export function PublicFarmingToolsHome({
       </section>
 
       {/* ==================================================================== */}
-      {/* SECTION 4 — DEDICATED MEKA AI SECTION (100% FROZEN FROM V5)          */}
+      {/* SECTION 4 — MEKA AI PEST/DISEASE IMAGE DIAGNOSIS SECTION             */}
       {/* ==================================================================== */}
       <section
+        ref={mekaSectionRef}
+        tabIndex={-1}
+        onPaste={handleSection4Paste}
         aria-labelledby="public-meka-ai-heading"
         data-testid="public-meka-ai-section"
-        className="rounded-[24px] bg-[#EBF7F0] border border-[#C6E3D2] p-6 sm:p-8 lg:p-10"
+        className="rounded-[24px] bg-[#EBF7F0] border border-[#C6E3D2] p-5 sm:p-7 lg:p-9 focus:outline-none"
       >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
-          {/* Left: Mascot, real leaf inspection visual, headline & direct ask CTA */}
-          <div className="lg:col-span-6 space-y-5">
-            <div className="flex items-center gap-4">
-              <div className="relative shrink-0">
-                <img
-                  src={ECOSYSTEM_PHOTOS.pestInspect}
-                  alt="Quan sát lá cây trồng ngoài vườn"
-                  className="w-20 h-20 rounded-2xl object-cover border border-[#C6E3D2] shadow-sm"
-                />
-                <img
-                  src={MEKA_AI_AVATAR_SRC}
-                  alt=""
-                  aria-hidden="true"
-                  className="w-9 h-9 rounded-full border-2 border-white bg-white object-contain absolute -bottom-2 -right-2 shadow-sm"
-                />
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          aria-label="Chọn ảnh cây trồng để gửi Meka AI"
+          className="hidden"
+          onChange={(e) => void handleSelectLeafImageFile(e.target.files?.[0] ?? null)}
+        />
+
+        {!stagedImageDataUrl ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+            {/* Left: Mascot, real leaf inspection visual, headline & direct ask CTA */}
+            <div className="lg:col-span-6 space-y-5">
+              <div className="flex items-center gap-4">
+                <div className="relative shrink-0">
+                  <img
+                    src={ECOSYSTEM_PHOTOS.pestInspect}
+                    alt="Quan sát lá cây trồng ngoài vườn"
+                    className="w-20 h-20 rounded-2xl object-cover border border-[#C6E3D2] shadow-sm"
+                  />
+                  <img
+                    src={MEKA_AI_AVATAR_SRC}
+                    alt=""
+                    aria-hidden="true"
+                    className="w-9 h-9 rounded-full border-2 border-white bg-white object-contain absolute -bottom-2 -right-2 shadow-sm"
+                  />
+                </div>
+                <span className="inline-flex items-center px-3 py-1 rounded-full bg-white border border-[#C6E3D2] text-[13.5px] font-bold text-[#166534]">
+                  Trợ lý kỹ thuật Meka AI
+                </span>
               </div>
-              <span className="inline-flex items-center px-3 py-1 rounded-full bg-white border border-[#C6E3D2] text-[13.5px] font-bold text-[#166534]">
-                Trợ lý kỹ thuật Meka AI
-              </span>
+
+              <div className="space-y-2">
+                <h2
+                  id="public-meka-ai-heading"
+                  className="font-heading font-extrabold text-[28px] sm:text-[32px] text-[#063D2C] tracking-tight leading-tight"
+                >
+                  Cây trồng đang gặp vấn đề?
+                </h2>
+                <p className="text-[16px] sm:text-[17px] text-[#334155] leading-relaxed">
+                  Gửi hình ảnh để Meka AI hỗ trợ nhận biết dấu hiệu sâu bệnh trên{' '}
+                  <strong className="text-[#063D2C]">{workspace.cropName}</strong>.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  id="public-meka-ask-btn"
+                  onClick={handleOpenMekaAiQuestion}
+                  className="min-h-[48px] px-6 py-2.5 rounded-full bg-[#166534] hover:bg-[#14532D] text-white text-[16px] font-bold inline-flex items-center gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#166534] focus-visible:ring-offset-2"
+                >
+                  <MessageSquareText className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <span>Hỏi Meka AI</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </button>
+
+                <button
+                  type="button"
+                  id="public-meka-upload-btn"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="min-h-[48px] px-5 py-2.5 rounded-full bg-white hover:bg-[#FAFAF7] border border-[#B5DAC4] hover:border-[#166534] text-[#063D2C] text-[15.5px] font-bold inline-flex items-center gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#166534]"
+                >
+                  <ImagePlus className="w-5 h-5 text-[#166534] shrink-0" aria-hidden="true" />
+                  <span>Chọn ảnh</span>
+                </button>
+              </div>
             </div>
 
-            <div className="space-y-2">
-              <h2
-                id="public-meka-ai-heading"
-                className="font-heading font-extrabold text-[28px] sm:text-[32px] text-[#063D2C] tracking-tight leading-tight"
-              >
-                Cây trồng đang gặp vấn đề?
-              </h2>
-              <p className="text-[16px] sm:text-[17px] text-[#334155] leading-relaxed">
-                Gửi hình ảnh để Meka AI hỗ trợ nhận biết dấu hiệu sâu bệnh trên{' '}
-                <strong className="text-[#063D2C]">{workspace.cropName}</strong>.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <button
-                type="button"
-                id="public-meka-ask-btn"
-                onClick={handleOpenMekaAiQuestion}
-                className="min-h-[48px] px-6 py-2.5 rounded-full bg-[#166534] hover:bg-[#14532D] text-white text-[16px] font-bold inline-flex items-center gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#166534] focus-visible:ring-offset-2"
-              >
-                <MessageSquareText className="w-5 h-5 shrink-0" aria-hidden="true" />
-                <span>Hỏi Meka AI</span>
-                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                id="public-meka-upload-btn"
-                onClick={() => fileInputRef.current?.click()}
-                className="min-h-[48px] px-5 py-2.5 rounded-full bg-white hover:bg-[#FAFAF7] border border-[#B5DAC4] hover:border-[#166534] text-[#063D2C] text-[15.5px] font-bold inline-flex items-center gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#166534]"
-              >
-                <ImagePlus className="w-5 h-5 text-[#166534] shrink-0" aria-hidden="true" />
-                <span>Chọn ảnh</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Right: Dashed Drag & Drop Zone with Preview / Replace / Remove / Confirm */}
-          <div className="lg:col-span-6">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              aria-label="Chọn ảnh lá hoặc thân cây để gửi Meka AI"
-              className="hidden"
-              onChange={(e) => handleSelectLeafImageFile(e.target.files?.[0] ?? null)}
-            />
-
-            {!stagedImageDataUrl ? (
+            {/* Right: Dashed Drag & Drop Zone */}
+            <div className="lg:col-span-6">
               <div
                 data-testid="public-meka-dropzone"
                 onDragOver={(e) => {
@@ -705,7 +913,7 @@ export function PublicFarmingToolsHome({
                 onDrop={(e) => {
                   e.preventDefault()
                   setIsDraggingOver(false)
-                  handleSelectLeafImageFile(e.dataTransfer.files?.[0] ?? null)
+                  void handleSelectLeafImageFile(e.dataTransfer.files?.[0] ?? null)
                 }}
                 onClick={() => fileInputRef.current?.click()}
                 role="button"
@@ -726,73 +934,346 @@ export function PublicFarmingToolsHome({
                   <Upload className="w-6 h-6" aria-hidden="true" />
                 </div>
                 <div className="text-[16.5px] font-bold text-[#063D2C]">
-                  Kéo thả ảnh lá, trái hoặc thân cây vào đây
+                  Chọn ảnh, kéo thả hoặc Ctrl + V để dán ảnh
                 </div>
                 <p className="text-[14.5px] text-[#475569] mt-1">
-                  Hoặc bấm để chọn ảnh (JPG, PNG, WEBP · tối đa 5 MB). Ảnh chỉ gửi sau khi bạn xác
-                  nhận.
+                  Hỗ trợ ảnh chụp màn hình, JPG, PNG, WEBP (tối đa 4 MB). Ảnh chỉ gửi sau khi bạn
+                  xác nhận.
                 </p>
               </div>
-            ) : (
-              <div
-                data-testid="public-meka-image-preview"
-                className="rounded-2xl bg-white border border-[#C6E3D2] p-5 space-y-4 shadow-sm"
-              >
-                <div className="flex items-center gap-4 min-w-0">
+
+              {stagedImageError && (
+                <div
+                  role="alert"
+                  className="mt-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] px-4 py-2.5 text-[14.5px] text-[#991B1B]"
+                >
+                  {stagedImageError}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          /* Uploaded Image Mode: Balanced 45/55 Desktop 2-Column Workspace (1-Column on Mobile) */
+          <div data-testid="public-meka-image-preview" className="space-y-5">
+            {/* Compact Header Bar (eliminates whitespace & duplicate CTAs) */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <img
+                  src={MEKA_AI_AVATAR_SRC}
+                  alt=""
+                  aria-hidden="true"
+                  className="w-10 h-10 rounded-full border-2 border-white bg-white object-contain shadow-sm shrink-0"
+                />
+                <div className="min-w-0">
+                  <h2
+                    id="public-meka-ai-heading"
+                    className="font-heading font-extrabold text-[22px] sm:text-[26px] text-[#063D2C] tracking-tight leading-tight"
+                  >
+                    Nhận diện dấu hiệu sâu bệnh — {workspace.cropName}
+                  </h2>
+                  <p className="text-[14px] text-[#475569] mt-0.5">
+                    Bổ sung ngữ cảnh tùy chọn bên phải rồi bấm phân tích để mở khung chat Meka AI xác nhận gửi.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,45fr)_minmax(0,55fr)] gap-5 lg:gap-7 items-start">
+              {/* Left Column (45%): Large Object-Contain Preview + Zoom + Crop + Replace/Remove */}
+              <div className="min-w-0 rounded-2xl bg-white border border-[#C6E3D2] p-4 sm:p-5 space-y-3.5 shadow-sm">
+                <div className="relative rounded-xl bg-[#F4F8F5] border border-[#DCEAE1] overflow-hidden h-[240px] sm:h-[280px] lg:h-[310px] flex items-center justify-center group">
                   <img
                     src={stagedImageDataUrl}
                     alt={`Xem trước ảnh ${stagedImageName || ''}`}
-                    className="w-20 h-20 rounded-xl object-cover border border-[#DCEAE1] shrink-0"
+                    onClick={() => setIsImageLightboxOpen(true)}
+                    className="w-full h-full object-contain cursor-zoom-in p-2"
                   />
-                  <div className="min-w-0">
-                    <div className="text-[16px] font-bold text-[#063D2C] truncate">
-                      {stagedImageName}
-                    </div>
-                    <p className="text-[14.5px] text-[#475569] mt-0.5">
-                      Ảnh sẵn sàng xem trước. Bấm xác nhận để chuyển sang khung trò chuyện Meka AI.
-                    </p>
-                  </div>
+                  <button
+                    type="button"
+                    data-testid="public-meka-zoom-image"
+                    onClick={() => setIsImageLightboxOpen(true)}
+                    className="absolute bottom-3 right-3 min-h-[36px] px-3 py-1.5 rounded-full bg-[#063D2C]/85 hover:bg-[#063D2C] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  >
+                    <ZoomIn className="w-4 h-4" aria-hidden="true" />
+                    <span>Phóng to</span>
+                  </button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={handleConfirmSendImageToMekaAi}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-[15px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                  <span
+                    data-testid="public-meka-crop-chip"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EAF7EF] text-[#166534] text-[13px] font-bold shrink-0"
                   >
-                    <span>Xác nhận &amp; hỏi Meka AI</span>
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </button>
+                    <Leaf className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{workspace.cropName}</span>
+                  </span>
+                  <span
+                    title={stagedImageName || undefined}
+                    className="text-[13.5px] font-medium text-[#586B61] truncate min-w-0 flex-1 text-right"
+                  >
+                    {stagedImageName}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
                   <button
                     type="button"
+                    data-testid="public-meka-replace-image"
                     onClick={() => fileInputRef.current?.click()}
-                    className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white hover:border-[#166534] text-[#334155] text-[14.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white hover:border-[#166534] hover:text-[#063D2C] text-[#334155] text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
-                    <Upload className="w-4 h-4" aria-hidden="true" />
+                    <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>Thay ảnh</span>
                   </button>
                   <button
                     type="button"
+                    data-testid="public-meka-clear-image"
                     onClick={handleClearStagedImage}
-                    className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] text-[14.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
-                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>Xóa ảnh</span>
                   </button>
                 </div>
-              </div>
-            )}
 
-            {stagedImageError && (
-              <div
-                role="alert"
-                className="mt-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] px-4 py-2.5 text-[14.5px] text-[#991B1B]"
-              >
-                {stagedImageError}
+                {stagedImageError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2 text-[13.5px] text-[#991B1B]"
+                  >
+                    {stagedImageError}
+                  </div>
+                )}
               </div>
-            )}
+
+              {/* Right Column (55%): Crop-Aware Parts, Symptoms, Optional Note, Collapsible Prompt & Primary CTA */}
+              <div
+                data-testid="public-meka-diagnosis-context"
+                className="min-w-0 rounded-2xl bg-white border border-[#C6E3D2] p-4 sm:p-5 lg:p-6 space-y-4 shadow-sm"
+              >
+                {/* 1. Affected Plant Part (dynamic by crop) */}
+                <div className="space-y-2">
+                  <div className="text-[14px] font-bold text-[#063D2C]">
+                    Bộ phận bị ảnh hưởng{' '}
+                    <span className="font-normal text-[#586B61]">(tùy chọn)</span>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Chọn bộ phận cây bị ảnh hưởng"
+                    className="flex flex-wrap gap-2"
+                  >
+                    {diagnosisProfile.plantParts.map((part) => {
+                      const active = pestContext.plantPart === part.id
+                      return (
+                        <button
+                          key={part.id}
+                          type="button"
+                          data-testid={`pest-part-${part.id}`}
+                          aria-pressed={active}
+                          onClick={() => handleSelectPlantPart(part.id)}
+                          className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-[13.5px] font-semibold border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#166534] ${
+                            active
+                              ? 'bg-[#166534] text-white border-[#166534]'
+                              : 'bg-[#FAFAF7] text-[#334155] border-[#DCEAE1] hover:border-[#166534] hover:text-[#063D2C]'
+                          }`}
+                        >
+                          {part.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* 2. Observed Symptoms (dynamic by crop, multi-select, optional) */}
+                <div className="space-y-2">
+                  <div className="text-[14px] font-bold text-[#063D2C]">
+                    Triệu chứng quan sát thấy{' '}
+                    <span className="font-normal text-[#586B61]">(chọn nhiều, không bắt buộc)</span>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Chọn triệu chứng quan sát thấy"
+                    className="flex flex-wrap gap-2"
+                  >
+                    {diagnosisProfile.symptoms.map((symptom) => {
+                      const active = pestContext.symptoms.includes(symptom.id)
+                      return (
+                        <button
+                          key={symptom.id}
+                          type="button"
+                          data-testid={`pest-symptom-${symptom.id}`}
+                          aria-pressed={active}
+                          onClick={() => handleTogglePestSymptom(symptom.id)}
+                          className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-[13.5px] font-semibold border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#166534] ${
+                            active
+                              ? 'bg-[#EAF7EF] text-[#063D2C] border-[#166534] ring-1 ring-[#166534]/20'
+                              : 'bg-white text-[#475569] border-[#DCEAE1] hover:border-[#166534] hover:text-[#063D2C]'
+                          }`}
+                        >
+                          {symptom.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* 3. Optional Additional Description (spellCheck off for Vietnamese) */}
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="public-meka-pest-notes"
+                    className="block text-[14px] font-bold text-[#063D2C]"
+                  >
+                    Mô tả bổ sung{' '}
+                    <span className="font-normal text-[#586B61]">(tùy chọn)</span>
+                  </label>
+                  <input
+                    id="public-meka-pest-notes"
+                    type="text"
+                    spellCheck={false}
+                    value={pestContext.additionalNotes}
+                    maxLength={PEST_DIAGNOSIS_NOTE_MAX_LENGTH}
+                    onChange={(e) => handleChangeAdditionalNotes(e.target.value)}
+                    placeholder={diagnosisProfile.notePlaceholder}
+                    className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DCEAE1] bg-[#FAFAF7] text-[14.5px] text-[#102A21] placeholder:text-[#64746B] focus:outline-none focus:border-[#166534] focus:bg-white transition-colors"
+                  />
+                </div>
+
+                {/* 4. Collapsible Prompt Accordion */}
+                <div className="rounded-xl border border-[#E1EBE4] bg-[#FAFAF7] overflow-hidden">
+                  <button
+                    type="button"
+                    data-testid="public-meka-prompt-accordion-toggle"
+                    aria-expanded={isPromptAccordionOpen}
+                    onClick={() => setIsPromptAccordionOpen((prev) => !prev)}
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-[13.5px] font-semibold text-[#063D2C] hover:bg-[#F1F8F3] transition-colors cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <span>Xem và chỉnh sửa câu hỏi</span>
+                      {isCustomPromptEdited && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#EAF7EF] text-[#166534] text-[11.5px] font-bold">
+                          Đã chỉnh sửa
+                        </span>
+                      )}
+                    </span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-[#586B61] transition-transform duration-200 shrink-0 ${
+                        isPromptAccordionOpen ? 'rotate-180' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {isPromptAccordionOpen && (
+                    <div className="px-3.5 pb-3.5 pt-1 border-t border-[#E6F1EA] space-y-2 bg-white">
+                      {isCustomPromptEdited && (
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPestContextRecord((prev) => ({
+                                cropKey: activeCropContextKey,
+                                context:
+                                  prev.cropKey === activeCropContextKey
+                                    ? prev.context
+                                    : createInitialPestDiagnosisContext(),
+                                customPrompt: '',
+                                isCustomEdited: false,
+                              }))
+                            }}
+                            className="text-[12.5px] font-semibold text-[#166534] hover:underline cursor-pointer"
+                          >
+                            Đồng bộ lại theo lựa chọn
+                          </button>
+                        </div>
+                      )}
+                      <textarea
+                        id="public-meka-prompt-preview"
+                        data-testid="public-meka-prompt-preview"
+                        spellCheck={false}
+                        rows={3}
+                        value={effectiveDiagnosisPrompt}
+                        onChange={(e) => {
+                          const nextVal = e.target.value
+                          setPestContextRecord((prev) => ({
+                            cropKey: activeCropContextKey,
+                            context:
+                              prev.cropKey === activeCropContextKey
+                                ? prev.context
+                                : createInitialPestDiagnosisContext(),
+                            customPrompt: nextVal,
+                            isCustomEdited: true,
+                          }))
+                        }}
+                        className="w-full px-3 py-2 rounded-xl border border-[#DCEAE1] bg-[#FAFAF7] text-[13.5px] leading-relaxed text-[#102A21] focus:outline-none focus:border-[#166534] focus:bg-white transition-colors resize-y"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* 5. Prominent Primary CTA (opens chatbot for user confirmation) */}
+                <div className="pt-1 space-y-1.5">
+                  <button
+                    type="button"
+                    data-testid="public-meka-confirm-send"
+                    onClick={handleConfirmSendImageToMekaAi}
+                    className="w-full sm:w-auto min-h-[48px] px-6 py-2.5 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-[15.5px] font-bold inline-flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#166534] focus-visible:ring-offset-2"
+                  >
+                    <MessageSquareText className="w-5 h-5 shrink-0" aria-hidden="true" />
+                    <span>Phân tích với Meka AI</span>
+                    <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  </button>
+                  <p className="text-[12.5px] text-[#586B61]">
+                    Mở khung chat Meka AI kèm ảnh và câu hỏi để bạn kiểm tra lại trước khi gửi.
+                  </p>
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
+        )}
+
+        {/* Fullscreen Lightbox Modal for Uploaded Image Preview */}
+        {isImageLightboxOpen && stagedImageDataUrl && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Xem phóng to ảnh ${stagedImageName || ''}`}
+            data-testid="public-meka-image-lightbox"
+            onClick={() => setIsImageLightboxOpen(false)}
+            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-[2px] flex items-center justify-center p-4 sm:p-6"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative max-w-4xl w-full max-h-[90vh] bg-white rounded-2xl overflow-hidden shadow-2xl flex flex-col"
+            >
+              <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#E1EBE4]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#EAF7EF] text-[#166534] text-[12.5px] font-bold shrink-0">
+                    <Leaf className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{workspace.cropName}</span>
+                  </span>
+                  <span className="text-[14px] font-semibold text-[#102A21] truncate">
+                    {stagedImageName}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Đóng xem phóng to"
+                  onClick={() => setIsImageLightboxOpen(false)}
+                  className="w-9 h-9 rounded-full bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#334155] inline-flex items-center justify-center cursor-pointer shrink-0"
+                >
+                  <X className="w-5 h-5" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="bg-[#0F172A] flex items-center justify-center p-3 sm:p-4 overflow-auto max-h-[calc(90vh-60px)]">
+                <img
+                  src={stagedImageDataUrl}
+                  alt={`Phóng to ảnh ${stagedImageName || ''}`}
+                  className="max-w-full max-h-[78vh] object-contain rounded-lg"
+                />
+              </div>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* ==================================================================== */}

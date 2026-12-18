@@ -1,5 +1,15 @@
 import axios from 'axios'
 import { apiClient, ensureCsrfCookie } from './client'
+import {
+  MEKA_AI_ALLOWED_IMAGE_MIME_TYPES,
+  MEKA_AI_MAX_IMAGE_BYTES,
+  VALID_IMAGE_DATA_URL_REGEX,
+  encodeCropImageToDataUrl,
+  extractImageFileFromClipboardData,
+  resolvePastedImageName,
+  validateCropImageFile,
+  verifyBrowserImageDecodable,
+} from '../../features/meka-ai/cropImageValidation'
 import type {
   AiConversationDetailResponse,
   AiConversationListResponse,
@@ -11,19 +21,19 @@ import type {
   AiSavedMessageItem,
 } from '../../types/aiAssistant'
 
-export const MEKA_AI_MAX_IMAGE_BYTES = 4 * 1024 * 1024
-export const MEKA_AI_ALLOWED_IMAGE_MIME_TYPES = [
-  'image/jpeg',
-  'image/jpg',
-  'image/png',
-  'image/webp',
-] as const
+export {
+  MEKA_AI_ALLOWED_IMAGE_MIME_TYPES,
+  MEKA_AI_MAX_IMAGE_BYTES,
+  encodeCropImageToDataUrl,
+  extractImageFileFromClipboardData,
+  resolvePastedImageName,
+  validateCropImageFile,
+  verifyBrowserImageDecodable,
+}
 export const MEKA_AI_MAX_HISTORY_TURNS = 6
 export const MEKA_AI_MAX_HISTORY_CHARS = 400
 export const MEKA_AI_MAX_QUESTION_CHARS = 1500
 export const MEKA_AI_REQUEST_TIMEOUT_MS = 45000
-
-const VALID_IMAGE_DATA_URL_REGEX = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i
 
 export type AiServiceErrorCode =
   | 'DAILY_LIMIT_REACHED'
@@ -106,51 +116,6 @@ function sanitizeConversationHistory(
       summary: truncateHistoryField(String(turn?.summary ?? ''), MEKA_AI_MAX_HISTORY_CHARS),
     }))
     .filter((turn) => turn.question !== '' || turn.summary !== '')
-}
-
-export function validateCropImageFile(file: File): string | null {
-  const mime = (file.type || '').toLowerCase()
-  const isAllowedType = (MEKA_AI_ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(mime)
-
-  if (!isAllowedType) {
-    return 'Định dạng ảnh chưa được hỗ trợ. Vui lòng chọn ảnh JPG, PNG hoặc WebP.'
-  }
-
-  if (file.size <= 0) {
-    return 'Tệp ảnh bị rỗng hoặc không hợp lệ. Vui lòng chọn ảnh khác.'
-  }
-
-  if (file.size > MEKA_AI_MAX_IMAGE_BYTES) {
-    return 'Ảnh vượt quá dung lượng tối đa 4 MB. Vui lòng chọn ảnh nhỏ hơn.'
-  }
-
-  return null
-}
-
-export function encodeCropImageToDataUrl(file: File): Promise<string> {
-  const validationError = validateCropImageFile(file)
-  if (validationError) {
-    return Promise.reject(new Error(validationError))
-  }
-
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result.trim() : ''
-      if (!VALID_IMAGE_DATA_URL_REGEX.test(result)) {
-        reject(new Error('Không thể đọc dữ liệu ảnh hợp lệ (chỉ hỗ trợ JPG, PNG, WebP).'))
-        return
-      }
-      resolve(result)
-    }
-    reader.onerror = () => {
-      reject(new Error('Không thể đọc tệp ảnh từ thiết bị. Vui lòng thử chọn lại ảnh.'))
-    }
-    reader.onabort = () => {
-      reject(new Error('Quá trình đọc ảnh đã bị hủy.'))
-    }
-    reader.readAsDataURL(file)
-  })
 }
 
 async function runWithCsrfRetry<T>(

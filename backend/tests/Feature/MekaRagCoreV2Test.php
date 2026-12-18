@@ -521,4 +521,173 @@ class MekaRagCoreV2Test extends TestCase
             ->firstOrFail();
         $this->assertSame('src-sofri-thanh-long-304', $pruningChunk->knowledgeSource?->code);
     }
+
+    public function test_rep_sap_gia_is_never_misclassified_as_market_price_while_valid_price_queries_remain_blocked(): void
+    {
+        $accentedE03 = 'Rệp sáp giả hại thanh long thả bao nhiêu bọ rùa Scymnus bipunctatus mỗi ha?';
+        $unaccentedE03 = 'rep sap gia hai thanh long tha bao nhieu bo rua moi ha';
+        $adjacentE03 = 'Rệp sáp giả thanh long xử lý sinh học thế nào?';
+
+        $this->assertFalse(
+            MekaRagRetriever::isMarketPriceQuery(VietnamAgronomyLexicon::normalizeAscii($accentedE03), $accentedE03),
+            'Accented "rệp sáp giả ... bao nhiêu" must NEVER trigger market price guard.'
+        );
+        $this->assertFalse(
+            MekaRagRetriever::isMarketPriceQuery(VietnamAgronomyLexicon::normalizeAscii($unaccentedE03), $unaccentedE03),
+            'Unaccented "rep sap gia ... bao nhieu" must NEVER trigger market price guard.'
+        );
+        $this->assertFalse(
+            MekaRagRetriever::isMarketPriceQuery(VietnamAgronomyLexicon::normalizeAscii($adjacentE03), $adjacentE03),
+            'Adjacent "rệp sáp giả thanh long" must NEVER trigger crop price pattern.'
+        );
+
+        // Legitimate market price queries (accented & unaccented) MUST remain blocked as market price
+        $validPriceAccented = 'Giá thanh long hôm nay bao nhiêu 1 kg?';
+        $validPriceUnaccented = 'gia sau rieng ri6 tai vuon bao nhieu hom nay';
+        $this->assertTrue(MekaRagRetriever::isMarketPriceQuery(VietnamAgronomyLexicon::normalizeAscii($validPriceAccented), $validPriceAccented));
+        $this->assertTrue(MekaRagRetriever::isMarketPriceQuery(VietnamAgronomyLexicon::normalizeAscii($validPriceUnaccented), $validPriceUnaccented));
+    }
+
+    public function test_unaccented_pest_disease_detection_and_voi_vs_lime_context_distinction(): void
+    {
+        // E01: Unaccented "với" ("voi") must NOT trigger soil intent; "benh than thu" + "bo tri" MUST trigger pest_disease
+        $e01 = VietnamAgronomyLexicon::analyze('benh than thu cay xoai voi bo tri lam la non cong queo xu ly sao', 'xoai');
+        $this->assertContains('pest_disease', $e01['intents']);
+        $this->assertNotContains('soil', $e01['intents']);
+        $this->assertArrayHasKey('diseases_pathology', $e01['topicWeights']);
+        $this->assertArrayHasKey('pests_insects', $e01['topicWeights']);
+
+        // Genuine unaccented & accented lime queries MUST still trigger soil intent
+        $limeUnaccented = VietnamAgronomyLexicon::analyze('dat chua bon voi cai tao dat vuon xoai the nao', 'xoai');
+        $this->assertContains('soil', $limeUnaccented['intents']);
+
+        $limeAccented = VietnamAgronomyLexicon::analyze('Rải vôi quanh gốc xoài bao nhiêu kg?', 'xoai');
+        $this->assertContains('soil', $limeAccented['intents']);
+
+        // Homograph safety preserved: "sầu riêng" + "sau thu hoạch" never trigger pest_disease
+        $durianPostHarvest = VietnamAgronomyLexicon::analyze('Mat do va khoang cach trong sau rieng sau thu hoach', 'sau-rieng');
+        $this->assertNotContains('pest_disease', $durianPostHarvest['intents']);
+    }
+
+    public function test_controlled_typo_normalizer_handles_agronomy_typos_without_broad_false_positives(): void
+    {
+        $rawTypo = 'bệh thán thưu xòi và rệp sap xử lý sao?';
+        $norm = VietnamAgronomyLexicon::normalizeControlledTypos(VietnamAgronomyLexicon::normalizeAscii($rawTypo), $rawTypo);
+        $this->assertStringContainsString('benh', $norm['ascii']);
+        $this->assertStringContainsString('than thu', $norm['ascii']);
+        $this->assertStringContainsString('xoai', $norm['ascii']);
+        $this->assertStringContainsString('rep sap', $norm['ascii']);
+
+        $analysis = VietnamAgronomyLexicon::analyze($rawTypo, 'xoai');
+        $this->assertContains('pest_disease', $analysis['intents']);
+        $this->assertArrayHasKey('diseases_pathology', $analysis['topicWeights']);
+        $this->assertArrayHasKey('pests_insects', $analysis['topicWeights']);
+
+        // Protected non-agronomy / non-typo phrases must NEVER be rewritten
+        $stickyRice = VietnamAgronomyLexicon::normalizeControlledTypos('an xoi gac o thanh pho sau khi lam viec', 'ăn xôi gấc ở thành phố sau khi làm việc');
+        $this->assertSame([], $stickyRice['corrections']);
+        $this->assertStringNotContainsString('xoai', $stickyRice['ascii']);
+
+        $techQuery = VietnamAgronomyLexicon::normalizeControlledTypos('react la gi va khac gi vue', 'React là gì và khác gì Vue?');
+        $this->assertSame([], $techQuery['corrections']);
+    }
+
+    public function test_sooty_mold_and_algal_spot_lexicon_triggers_pest_disease_intent_and_pathology_topic(): void
+    {
+        $cases = [
+            'Lá xoài bị đốm bồ hóng và đốm rong xử lý sao?',
+            'Lá xoài có lớp muội đen nấm bồ hóng và tảo đỏ xử lý ra sao?',
+            'la xoai bi dom bo hong va dom rong xu ly sao',
+        ];
+
+        foreach ($cases as $q) {
+            $analysis = VietnamAgronomyLexicon::analyze($q, 'xoai');
+            $this->assertContains('pest_disease', $analysis['intents'], "Expected pest_disease intent for: {$q}");
+            $this->assertArrayHasKey('diseases_pathology', $analysis['topicWeights'], "Expected diseases_pathology topic weight for: {$q}");
+        }
+    }
+
+    public function test_mocked_vision_with_section4_diagnosis_prompt_delivers_image_and_rag_context(): void
+    {
+        $this->seedBaselineRag();
+
+        $img = imagecreatetruecolor(16, 16);
+        $green = imagecolorallocate($img, 22, 101, 52);
+        imagefilledrectangle($img, 0, 0, 15, 15, $green);
+        ob_start();
+        imagepng($img);
+        $pngBytes = (string) ob_get_clean();
+        imagedestroy($img);
+        $imageDataUrl = 'data:image/png;base64,' . base64_encode($pngBytes);
+
+        $capturedPayload = null;
+        $service = new class($capturedPayload) extends MekaAiService {
+            public function __construct(private ?array &$captured)
+            {
+                parent::__construct('test-key', 'https://generativelanguage.googleapis.com/v1beta/openai', 'gemini-3.5-flash');
+            }
+
+            protected function requestNativeGenerateContent(
+                string $endpoint,
+                string $apiKey,
+                array $payload,
+                int $timeoutSeconds = 22
+            ): array {
+                $this->captured = $payload;
+
+                $body = [
+                    'domain' => 'agronomy',
+                    'responseStyle' => 'detailed',
+                    'includeReferences' => true,
+                    'summary' => 'Dựa trên hình ảnh lá xoài và thông tin người trồng ghi nhận (vàng lá, đốm nâu), cần đối chiếu trực tiếp vết bệnh trên lá non và mặt dưới lá để phân biệt bệnh thán thư, đốm lá hoặc thiếu dinh dưỡng.',
+                    'observedContext' => [
+                        'Ảnh tải lên: lá xanh có vùng cần kiểm tra kỹ hơn ở mặt trên và mặt dưới lá',
+                        'Thông tin người trồng cung cấp ban đầu: bộ phận Lá; dấu hiệu Vàng lá, Đốm nâu',
+                    ],
+                    'careRecommendations' => [
+                        'Cắt tỉa cành lá bị bệnh nặng, giữ tán thông thoáng và không tưới đẫm lên tán vào chiều tối.',
+                    ],
+                    'preventionMeasures' => [
+                        'Vệ sinh vườn sau thu hoạch, bón phân cân đối kết hợp hữu cơ hoai mục.',
+                    ],
+                    'safetyDisclaimer' => 'Hình ảnh chưa đủ để khẳng định 100% một tác nhân duy nhất; cần kiểm tra trực tiếp tại vườn.',
+                    'usedEvidenceIds' => ['E1'],
+                    'claimCitations' => [
+                        ['claim' => 'Cắt tỉa cành lá bệnh, tạo tán thông thoáng cho xoài', 'evidenceId' => 'E1'],
+                    ],
+                ];
+
+                return [
+                    'httpCode' => 200,
+                    'rawResponse' => json_encode([
+                        'candidates' => [[
+                            'content' => ['parts' => [['text' => json_encode($body, JSON_UNESCAPED_UNICODE)]]],
+                        ]],
+                    ], JSON_UNESCAPED_UNICODE),
+                    'curlError' => '',
+                ];
+            }
+        };
+
+        $synthesizedPrompt = 'Nhờ Meka AI xem ảnh và kiểm tra sâu bệnh hại trên cây Xoài. Thông tin người trồng cung cấp ban đầu (chỉ để tham khảo, cần đối chiếu lại theo ảnh thực tế): bộ phận nghi ảnh hưởng: Lá; dấu hiệu quan sát ban đầu: Vàng lá, Đốm nâu; mô tả thêm: mới xuất hiện sau mưa 2 ngày. Hãy phân biệt biểu hiện thực tế quan sát được trên ảnh với thông tin mô tả ban đầu, nêu các nguyên nhân sâu bệnh hoặc sinh lý khả dĩ, dấu hiệu phân biệt và hướng kiểm tra, xử lý an toàn.';
+
+        $res = $service->handleChat([
+            'crop_name' => 'Xoài',
+            'category_key' => 'fruit',
+            'question' => $synthesizedPrompt,
+            'image_data_url' => $imageDataUrl,
+        ]);
+
+        // 1. Mocked Gemini payload MUST include both inline_data image AND retrieved RAG evidence [E1]
+        $this->assertIsArray($capturedPayload);
+        $serializedPayload = json_encode($capturedPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '';
+        $this->assertStringContainsString('image/png', $serializedPayload);
+        $this->assertStringContainsString('[E1]', $serializedPayload);
+
+        // 2. Response preserves visual/user distinction and verified sources without JSON leak
+        $this->assertStringContainsString('đối chiếu', $res['summary']);
+        $this->assertStringNotContainsString('usedEvidenceIds', $res['summary']);
+        $this->assertNotEmpty($res['observedContext']);
+        $this->assertNotEmpty($res['sources']);
+    }
 }

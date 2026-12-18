@@ -104,27 +104,172 @@ class VietnamAgronomyLexicon
      * @var array<int, string>
      */
     private const DIACRITIC_PEST_DISEASE_TERMS = [
-        'sâu', 'sâu hại', 'sâu bệnh', 'sâu đục', 'sâu vẽ bùa', 'sâu đầu đen', 'sâu tơ', 'sâu keo',
-        'sùng', 'bọ hà', 'bọ trĩ', 'bọ cánh cứng', 'bọ xít', 'bọ nhảy', 'kiến vương',
-        'rầy', 'rầy nâu', 'rầy bông', 'rầy chổng cánh', 'rầy nhảy', 'rệp', 'rệp sáp', 'nhện đỏ', 'nhện lông nhung',
+        'sâu', 'sâu hại', 'sâu bệnh', 'sâu đục', 'sâu đục quả', 'sâu vẽ bùa', 'sâu đầu đen', 'sâu tơ', 'sâu keo',
+        'sùng', 'bọ hà', 'bọ trĩ', 'bọ rùa', 'bọ cánh cứng', 'bọ xít', 'bọ nhảy', 'kiến vương',
+        'rầy', 'rầy nâu', 'rầy bông', 'rầy xanh', 'rầy chổng cánh', 'rầy nhảy',
+        'rệp', 'rệp sáp', 'rệp sáp giả', 'nhện đỏ', 'nhện lông nhung',
         'ruồi đục quả', 'ốc bươu vàng', 'tuyến trùng',
         'bệnh', 'nấm', 'vi khuẩn', 'virus', 'thán thư', 'xì mủ', 'chảy nhựa', 'thối rễ', 'thối gốc',
-        'thối cành', 'thối đầu trái', 'thối nụ', 'thối cuống', 'đen bông', 'đốm nâu', 'xơ đen', 'chổi rồng', 'đạo ôn',
+        'thối cành', 'thối đầu trái', 'thối nụ', 'thối cuống', 'đen bông', 'đốm đen', 'đốm nâu',
+        'bồ hóng', 'đốm bồ hóng', 'nấm bồ hóng', 'muội đen', 'đốm rong', 'tảo đỏ', 'đốm tảo',
+        'xơ đen', 'chổi rồng', 'đạo ôn',
         'lem lép hạt', 'vàng lá', 'phấn trắng', 'ghẻ sẹo', 'loét', 'héo xanh', 'héo vàng', 'héo rũ',
         'sương mai', 'gỉ trắng', 'rỉ sắt', 'khảm lá', 'chết nhanh', 'chết chậm', 'nấm hồng',
-        'phytophthora', 'fusarium', 'trichoderma', 'greening', 'ipm', 'thiên địch', 'dịch hại',
+        'phytophthora', 'fusarium', 'pythium', 'colletotrichum', 'oidium', 'xanthomonas', 'botryodiplodia',
+        'capnodium', 'cephaleuros', 'trichoderma', 'greening', 'ipm', 'thiên địch', 'dịch hại',
+        'scymnus', 'beauveria', 'metarhizium', 'deanolis', 'bactrocera', 'scirtothrips', 'idioscopus',
+        'pseudococcus', 'planococcus',
         'sẹo da cám', 'mắt én', 'xoăn lá', 'đốm lõm', 'mọc chùm', 'ăn khuyết', 'cháy múi', 'sượng cơm', 'sượng trái',
     ];
 
     /**
+     * Unambiguous multi-word / scientific ASCII insect & biological-control terms for diacritic-free queries.
+     * Deliberately excludes bare homographs ("sau", "ray", "rep", "bo") to protect "sầu riêng" / "sau thu hoạch".
+     *
+     * @var array<int, string>
+     */
+    private const ASCII_PEST_TERMS = [
+        'sau hai', 'sau benh', 'sau duc qua', 'sau duc than', 'sau duc canh', 'sau ve bua',
+        'sau dau den', 'sau to', 'sau keo', 'sau an la', 'sau cuon la',
+        'bo tri', 'bo ha', 'bo canh cung', 'bo xit', 'bo nhay', 'bo rua', 'kien vuong',
+        'ray nau', 'ray bong', 'ray xanh', 'ray chong canh', 'ray nhay',
+        'rep sap', 'rep sap gia', 'nhen do', 'nhen long nhung',
+        'ruoi duc qua', 'ruoi vang', 'oc buou vang', 'tuyen trung',
+        'thien dich', 'dich hai', 'ong ky sinh',
+        'scymnus', 'beauveria', 'metarhizium', 'deanolis', 'bactrocera', 'scirtothrips', 'idioscopus',
+        'pseudococcus', 'planococcus',
+    ];
+
+    /**
+     * Unambiguous multi-word / scientific ASCII disease & pathology terms for diacritic-free queries.
+     *
+     * @var array<int, string>
+     */
+    private const ASCII_DISEASE_TERMS = [
+        'benh hai', 'benh cay', 'benh la', 'benh nam', 'benh than thu', 'benh phan trang',
+        'benh dom den', 'benh dom nau', 'benh thoi re', 'benh thoi cuong', 'benh bo hong',
+        'benh dom rong', 'benh dao on', 'benh vang la',
+        'than thu', 'phan trang', 'xi mu', 'chay nhua', 'thoi re', 'thoi goc', 'thoi canh',
+        'thoi cuong', 'thoi dau trai', 'thoi nu', 'thoi qua', 'thoi trai',
+        'dom den', 'dom nau', 'dom rong', 'dom la', 'bo hong', 'dom bo hong', 'nam bo hong',
+        'muoi den', 'tao do', 'dom tao', 'nam hong',
+        'xo den', 'choi rong', 'dao on', 'lem lep hat', 'vang la', 'ghe seo',
+        'heo xanh', 'heo vang', 'heo ru', 'suong mai', 'gi trang', 'ri sat', 'kham la',
+        'chet nhanh', 'chet cham', 'vi khuan', 'nam benh',
+        'phytophthora', 'fusarium', 'pythium', 'colletotrichum', 'oidium', 'xanthomonas',
+        'botryodiplodia', 'capnodium', 'cephaleuros', 'trichoderma', 'greening', 'ipm',
+        'seo da cam', 'da cam', 'dom lom',
+    ];
+
+    /**
+     * Unaccented lime-application phrases so bare "voi" ("với" without diacritics) never misfires `soil` intent.
+     *
+     * @var array<int, string>
+     */
+    private const UNACCENTED_LIME_PHRASES = [
+        'bon voi', 'rai voi', 'voi bot', 'voi nong nghiep', 'voi toi', 'voi song', 'voi caco3',
+        'xu ly voi', 'tuoi voi', 'quet voi', 'khu chua bang voi', 'nang ph bang voi', 'dung voi',
+        'voi cai tao', 'voi khu chua',
+    ];
+
+    /**
+     * Curated high-frequency Vietnamese typing-error replacements (exact ASCII word-boundary only).
+     *
+     * @var array<string, string>
+     */
+    private const CONTROLLED_TYPO_MAP = [
+        'beh' => 'benh',
+        'than thuu' => 'than thu',
+        'than thuw' => 'than thu',
+        'tham thu' => 'than thu',
+        'phan tran' => 'phan trang',
+        'pan trang' => 'phan trang',
+        'phan trangg' => 'phan trang',
+        'xi muu' => 'xi mu',
+        'xi muw' => 'xi mu',
+        'thoi ree' => 'thoi re',
+        'thoi rew' => 'thoi re',
+        'thoi cuon' => 'thoi cuong',
+        'thoi cuongg' => 'thoi cuong',
+        'bo trii' => 'bo tri',
+        'bo triw' => 'bo tri',
+        'bo trj' => 'bo tri',
+        'ray bon' => 'ray bong',
+        'ray bongg' => 'ray bong',
+        'rep sapp' => 'rep sap',
+        'reep sap' => 'rep sap',
+        'rep sp' => 'rep sap',
+        'rep sap giaa' => 'rep sap gia',
+        'reep sap gia' => 'rep sap gia',
+        'dom naau' => 'dom nau',
+        'dom nauu' => 'dom nau',
+        'dom denn' => 'dom den',
+        'bo hongg' => 'bo hong',
+        'bo honng' => 'bo hong',
+        'dom rongg' => 'dom rong',
+        'dao onn' => 'dao on',
+        'ruoi duc quaa' => 'ruoi duc qua',
+        'sau duc quaa' => 'sau duc qua',
+        'sau reng' => 'sau rieng',
+        'sau rien' => 'sau rieng',
+        'sau riengg' => 'sau rieng',
+        'thanh log' => 'thanh long',
+        'thanh longg' => 'thanh long',
+        'buoi da xan' => 'buoi da xanh',
+        'buoi da xanhh' => 'buoi da xanh',
+        'lua nuocc' => 'lua nuoc',
+    ];
+
+    /**
+     * Closed canonical multi-word agronomy phrases eligible for strict edit-distance=1 matching
+     * (first letter of every word locked; minimum phrase length >= 7 ASCII chars).
+     *
+     * @var array<int, string>
+     */
+    private const BOUNDED_FUZZY_CANONICAL_PHRASES = [
+        'than thu',
+        'phan trang',
+        'thoi cuong',
+        'dom bo hong',
+        'dom rong',
+        'bo hong',
+        'rep sap',
+        'rep sap gia',
+        'ray bong',
+        'ray xanh',
+        'ruoi duc qua',
+        'sau duc qua',
+        'vang la',
+        'sau rieng',
+        'thanh long',
+        'buoi da xanh',
+        'lua nuoc',
+        'dat phen',
+        'thien dich',
+        'chanh khong hat',
+    ];
+
+    /**
+     * Common Vietnamese phrases that must never be rewritten by edit-distance=1 fuzzy matching.
+     *
+     * @var array<int, string>
+     */
+    private const FUZZY_PROTECTED_PHRASES = [
+        'thanh pho', 'sau khi', 'sau do', 'sau nay', 'sau cung', 'ban hang', 'ban thu',
+        'bo phan', 'bo sung', 'phan bon', 'phan tich', 'phan loai', 'do man', 'dat chua',
+    ];
+
+    /**
      * Diacritic-safe intent map covering all 12 canonical knowledge topics.
+     * NOTE: bare "voi" was removed from `soil` and handled via diacritic/context check to prevent
+     * unaccented "với" ("voi") from misfiring soil intent.
      *
      * @var array<string, array<int, string>>
      */
     private const INTENT_KEYWORDS_ASCII = [
         'soil' => [
             'dat', 'ph', 'liep', 'luong', 'len luong', 'len liep', 'dap mo', 'mo dat', 'mo trong',
-            'ho trong', 'bon lot', 'phen', 'dat chua', 'voi', 'cai tao', 'tho nhuong', 'san phang',
+            'ho trong', 'bon lot', 'phen', 'dat chua', 'cai tao', 'tho nhuong', 'san phang',
             'mat do', 'khoang cach trong', 'khoang cach', 'tru trong', 'luon canh', 'luan canh', 'chai cung',
         ],
         'salinity_water' => [
@@ -185,7 +330,9 @@ class VietnamAgronomyLexicon
     {
         $clean = trim($question);
         $lowerUtf8 = mb_strtolower($clean);
-        $ascii = self::normalizeAscii($clean);
+        $rawAscii = self::normalizeAscii($clean);
+        $typoNormalized = self::normalizeControlledTypos($rawAscii, $clean);
+        $ascii = $typoNormalized['ascii'];
 
         $intents = self::detectIntentsDiacriticSafe($lowerUtf8, $ascii);
         $topicWeights = self::inferTopicWeights($lowerUtf8, $ascii, $intents);
@@ -321,6 +468,7 @@ class VietnamAgronomyLexicon
         }
 
         $detected = [];
+        $hasDiacritics = $lowerUtf8 !== '' && $lowerUtf8 !== self::normalizeAscii($lowerUtf8);
 
         foreach (self::INTENT_KEYWORDS_ASCII as $intent => $keywords) {
             foreach ($keywords as $kw) {
@@ -331,6 +479,14 @@ class VietnamAgronomyLexicon
             }
         }
 
+        // Diacritic- & context-safe lime cue ("vôi" != unaccented "với" / "voi")
+        if (
+            ($hasDiacritics && self::matchesUnicodeWordBoundary($lowerUtf8, 'vôi'))
+            || (! $hasDiacritics && self::containsAnyAsciiKeyword($ascii, self::UNACCENTED_LIME_PHRASES))
+        ) {
+            $detected[] = 'soil';
+        }
+
         // Diacritic-safe fertilization cue ("bón" != "bốn"/"bồn"/"bòn")
         if (
             self::matchesUnicodeWordBoundary($lowerUtf8, 'bón')
@@ -339,12 +495,27 @@ class VietnamAgronomyLexicon
             $detected[] = 'growth_stage';
         }
 
-        // Pest/disease check MUST use diacritic-aware matching for Vietnamese words like "sâu" vs "sầu"/"sau"
+        // Pest/disease check:
+        // 1. Accented diacritic-aware match (protects "sầu riêng" / "sau thu hoạch" from "sâu").
+        // 2. Safe multi-word / scientific ASCII terms for diacritic-free & typo-normalized queries.
+        $hasPestDisease = false;
         foreach (self::DIACRITIC_PEST_DISEASE_TERMS as $term) {
             if (self::matchesUnicodeWordBoundary($lowerUtf8, $term)) {
-                $detected[] = 'pest_disease';
+                $hasPestDisease = true;
                 break;
             }
+        }
+        if (! $hasPestDisease && (
+            self::containsAnyAsciiKeyword($ascii, self::ASCII_PEST_TERMS)
+            || self::containsAnyAsciiKeyword($ascii, self::ASCII_DISEASE_TERMS)
+        )) {
+            $hasPestDisease = true;
+        }
+        if (! $hasPestDisease && ! $hasDiacritics && self::matchesWordBoundary($ascii, 'benh') && ! self::matchesWordBoundary($ascii, 'benh vien')) {
+            $hasPestDisease = true;
+        }
+        if ($hasPestDisease) {
+            $detected[] = 'pest_disease';
         }
 
         return array_values(array_unique($detected));
@@ -388,10 +559,16 @@ class VietnamAgronomyLexicon
         ) {
             $addWeight('nutrition_fertilizer', 1.1);
         }
-        if (self::matchesAnyUnicodeTerm($lowerUtf8, ['sâu', 'rầy', 'rệp', 'nhện', 'bọ trĩ', 'ruồi đục quả', 'bọ cánh cứng', 'kiến vương', 'kiến vàng', 'sùng', 'bọ hà', 'bọ xít', 'bọ nhảy', 'tuyến trùng', 'ốc bươu vàng', 'thiên địch', 'ong ký sinh'])) {
+        if (
+            self::matchesAnyUnicodeTerm($lowerUtf8, ['sâu', 'sâu đục quả', 'rầy', 'rầy bông', 'rầy xanh', 'rệp', 'rệp sáp', 'rệp sáp giả', 'nhện', 'bọ trĩ', 'bọ rùa', 'ruồi đục quả', 'bọ cánh cứng', 'kiến vương', 'kiến vàng', 'sùng', 'bọ hà', 'bọ xít', 'bọ nhảy', 'tuyến trùng', 'ốc bươu vàng', 'thiên địch', 'ong ký sinh'])
+            || self::containsAnyAsciiKeyword($ascii, self::ASCII_PEST_TERMS)
+        ) {
             $addWeight('pests_insects', 1.1);
         }
-        if (self::matchesAnyUnicodeTerm($lowerUtf8, ['bệnh', 'nấm', 'vi khuẩn', 'virus', 'thán thư', 'xì mủ', 'thối rễ', 'thối gốc', 'đốm nâu', 'xơ đen', 'chổi rồng', 'đạo ôn', 'phấn trắng', 'greening', 'vàng lá', 'phytophthora', 'fusarium', 'trichoderma', 'héo xanh', 'héo vàng', 'sương mai', 'khảm lá', 'chết nhanh', 'chết chậm', 'ghẻ sẹo', 'loét'])) {
+        if (
+            self::matchesAnyUnicodeTerm($lowerUtf8, ['bệnh', 'nấm', 'vi khuẩn', 'virus', 'thán thư', 'xì mủ', 'thối rễ', 'thối gốc', 'thối cuống', 'đốm đen', 'đốm nâu', 'bồ hóng', 'đốm bồ hóng', 'nấm bồ hóng', 'muội đen', 'đốm rong', 'tảo đỏ', 'đốm tảo', 'xơ đen', 'chổi rồng', 'đạo ôn', 'phấn trắng', 'greening', 'vàng lá', 'phytophthora', 'fusarium', 'pythium', 'colletotrichum', 'oidium', 'xanthomonas', 'botryodiplodia', 'capnodium', 'cephaleuros', 'trichoderma', 'héo xanh', 'héo vàng', 'sương mai', 'khảm lá', 'chết nhanh', 'chết chậm', 'ghẻ sẹo', 'loét'])
+            || self::containsAnyAsciiKeyword($ascii, self::ASCII_DISEASE_TERMS)
+        ) {
             $addWeight('diseases_pathology', 1.1);
         }
         if (self::containsAnyAsciiKeyword($ascii, ['sinh ly', 'chay mui', 'suong com', 'suong trai', 'nut trai', 'rung trai non', 'kho chay dau gai', 'chay bia la'])) {
@@ -411,6 +588,127 @@ class VietnamAgronomyLexicon
         }
 
         return $weights;
+    }
+
+    /**
+     * Controlled, deterministic typo normalizer for canonical Vietnamese agronomy terms.
+     * Stage 1: curated high-frequency typing-error dictionary (exact word-boundary).
+     * Stage 2: strict edit-distance=1 matching on closed multi-word agronomy phrases (>= 7 ASCII chars,
+     * first character of every word locked) — never performs broad/open-ended fuzzy matching.
+     *
+     * @return array{ascii: string, corrections: array<int, array{from: string, to: string}>}
+     */
+    public static function normalizeControlledTypos(string $ascii, string $rawUtf8 = ''): array
+    {
+        $text = trim($ascii);
+        if ($text === '') {
+            return ['ascii' => '', 'corrections' => []];
+        }
+
+        $corrections = [];
+
+        // Contextual "xòi" -> "xoai" (never rewrites sticky-rice "xôi" / "ăn xôi")
+        $lowerUtf8 = mb_strtolower(trim($rawUtf8));
+        if (
+            self::matchesWordBoundary($text, 'xoi')
+            && (
+                ($lowerUtf8 !== '' && self::matchesUnicodeWordBoundary($lowerUtf8, 'xòi'))
+                || self::containsAnyAsciiKeyword($text, ['cay xoi', 'vuon xoi', 'la xoi', 'qua xoi', 'trai xoi'])
+            )
+        ) {
+            $text = preg_replace('/(?<![a-z0-9])xoi(?![a-z0-9])/', 'xoai', $text) ?? $text;
+            $corrections[] = ['from' => 'xoi', 'to' => 'xoai'];
+        }
+
+        // Stage 1: exact curated typo map
+        foreach (self::CONTROLLED_TYPO_MAP as $typo => $canonical) {
+            if (self::matchesWordBoundary($text, $typo)) {
+                $text = preg_replace('/(?<![a-z0-9])' . preg_quote($typo, '/') . '(?![a-z0-9])/', $canonical, $text) ?? $text;
+                $corrections[] = ['from' => $typo, 'to' => $canonical];
+            }
+        }
+
+        // Stage 2: strict bounded edit-distance=1 over sliding multi-word windows (first-letter locked)
+        $cleanWordsText = preg_replace('/[^a-z0-9\s]/', ' ', $text) ?? $text;
+        $words = array_values(array_filter(explode(' ', trim(preg_replace('/\s+/', ' ', $cleanWordsText) ?? '')), static fn (string $w): bool => $w !== ''));
+        $wordCount = count($words);
+
+        if ($wordCount >= 2) {
+            foreach (self::BOUNDED_FUZZY_CANONICAL_PHRASES as $canonical) {
+                if (strlen($canonical) < 7 || self::matchesWordBoundary($text, $canonical)) {
+                    continue;
+                }
+                $targetWords = explode(' ', $canonical);
+                $k = count($targetWords);
+                if ($k < 2 || $wordCount < $k) {
+                    continue;
+                }
+
+                for ($i = 0; $i <= $wordCount - $k; $i++) {
+                    $windowWords = array_slice($words, $i, $k);
+                    $windowPhrase = implode(' ', $windowWords);
+
+                    if ($windowPhrase === $canonical || in_array($windowPhrase, self::FUZZY_PROTECTED_PHRASES, true)) {
+                        continue;
+                    }
+
+                    // Lock first letter and length proximity on every word to eliminate false positives
+                    $prefixAndLengthOk = true;
+                    for ($w = 0; $w < $k; $w++) {
+                        if ($windowWords[$w][0] !== $targetWords[$w][0] || abs(strlen($windowWords[$w]) - strlen($targetWords[$w])) > 1) {
+                            $prefixAndLengthOk = false;
+                            break;
+                        }
+                    }
+                    if (! $prefixAndLengthOk) {
+                        continue;
+                    }
+
+                    if (self::isEditDistanceOne($windowPhrase, $canonical)) {
+                        $text = preg_replace('/(?<![a-z0-9])' . preg_quote($windowPhrase, '/') . '(?![a-z0-9])/', $canonical, $text, 1) ?? $text;
+                        $corrections[] = ['from' => $windowPhrase, 'to' => $canonical];
+                        break;
+                    }
+                }
+            }
+        }
+
+        return [
+            'ascii' => preg_replace('/\s+/', ' ', trim($text)) ?: '',
+            'corrections' => $corrections,
+        ];
+    }
+
+    /**
+     * Strict Damerau-Levenshtein distance === 1 check (1 insert/delete/substitute or 1 adjacent swap).
+     */
+    private static function isEditDistanceOne(string $a, string $b): bool
+    {
+        if ($a === $b) {
+            return false;
+        }
+        if (levenshtein($a, $b) === 1) {
+            return true;
+        }
+
+        // Single adjacent transposition (e.g. "than tuh" <-> "than thu")
+        $len = strlen($a);
+        if ($len === strlen($b)) {
+            $diffs = [];
+            for ($i = 0; $i < $len; $i++) {
+                if ($a[$i] !== $b[$i]) {
+                    $diffs[] = $i;
+                    if (count($diffs) > 2) {
+                        return false;
+                    }
+                }
+            }
+            if (count($diffs) === 2 && $diffs[1] === $diffs[0] + 1) {
+                return $a[$diffs[0]] === $b[$diffs[1]] && $a[$diffs[1]] === $b[$diffs[0]];
+            }
+        }
+
+        return false;
     }
 
     public static function normalizeAscii(string $value): string

@@ -18,11 +18,22 @@ use Throwable;
 class AgronomyContextHelper
 {
     private const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+    private const MAX_IMAGE_BASE64_CHARS = 5_600_000;
+    private const MAX_IMAGE_DIMENSION_PX = 8192;
+    private const MAX_IMAGE_TOTAL_PIXELS = 25_000_000;
     private const MAX_DRIVE_BYTES = 4 * 1024 * 1024;
     private const MAX_HISTORY_TURN_CHARS = 400;
 
+    /** @var array<string, int> */
+    private const ALLOWED_IMAGE_MIME_TYPES = [
+        'image/jpeg' => IMAGETYPE_JPEG,
+        'image/png' => IMAGETYPE_PNG,
+        'image/webp' => IMAGETYPE_WEBP,
+    ];
+
     /**
-     * Validate an optional base64 image data URL (JPEG, PNG, WebP up to 4 MB).
+     * Validate an optional base64 image data URL (JPEG, PNG, WebP up to 4 MB)
+     * with binary MIME sniffing, dimension/pixel limits before full decode, and GD decode verification.
      */
     public static function validateImageDataUrl(mixed $raw): ?string
     {
@@ -33,12 +44,109 @@ class AgronomyContextHelper
         if (! preg_match('/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+\/=]+)$/i', $trimmed, $matches)) {
             throw new RuntimeException('Định dạng ảnh không hợp lệ. Vui lòng chọn ảnh JPEG, PNG hoặc WebP.', 422);
         }
-        $decoded = base64_decode($matches[2], true);
-        if ($decoded === false || strlen($decoded) > self::MAX_IMAGE_BYTES) {
-            throw new RuntimeException('Ảnh quá lớn (tối đa 4 MB) hoặc dữ liệu ảnh bị lỗi.', 422);
+
+        $declaredSubType = strtolower($matches[1]);
+        $declaredMime = $declaredSubType === 'jpg' ? 'image/jpeg' : 'image/' . $declaredSubType;
+        $base64Payload = $matches[2];
+
+        if (strlen($base64Payload) > self::MAX_IMAGE_BASE64_CHARS) {
+            throw new RuntimeException('Ảnh quá lớn (tối đa 4 MB). Vui lòng chọn ảnh nhỏ hơn.', 422);
         }
 
+        $decoded = base64_decode($base64Payload, true);
+        if ($decoded === false || $decoded === '') {
+            throw new RuntimeException('Dữ liệu ảnh base64 không hợp lệ hoặc bị rỗng.', 422);
+        }
+
+        self::validateImageBinary($decoded, $declaredMime);
+
         return $trimmed;
+    }
+
+    /**
+     * Validate decoded image bytes: byte size, binary MIME match, header dimensions/pixel cap, and real GD decode.
+     */
+    private static function validateImageBinary(string $decoded, string $declaredMime): void
+    {
+        $byteLength = strlen($decoded);
+        if ($byteLength === 0) {
+            throw new RuntimeException('Dữ liệu ảnh bị rỗng hoặc không hợp lệ.', 422);
+        }
+        if ($byteLength > self::MAX_IMAGE_BYTES) {
+            throw new RuntimeException('Ảnh quá lớn (tối đa 4 MB). Vui lòng chọn ảnh nhỏ hơn.', 422);
+        }
+
+        $expectedImageType = self::ALLOWED_IMAGE_MIME_TYPES[$declaredMime] ?? null;
+        if ($expectedImageType === null) {
+            throw new RuntimeException('Định dạng ảnh không hợp lệ. Vui lòng chọn ảnh JPEG, PNG hoặc WebP.', 422);
+        }
+
+        // 1. Sniff real binary MIME via fileinfo (magic bytes) and verify it matches the declared MIME.
+        if (class_exists(\finfo::class)) {
+            $finfo = new \finfo(FILEINFO_MIME_TYPE);
+            $detectedMime = strtolower(trim((string) $finfo->buffer($decoded)));
+            if ($detectedMime === 'image/jpg') {
+                $detectedMime = 'image/jpeg';
+            }
+            if (! isset(self::ALLOWED_IMAGE_MIME_TYPES[$detectedMime]) || $detectedMime !== $declaredMime) {
+                throw new RuntimeException(
+                    'Nội dung tệp không khớp định dạng ảnh khai báo hoặc không phải ảnh JPEG, PNG, WebP hợp lệ.',
+                    422
+                );
+            }
+        }
+
+        // 2. Inspect header structure & enforce dimension/pixel cap BEFORE full raster decode (anti pixel-bomb).
+        $imageInfo = @getimagesizefromstring($decoded);
+        if (! is_array($imageInfo) || count($imageInfo) < 3) {
+            throw new RuntimeException(
+                'Tệp không phải hình ảnh hợp lệ hoặc cấu trúc ảnh bị lỗi. Vui lòng chọn ảnh JPEG, PNG hoặc WebP.',
+                422
+            );
+        }
+
+        $width = (int) ($imageInfo[0] ?? 0);
+        $height = (int) ($imageInfo[1] ?? 0);
+        $detectedImageType = (int) ($imageInfo[2] ?? 0);
+
+        if ($detectedImageType !== $expectedImageType || $width < 1 || $height < 1) {
+            throw new RuntimeException(
+                'Nội dung ảnh không khớp định dạng khai báo hoặc bị hỏng cấu trúc.',
+                422
+            );
+        }
+
+        if (
+            $width > self::MAX_IMAGE_DIMENSION_PX
+            || $height > self::MAX_IMAGE_DIMENSION_PX
+            || ($width * $height) > self::MAX_IMAGE_TOTAL_PIXELS
+        ) {
+            throw new RuntimeException(
+                'Độ phân giải ảnh vượt quá giới hạn cho phép (tối đa 8192px mỗi cạnh và 25 triệu điểm ảnh). Vui lòng giảm kích thước ảnh.',
+                422
+            );
+        }
+
+        // 3. Perform actual binary decode via GD to catch truncated/corrupted image streams.
+        if (function_exists('imagecreatefromstring')) {
+            $gdImage = @imagecreatefromstring($decoded);
+            if ($gdImage === false) {
+                throw new RuntimeException(
+                    'Ảnh bị lỗi hoặc không thể giải mã. Vui lòng chọn ảnh JPEG, PNG hoặc WebP nguyên vẹn.',
+                    422
+                );
+            }
+            $decodedWidth = imagesx($gdImage);
+            $decodedHeight = imagesy($gdImage);
+            imagedestroy($gdImage);
+
+            if ($decodedWidth < 1 || $decodedHeight < 1) {
+                throw new RuntimeException(
+                    'Ảnh bị lỗi hoặc không thể giải mã. Vui lòng chọn ảnh JPEG, PNG hoặc WebP nguyên vẹn.',
+                    422
+                );
+            }
+        }
     }
 
     /**
@@ -142,6 +250,7 @@ class AgronomyContextHelper
         $mime = trim(explode(';', $contentType)[0]);
         if (in_array($mime, ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'], true)) {
             $normMime = $mime === 'image/jpg' ? 'image/jpeg' : $mime;
+            self::validateImageBinary($body, $normMime);
 
             return [
                 'imageDataUrl' => 'data:' . $normMime . ';base64,' . base64_encode($body),
