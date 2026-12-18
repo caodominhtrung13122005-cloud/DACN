@@ -390,7 +390,7 @@ function GuestConnectionCard() {
             </div>
 
             <Link
-              to="/login?redirect=/farmer/output-support?tab=matches"
+              to={`/login?redirect=${encodeURIComponent('/farmer/output-support?tab=matches')}`}
               className="inline-flex items-center justify-center gap-1.5 w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-[#087F5B] hover:bg-[#063D2C] text-white font-semibold text-xs transition-colors"
             >
               <span>Đăng nhập Nông dân</span>

@@ -40,8 +40,8 @@ class UpdateBuyerProfileRequest extends FormRequest
             'commune_code' => ['required', 'string', 'max:20', AdministrativeUnit::communeExistsRule()],
             'address_detail' => ['required', 'string', 'max:255'],
             'tax_code' => ['nullable', 'string', 'max:30'],
-            'warehouse_info' => ['nullable', 'string'],
-            'target_crops' => ['nullable', 'string'],
+            'warehouse_info' => ['nullable', 'string', 'max:1000'],
+            'target_crops' => ['nullable', 'string', 'max:500'],
         ];
     }
 

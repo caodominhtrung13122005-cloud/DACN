@@ -22,6 +22,10 @@ import { clearPublicMapCache } from '../../services/api/publicMapService'
 import { formatKgValue, parseApiValidationError } from '../../utils/apiError'
 import { formatViDate } from '../../features/farming/constants/farmerLabels'
 import {
+  parseDemandModerationFilter,
+  parseListingModerationFilter,
+} from '../../features/admin/moderationFilterHelpers'
+import {
   BUYER_TYPE_LABELS,
   formatAdminDateTime,
   formatAdminModerationAction,
@@ -129,16 +133,17 @@ function renderReferencePrice(price: string | null | undefined, emptyLabel = 'Th
 
 export function AdminModerationPage() {
   const [searchParams] = useSearchParams()
-  // Always derived directly from URL so Sidebar navigation switches queues immediately
+  // Always derived directly from URL so Sidebar & Notification deep-links switch queues immediately
   const activeTab = searchParams.get('tab') === 'demands' ? 'demands' : 'listings'
+  const urlStatusParam = searchParams.get('status')
 
   const [banner, setBanner] = useState<{ variant: 'success' | 'error'; text: string } | null>(null)
   const [actingKey, setActingKey] = useState<string | null>(null)
   const [modSummary, setModSummary] = useState<AdminDashboardData['moderation'] | null>(null)
 
   // ---- Listings Queue ----
-  const [listingFilter, setListingFilter] = useState<HarvestListingModerationStatus | 'ALL'>(
-    'PENDING',
+  const [listingFilter, setListingFilter] = useState<HarvestListingModerationStatus | 'ALL'>(() =>
+    activeTab === 'listings' ? parseListingModerationFilter(urlStatusParam) : 'PENDING',
   )
   const [listingPage, setListingPage] = useState(1)
   const [listingMeta, setListingMeta] = useState({ current_page: 1, last_page: 1, total: 0 })
@@ -150,7 +155,9 @@ export function AdminModerationPage() {
   const listingSeqRef = useRef(0)
 
   // ---- Demands Queue ----
-  const [demandFilter, setDemandFilter] = useState<BuyerDemandModerationStatus | 'ALL'>('PENDING')
+  const [demandFilter, setDemandFilter] = useState<BuyerDemandModerationStatus | 'ALL'>(() =>
+    activeTab === 'demands' ? parseDemandModerationFilter(urlStatusParam) : 'PENDING',
+  )
   const [demandPage, setDemandPage] = useState(1)
   const [demandMeta, setDemandMeta] = useState({ current_page: 1, last_page: 1, total: 0 })
   const [demands, setDemands] = useState<ApiBuyerDemand[]>([])
@@ -163,6 +170,7 @@ export function AdminModerationPage() {
   const [searchInput, setSearchInput] = useState('')
   const [appliedSearch, setAppliedSearch] = useState('')
   const prevTabRef = useRef(activeTab)
+  const prevUrlFilterKeyRef = useRef(`${activeTab}:${urlStatusParam ?? ''}`)
 
   // ---- Modal 5: Listing & Demand Detail Modals ----
   const [detailListing, setDetailListing] = useState<AdminHarvestListing | null>(null)
@@ -253,6 +261,24 @@ export function AdminModerationPage() {
       }
     }
   }, [demandFilter, demandPage, appliedSearch])
+
+  useEffect(() => {
+    const nextUrlFilterKey = `${activeTab}:${urlStatusParam ?? ''}`
+    if (prevUrlFilterKeyRef.current !== nextUrlFilterKey) {
+      prevUrlFilterKeyRef.current = nextUrlFilterKey
+      if (urlStatusParam) {
+        void Promise.resolve().then(() => {
+          if (activeTab === 'listings') {
+            setListingFilter(parseListingModerationFilter(urlStatusParam))
+            setListingPage(1)
+          } else {
+            setDemandFilter(parseDemandModerationFilter(urlStatusParam))
+            setDemandPage(1)
+          }
+        })
+      }
+    }
+  }, [activeTab, urlStatusParam])
 
   useEffect(() => {
     if (prevTabRef.current !== activeTab) {

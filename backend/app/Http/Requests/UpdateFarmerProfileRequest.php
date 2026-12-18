@@ -27,7 +27,7 @@ class UpdateFarmerProfileRequest extends FormRequest
             'contact_person' => ['required', 'string', 'max:100'],
             'phone_contact' => ['required', 'string', 'regex:/^0[35789][0-9]{8}$/'],
             'zalo_phone' => ['nullable', 'string', 'regex:/^0[35789][0-9]{8}$/'],
-            'facebook_url' => ['nullable', 'url', 'max:255'],
+            'facebook_url' => ['nullable', 'url:http,https', 'max:255'],
             'commune_code' => ['required', 'string', 'max:20', AdministrativeUnit::communeExistsRule()],
             'address_detail' => ['nullable', 'string', 'max:255'],
         ];

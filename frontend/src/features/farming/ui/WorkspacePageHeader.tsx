@@ -1,4 +1,5 @@
 import { ChevronRight, Home, MapPin } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import type { WorkspacePageHeaderProps } from './types'
 
 export function WorkspacePageHeader({
@@ -22,16 +23,17 @@ export function WorkspacePageHeader({
           <nav aria-label="Đường dẫn điều hướng" className="text-xs text-slate-500 py-0.5">
             <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
               <li className="flex items-center">
-                <a
-                  href="/"
+                <Link
+                  to="/"
                   className="flex items-center gap-1 hover:text-emerald-700 transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600 rounded px-1 py-0.5"
                 >
                   <Home className="w-3.5 h-3.5" aria-hidden="true" />
                   <span className="sr-only sm:not-sr-only">Trang chủ</span>
-                </a>
+                </Link>
               </li>
               {breadcrumbs.map((crumb, idx) => {
                 const isLast = idx === breadcrumbs.length - 1 || crumb.current
+                const isInternalRoute = Boolean(crumb.href && crumb.href.startsWith('/'))
                 return (
                   <li key={idx} className="flex items-center gap-x-1.5">
                     <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
@@ -39,6 +41,13 @@ export function WorkspacePageHeader({
                       <span className="font-medium text-slate-900" aria-current="page">
                         {crumb.label}
                       </span>
+                    ) : crumb.href && isInternalRoute ? (
+                      <Link
+                        to={crumb.href}
+                        className="hover:text-emerald-700 transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600 rounded px-1 py-0.5"
+                      >
+                        {crumb.label}
+                      </Link>
                     ) : crumb.href ? (
                       <a
                         href={crumb.href}

@@ -214,7 +214,7 @@ class ProfileController extends Controller
                 'contact_person' => ['required', 'string', 'max:100'],
                 'phone_contact' => ['required', 'string', 'regex:/^0[35789][0-9]{8}$/'],
                 'zalo_phone' => ['nullable', 'string', 'regex:/^0[35789][0-9]{8}$/'],
-                'facebook_url' => ['nullable', 'url', 'max:255'],
+                'facebook_url' => ['nullable', 'url:http,https', 'max:255'],
                 'commune_code' => ['required', 'string', 'max:20', AdministrativeUnit::communeExistsRule()],
                 'address_detail' => ['nullable', 'string', 'max:255'],
             ]);
@@ -257,8 +257,8 @@ class ProfileController extends Controller
                 'commune_code' => ['required', 'string', 'max:20', AdministrativeUnit::communeExistsRule()],
                 'address_detail' => ['required', 'string', 'max:255'],
                 'tax_code' => ['nullable', 'string', 'max:30'],
-                'warehouse_info' => ['nullable', 'string'],
-                'target_crops' => ['nullable', 'string'],
+                'warehouse_info' => ['nullable', 'string', 'max:1000'],
+                'target_crops' => ['nullable', 'string', 'max:500'],
             ]);
 
             $profile = BuyerProfile::updateOrCreate(['user_id' => $user->id], $validated);

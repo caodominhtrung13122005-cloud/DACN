@@ -310,9 +310,14 @@ class MekaAiRagRetrievalTest extends TestCase
         $this->assertStringNotContainsString('Mùa vụ Bí Mật B', $ctxFarmerA);
         $this->assertStringNotContainsString('10.4567891', $ctxFarmerA);
 
-        // Buyer context surfaces approved listing HL-RAG-001 but NEVER leaks farmer phone or GPS
+        // Buyer context surfaces approved listing details (crop, available kg, location)
+        // while strictly hiding internal listing/demand codes (HL-/BD-) and farmer phone/GPS
         $ctxBuyer = AgronomyContextHelper::buildBuyerProcurementContext($buyer, $demand->id);
-        $this->assertStringContainsString('HL-RAG-001', $ctxBuyer);
+        $this->assertStringContainsString('Xoài (Cát Hòa Lộc)', $ctxBuyer);
+        $this->assertStringContainsString('3.000 kg', $ctxBuyer);
+        $this->assertStringContainsString('Đồng Tháp', $ctxBuyer);
+        $this->assertStringNotContainsString('HL-RAG-001', $ctxBuyer);
+        $this->assertStringNotContainsString('BD-RAG-001', $ctxBuyer);
         $this->assertStringNotContainsString($farmerB->phone, $ctxBuyer);
         $this->assertStringNotContainsString('10.4567891', $ctxBuyer);
         $this->assertStringNotContainsString('105.6789123', $ctxBuyer);

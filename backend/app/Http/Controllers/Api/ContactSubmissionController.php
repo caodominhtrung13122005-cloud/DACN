@@ -65,9 +65,15 @@ class ContactSubmissionController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $status = strtoupper(trim((string) $request->query('status', 'ALL')));
-        $search = trim((string) $request->query('search', ''));
-        $perPage = max(1, min(50, (int) $request->query('per_page', 20)));
+        $validated = $request->validate([
+            'status' => ['nullable', 'string', 'max:30'],
+            'search' => ['nullable', 'string', 'max:150'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+
+        $status = strtoupper(trim((string) ($validated['status'] ?? 'ALL')));
+        $search = trim((string) ($validated['search'] ?? ''));
+        $perPage = (int) ($validated['per_page'] ?? 20);
 
         $query = ContactSubmission::query()
             ->with('handler:id,full_name,email')

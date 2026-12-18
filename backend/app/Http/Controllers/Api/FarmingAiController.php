@@ -114,6 +114,16 @@ class FarmingAiController extends Controller
 
             $servicePayload = $request->all();
 
+            // M4 security guard: prevent unauthenticated outbound Google Drive fetches while keeping
+            // public text questions & direct image upload/paste fully available for guests.
+            $rawDriveUrl = trim((string) ($servicePayload['drive_url'] ?? $servicePayload['driveUrl'] ?? ''));
+            if ($user === null && $rawDriveUrl !== '') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vui lòng đăng nhập tài khoản MEKAGREEN để đính kèm tệp qua liên kết Google Drive. Khách truy cập vẫn có thể tải ảnh trực tiếp hoặc đặt câu hỏi bình thường.',
+                ], 401);
+            }
+
             // Validate, whitelist and sanitize optional workspace_context BEFORE AI invocation
             $rawWorkspaceContext = $request->has('workspace_context')
                 ? $request->input('workspace_context')

@@ -155,6 +155,7 @@ class FarmerPortalAnalyticsService
         $farmerProfile = $farmer->farmerProfile()->first();
         $profileCompleted = $farmerProfile !== null
             && ! empty($farmerProfile->farm_name)
+            && ! empty($farmerProfile->contact_person)
             && ! empty($farmerProfile->commune_code)
             && ! empty($farmerProfile->phone_contact);
 
