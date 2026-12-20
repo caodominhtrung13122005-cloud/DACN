@@ -78,6 +78,35 @@ export const authService = {
     const response = await apiClient.post<{ message: string }>('/change-password', payload)
     return response.data
   },
+
+  /**
+   * Request a 6-digit password reset OTP sent to the registered email address.
+   */
+  async requestPasswordResetOtp(email: string): Promise<{
+    message: string
+    expires_in_minutes?: number
+  }> {
+    await ensureCsrfCookie(true)
+    const response = await apiClient.post<{ message: string; expires_in_minutes?: number }>(
+      '/forgot-password',
+      { email }
+    )
+    return response.data
+  },
+
+  /**
+   * Verify the 6-digit email OTP and set a new password.
+   */
+  async resetPasswordWithOtp(payload: {
+    email: string
+    otp: string
+    password: string
+    password_confirmation: string
+  }): Promise<{ message: string }> {
+    await ensureCsrfCookie(true)
+    const response = await apiClient.post<{ message: string }>('/reset-password', payload)
+    return response.data
+  },
 }
 
 export default authService

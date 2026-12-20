@@ -24,7 +24,9 @@ function getSafeRedirectPath(rawPath: string | null | undefined, role: UserRole)
     trimmed === '/login' ||
     trimmed.startsWith('/login?') ||
     trimmed === '/register' ||
-    trimmed.startsWith('/register?')
+    trimmed.startsWith('/register?') ||
+    trimmed === '/forgot-password' ||
+    trimmed.startsWith('/forgot-password?')
   ) {
     return null
   }
@@ -48,7 +50,11 @@ export function LoginPage() {
   const location = useLocation()
   const { login } = useAuth()
 
-  const [phone, setPhone] = useState('')
+  const routeState = location.state as
+    | { resetSuccess?: boolean; resetEmail?: string; from?: { pathname?: string; search?: string } }
+    | null
+
+  const [phone, setPhone] = useState(() => routeState?.resetEmail || '')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [rememberMe, setRememberMe] = useState(false)
@@ -65,7 +71,11 @@ export function LoginPage() {
     }
     return ''
   })
-  const [infoNotice, setInfoNotice] = useState('')
+  const [infoNotice, setInfoNotice] = useState(() =>
+    routeState?.resetSuccess
+      ? 'Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.'
+      : ''
+  )
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault()
@@ -127,10 +137,6 @@ export function LoginPage() {
     } finally {
       setLoading(false)
     }
-  }
-
-  const handleForgotPassword = () => {
-    setInfoNotice('Chức năng khôi phục mật khẩu trực tuyến sắp có. Hiện tại vui lòng đăng nhập bằng Số điện thoại hoặc Email đã đăng ký.')
   }
 
   return (
@@ -282,16 +288,12 @@ export function LoginPage() {
               <span>Ghi nhớ đăng nhập</span>
             </label>
 
-            <button
-              type="button"
-              onClick={handleForgotPassword}
-              className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold hover:underline cursor-pointer"
+            <Link
+              to="/forgot-password"
+              className="text-emerald-700 font-semibold hover:underline"
             >
-              <span>Quên mật khẩu?</span>
-              <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600 no-underline">
-                Sắp có
-              </span>
-            </button>
+              Quên mật khẩu?
+            </Link>
           </div>
 
           {/* Submit CTA Button */}

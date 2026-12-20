@@ -19,6 +19,7 @@ const OutputSupportPage = lazy(() => import('../pages/public/OutputSupportPage')
 const GuidePage = lazy(() => import('../pages/public/GuidePage'))
 const LoginPage = lazy(() => import('../pages/public/LoginPage'))
 const RegisterPage = lazy(() => import('../pages/public/RegisterPage'))
+const ForgotPasswordPage = lazy(() => import('../pages/public/ForgotPasswordPage'))
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage'))
 
 // Lazy-loaded farmer routes & layout
@@ -91,6 +92,14 @@ export const router = createBrowserRouter([
         element: (
           <GuestRoute>
             <RegisterPage />
+          </GuestRoute>
+        ),
+      },
+      {
+        path: 'forgot-password',
+        element: (
+          <GuestRoute>
+            <ForgotPasswordPage />
           </GuestRoute>
         ),
       },

@@ -46,6 +46,8 @@ use Illuminate\Support\Facades\Route;
 // Public Authentication & Reference Endpoints
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:auth');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:auth')->name('login');
+Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:auth');
+Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:auth');
 Route::get('/administrative-units', [ProfileController::class, 'getAdministrativeUnits']);
 
 // Public Crop Library Endpoints (Publication Gate Enforced)

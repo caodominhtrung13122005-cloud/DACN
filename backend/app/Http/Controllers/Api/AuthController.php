@@ -5,14 +5,20 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
+use App\Mail\PasswordResetOtpMail;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\PersonalAccessToken;
+use Throwable;
 
 class AuthController extends Controller
 {
@@ -198,6 +204,211 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => 'Đổi mật khẩu thành công.',
+        ], 200);
+    }
+
+    /**
+     * Request a 6-digit password reset OTP sent to the user's registered email address.
+     * Endpoint: POST /api/forgot-password
+     */
+    public function forgotPassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'string', 'email', 'max:255'],
+        ], [
+            'email.required' => 'Vui lòng nhập địa chỉ email đã đăng ký.',
+            'email.email' => 'Địa chỉ email không đúng định dạng.',
+        ]);
+
+        $normalizedEmail = Str::lower(trim($validated['email']));
+        $throttleKey = 'password-reset-send|' . $normalizedEmail . '|' . $request->ip();
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 3)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            return response()->json([
+                'message' => 'Bạn đã yêu cầu gửi mã quá nhiều lần. Vui lòng thử lại sau ' . $seconds . ' giây.',
+                'retry_after' => $seconds,
+            ], 429);
+        }
+
+        RateLimiter::hit($throttleKey, 60);
+
+        $user = User::whereRaw('LOWER(email) = ?', [$normalizedEmail])->first();
+
+        if ($user instanceof User && $user->status === 'SUSPENDED') {
+            return response()->json([
+                'message' => 'Tài khoản của bạn đang bị tạm khóa. Vui lòng liên hệ quản trị viên.',
+                'code' => 'ACCOUNT_SUSPENDED',
+            ], 403);
+        }
+
+        if ($user instanceof User && $user->status === 'ACTIVE' && ! empty($user->email)) {
+            $otpCode = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+            $expiresInMinutes = 15;
+            $now = Carbon::now();
+
+            DB::table('password_reset_tokens')->updateOrInsert(
+                ['email' => $normalizedEmail],
+                [
+                    'token' => Hash::make($otpCode),
+                    'attempts' => 0,
+                    'expires_at' => $now->copy()->addMinutes($expiresInMinutes),
+                    'created_at' => $now,
+                ]
+            );
+
+            try {
+                Mail::to($user->email)->send(
+                    new PasswordResetOtpMail($user->full_name, $otpCode, $expiresInMinutes)
+                );
+            } catch (Throwable $e) {
+                DB::table('password_reset_tokens')->where('email', $normalizedEmail)->delete();
+                Log::warning('Password reset OTP email dispatch failed', [
+                    'exception' => get_class($e),
+                    'email_hash' => hash('sha256', $normalizedEmail),
+                ]);
+
+                return response()->json([
+                    'message' => 'Hệ thống gửi email hiện đang tạm gián đoạn. Vui lòng kiểm tra cấu hình email hoặc thử lại sau ít phút.',
+                ], 503);
+            }
+        }
+
+        return response()->json([
+            'message' => 'Nếu email này đã được đăng ký trong hệ thống MEKAGREEN, mã xác nhận 6 số đã được gửi tới hộp thư của bạn (có hiệu lực 15 phút).',
+            'expires_in_minutes' => 15,
+        ], 200);
+    }
+
+    /**
+     * Verify the 6-digit email OTP and reset the user's password.
+     * Endpoint: POST /api/reset-password
+     */
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'string', 'email', 'max:255'],
+            'otp' => ['required', 'string', 'regex:/^\d{6}$/'],
+            'password' => ['required', 'string', 'min:8', 'max:128', 'confirmed'],
+        ], [
+            'email.required' => 'Vui lòng nhập địa chỉ email.',
+            'email.email' => 'Địa chỉ email không đúng định dạng.',
+            'otp.required' => 'Vui lòng nhập mã xác nhận 6 số.',
+            'otp.regex' => 'Mã xác nhận phải gồm đúng 6 chữ số.',
+            'password.required' => 'Vui lòng nhập mật khẩu mới.',
+            'password.min' => 'Mật khẩu mới cần tối thiểu 8 ký tự.',
+            'password.confirmed' => 'Mật khẩu xác nhận không khớp.',
+        ]);
+
+        $normalizedEmail = Str::lower(trim($validated['email']));
+        $throttleKey = 'password-reset-verify|' . $normalizedEmail . '|' . $request->ip();
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            return response()->json([
+                'message' => 'Bạn đã thử xác nhận quá nhiều lần. Vui lòng thử lại sau ' . $seconds . ' giây.',
+                'retry_after' => $seconds,
+            ], 429);
+        }
+
+        $record = DB::table('password_reset_tokens')->where('email', $normalizedEmail)->first();
+
+        if (! $record) {
+            RateLimiter::hit($throttleKey, 60);
+
+            return response()->json([
+                'message' => 'Mã xác nhận không tồn tại hoặc đã được sử dụng. Vui lòng yêu cầu gửi lại mã mới.',
+                'errors' => [
+                    'otp' => ['Mã xác nhận không tồn tại hoặc đã được sử dụng.'],
+                ],
+            ], 422);
+        }
+
+        if (Carbon::parse($record->expires_at)->isPast()) {
+            DB::table('password_reset_tokens')->where('email', $normalizedEmail)->delete();
+
+            return response()->json([
+                'message' => 'Mã xác nhận đã hết hạn. Vui lòng yêu cầu gửi lại mã mới.',
+                'errors' => [
+                    'otp' => ['Mã xác nhận đã hết hạn.'],
+                ],
+            ], 422);
+        }
+
+        if ((int) $record->attempts >= 5) {
+            DB::table('password_reset_tokens')->where('email', $normalizedEmail)->delete();
+
+            return response()->json([
+                'message' => 'Bạn đã nhập sai mã xác nhận quá 5 lần. Vui lòng yêu cầu gửi lại mã mới.',
+                'errors' => [
+                    'otp' => ['Mã xác nhận đã bị hủy do nhập sai quá số lần cho phép.'],
+                ],
+            ], 422);
+        }
+
+        if (! Hash::check($validated['otp'], (string) $record->token)) {
+            $nextAttempts = ((int) $record->attempts) + 1;
+            RateLimiter::hit($throttleKey, 60);
+
+            if ($nextAttempts >= 5) {
+                DB::table('password_reset_tokens')->where('email', $normalizedEmail)->delete();
+
+                return response()->json([
+                    'message' => 'Bạn đã nhập sai mã xác nhận 5 lần. Mã cũ đã bị hủy, vui lòng yêu cầu gửi lại mã mới.',
+                    'errors' => [
+                        'otp' => ['Bạn đã nhập sai mã xác nhận 5 lần.'],
+                    ],
+                ], 422);
+            }
+
+            DB::table('password_reset_tokens')
+                ->where('email', $normalizedEmail)
+                ->update(['attempts' => $nextAttempts]);
+
+            return response()->json([
+                'message' => 'Mã xác nhận không chính xác. Bạn còn ' . (5 - $nextAttempts) . ' lần thử.',
+                'errors' => [
+                    'otp' => ['Mã xác nhận không chính xác.'],
+                ],
+            ], 422);
+        }
+
+        $user = User::whereRaw('LOWER(email) = ?', [$normalizedEmail])->first();
+
+        if (! $user instanceof User) {
+            DB::table('password_reset_tokens')->where('email', $normalizedEmail)->delete();
+
+            return response()->json([
+                'message' => 'Không tìm thấy tài khoản tương ứng.',
+            ], 422);
+        }
+
+        if ($user->status === 'SUSPENDED') {
+            DB::table('password_reset_tokens')->where('email', $normalizedEmail)->delete();
+
+            return response()->json([
+                'message' => 'Tài khoản của bạn đang bị tạm khóa. Vui lòng liên hệ quản trị viên.',
+                'code' => 'ACCOUNT_SUSPENDED',
+            ], 403);
+        }
+
+        DB::transaction(function () use ($user, $validated, $normalizedEmail): void {
+            $user->password = Hash::make($validated['password']);
+            $user->save();
+
+            // Revoke all existing API tokens so compromised sessions are invalidated
+            $user->tokens()->delete();
+
+            // Strict single-use OTP
+            DB::table('password_reset_tokens')->where('email', $normalizedEmail)->delete();
+        });
+
+        RateLimiter::clear($throttleKey);
+
+        return response()->json([
+            'message' => 'Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới.',
         ], 200);
     }
 }
