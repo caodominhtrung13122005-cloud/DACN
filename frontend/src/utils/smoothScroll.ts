@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useLocation, useNavigationType } from 'react-router-dom'
 import Lenis from 'lenis'
 import AOS from 'aos'
@@ -95,6 +95,7 @@ export function smoothScrollTo(
 export function usePublicSmoothMotion(): void {
   const location = useLocation()
   const navigationType = useNavigationType()
+  const prevPathnameRef = useRef<string | null>(null)
 
   const isLenisEligibleRoute =
     location.pathname === '/' || location.pathname === '/about'
@@ -219,6 +220,16 @@ export function usePublicSmoothMotion(): void {
   // 3. Handle route navigation scroll restoration, #hash anchors, and AOS refresh
   useEffect(() => {
     if (typeof window === 'undefined') return
+
+    const isSamePathnameWithoutHash =
+      prevPathnameRef.current !== null &&
+      prevPathnameRef.current === location.pathname &&
+      !location.hash
+    prevPathnameRef.current = location.pathname
+
+    // Query-only updates on the same page (e.g. ?crop=oi) should NOT force scroll-to-top
+    // or trigger a full-DOM AOS.refreshHard() scan.
+    if (isSamePathnameWithoutHash) return
 
     let hashTimer: ReturnType<typeof setTimeout> | null = null
     let settleTimer: ReturnType<typeof setTimeout> | null = null

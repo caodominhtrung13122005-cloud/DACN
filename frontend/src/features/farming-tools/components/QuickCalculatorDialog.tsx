@@ -46,35 +46,34 @@ const TOOL_META: Record<
 > = {
   irrigation: {
     title: 'Tính lượng nước tưới',
-    subtitle: 'Ước tính tổng lượng nước (lít, m³) và thời gian chạy bơm theo số cây thực tế.',
-    note: 'Định mức lít/cây do bạn tự nhập theo độ tuổi cây và điều kiện vườn (MEKAGREEN không tự đặt định mức).',
+    subtitle: 'Ước tính tổng lượng nước (lít, m³) và thời gian chạy bơm theo số cây.',
+    note: 'Định mức lít/cây do nhà vườn tự nhập theo tuổi cây và điều kiện vườn.',
   },
   fertilizer: {
     title: 'Tính lượng phân bón',
     subtitle: 'Quy đổi định mức gram/cây sang tổng số kg và số bao phân cần chuẩn bị.',
-    note: 'Số bao luôn được làm tròn lên để đủ lượng bón. Định mức gram/cây do bạn tự nhập theo khuyến cáo thực tế.',
+    note: 'Số bao tự động làm tròn lên; định mức gram/cây do nhà vườn tự nhập.',
   },
   harvest: {
     title: 'Dự tính sản lượng thu hoạch',
-    subtitle: 'Ước tính tổng sản lượng theo diện tích canh tác và năng suất dự kiến (kg/ha).',
-    note: 'Kết quả mang tính ước tính theo diện tích và năng suất bạn nhập.',
+    subtitle: 'Ước tính tổng sản lượng theo diện tích canh tác và năng suất (kg/ha).',
+    note: 'Kết quả ước tính theo diện tích và năng suất bạn nhập.',
   },
   economics: {
     title: 'Tính hiệu quả kinh tế mùa vụ',
-    subtitle: 'Ước tính doanh thu, lợi nhuận, giá bán hòa vốn và tỷ suất lợi nhuận trên chi phí.',
-    note: 'Công cụ tính nháp trên trình duyệt, không tự động ghi vào sổ thu chi Cổng Nông dân.',
+    subtitle: 'Ước tính doanh thu, lợi nhuận, giá bán hòa vốn và tỷ suất lợi nhuận.',
+    note: 'Tính nháp trên trình duyệt, không tự động lưu vào sổ thu chi.',
   },
   units: {
     title: 'Chuyển đổi đơn vị nông nghiệp',
-    subtitle: 'Quy đổi nhanh diện tích (ha, m², công đất) và khối lượng nông sản (g, kg, tạ, tấn).',
-    note: 'Với công đất Nam Bộ, bạn chọn rõ quy ước 1.000 m² (công tầm nhỏ) hoặc 1.296 m² (công tầm lớn ĐBSCL).',
+    subtitle: 'Quy đổi nhanh diện tích (ha, m², công đất) và khối lượng (g, kg, tạ, tấn).',
+    note: 'Chọn rõ quy ước công tầm nhỏ (1.000 m²) hoặc công tầm lớn (1.296 m²).',
   },
 }
 
 export function QuickCalculatorDialog({
   activeTool,
   cropName,
-  hasVerifiedProfile,
   onClose,
 }: QuickCalculatorDialogProps) {
   const closeBtnRef = useRef<HTMLButtonElement | null>(null)
@@ -284,12 +283,9 @@ export function QuickCalculatorDialog({
               </h2>
             </div>
             <p className="text-[15px] text-[#475569] leading-relaxed">{meta.subtitle}</p>
-            <div className="pt-0.5 flex flex-wrap items-center gap-2 text-[14px]">
+            <div className="pt-0.5 flex flex-wrap items-center gap-2 text-[13.5px]">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ECF8F0] border border-[#CFE7D7] text-[#166534] font-semibold">
                 Cây đang xem: {cropName}
-              </span>
-              <span className="text-[#64748B]">
-                {hasVerifiedProfile ? 'Cây có dữ liệu xác minh' : 'Cây tham chiếu'}
               </span>
             </div>
           </div>
@@ -437,7 +433,7 @@ export function QuickCalculatorDialog({
                   inputMode="decimal"
                   value={harvArea}
                   onChange={(e) => setHarvArea(e.target.value)}
-                  placeholder="Ví dụ: 6000"
+                  placeholder="Ví dụ: 6.000"
                   className="w-full min-h-[46px] px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white text-[16px] text-[#0F172A] focus:outline-none focus:border-[#166534] focus:ring-2 focus:ring-[#166534]/20"
                 />
               </div>
@@ -473,7 +469,7 @@ export function QuickCalculatorDialog({
                   inputMode="decimal"
                   value={harvYield}
                   onChange={(e) => setHarvYield(e.target.value)}
-                  placeholder="Ví dụ: 2000"
+                  placeholder="Ví dụ: 2.000"
                   className="w-full min-h-[46px] px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white text-[16px] text-[#0F172A] focus:outline-none focus:border-[#166534] focus:ring-2 focus:ring-[#166534]/20"
                 />
               </div>
@@ -496,7 +492,7 @@ export function QuickCalculatorDialog({
                   inputMode="decimal"
                   value={econYield}
                   onChange={(e) => setEconYield(e.target.value)}
-                  placeholder="Ví dụ: 1200"
+                  placeholder="Ví dụ: 1.200"
                   className="w-full min-h-[46px] px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white text-[16px] text-[#0F172A] focus:outline-none focus:border-[#166534] focus:ring-2 focus:ring-[#166534]/20"
                 />
               </div>
@@ -513,7 +509,7 @@ export function QuickCalculatorDialog({
                   inputMode="decimal"
                   value={econPrice}
                   onChange={(e) => setEconPrice(e.target.value)}
-                  placeholder="Ví dụ: 28000"
+                  placeholder="Ví dụ: 28.000"
                   className="w-full min-h-[46px] px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white text-[16px] text-[#0F172A] focus:outline-none focus:border-[#166534] focus:ring-2 focus:ring-[#166534]/20"
                 />
               </div>
@@ -530,7 +526,7 @@ export function QuickCalculatorDialog({
                   inputMode="decimal"
                   value={econCost}
                   onChange={(e) => setEconCost(e.target.value)}
-                  placeholder="Ví dụ: 8500000"
+                  placeholder="Ví dụ: 8.500.000"
                   className="w-full min-h-[46px] px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white text-[16px] text-[#0F172A] focus:outline-none focus:border-[#166534] focus:ring-2 focus:ring-[#166534]/20"
                 />
               </div>
@@ -711,7 +707,8 @@ export function QuickCalculatorDialog({
                       giờ
                     </div>
                     <div className="text-[15px] text-[#334155] tabular-nums">
-                      ({irrRes.data.durationHoursWhole} giờ {irrRes.data.durationRemainingMinutes} phút)
+                      ({formatViNumber(irrRes.data.durationHoursWhole ?? 0, 0)} giờ{' '}
+                      {irrRes.data.durationRemainingMinutes ?? 0} phút)
                     </div>
                   </div>
                 )}
@@ -830,16 +827,16 @@ export function QuickCalculatorDialog({
                     {formatViNumber(econRes.data.breakEvenPriceVnd, 0)} đ/kg
                   </div>
                 </div>
-                {econRes.data.roiPercent !== null && (
-                  <div>
-                    <div className="text-[14px] font-semibold text-[#475569]">
-                      Tỷ suất lợi nhuận / chi phí
-                    </div>
-                    <div className="font-heading font-bold text-[20px] text-[#0F172A] tabular-nums mt-0.5">
-                      {formatViNumber(econRes.data.roiPercent, 1)}%
-                    </div>
+                <div>
+                  <div className="text-[14px] font-semibold text-[#475569]">
+                    Tỷ suất lợi nhuận / chi phí
                   </div>
-                )}
+                  <div className="font-heading font-bold text-[20px] text-[#0F172A] tabular-nums mt-0.5">
+                    {econRes.data.roiPercent !== null
+                      ? `${formatViNumber(econRes.data.roiPercent, 1)}%`
+                      : 'Không xác định (chi phí = 0 đ)'}
+                  </div>
+                </div>
               </div>
               <div className="pt-2.5 border-t border-black/10 text-[14.5px] text-[#334155]">
                 <strong>Cách tính:</strong> {econRes.data.formulaSummary}
@@ -941,7 +938,7 @@ export function QuickCalculatorDialog({
           {!activeErrorMessage && !activeCopyText && (
             <div className="rounded-xl bg-[#FAFAF7] border border-[#DCEAE1] px-4 py-3.5 text-[15px] text-[#475569] flex items-center gap-2.5">
               <Calculator className="w-5 h-5 text-[#166534] shrink-0" aria-hidden="true" />
-              <span>Nhập các thông số phía trên (hỗ trợ cả dấu phẩy thập phân, ví dụ 12,5) để xem kết quả ngay.</span>
+              <span>Nhập các thông số phía trên để xem kết quả ngay.</span>
             </div>
           )}
 

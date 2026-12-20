@@ -76,6 +76,97 @@ export function parseNumericInput(raw: string | number | null | undefined): Pars
   return { status: 'valid', value: parsed }
 }
 
+/**
+ * Parse Vietnamese integer / VND currency inputs safely:
+ * - Accepts plain integers (`28000`, `0`, `120`), dot-grouped thousands (`28.000`, `8.500.000`),
+ *   and space-grouped thousands (`28 000`, `8 500 000`).
+ * - Strictly rejects decimals (`12,5`, `12.5`, `0.125`), malformed groupings (`28.00`),
+ *   NaN, Infinity, or values exceeding Number.MAX_SAFE_INTEGER.
+ */
+export function parseViIntegerInput(raw: string | number | null | undefined): ParsedNumberResult {
+  if (raw === null || raw === undefined) {
+    return { status: 'empty', value: null }
+  }
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || !Number.isSafeInteger(raw)) {
+      return { status: 'invalid_input', value: null }
+    }
+    return { status: 'valid', value: raw }
+  }
+
+  const trimmed = raw.trim()
+  if (trimmed === '') {
+    return { status: 'empty', value: null }
+  }
+
+  let canonical: string | null = null
+  if (/^[+-]?\d+$/.test(trimmed)) {
+    canonical = trimmed
+  } else if (/^[+-]?[1-9]\d{0,2}(\.\d{3})+$/.test(trimmed)) {
+    canonical = trimmed.replace(/\./g, '')
+  } else if (/^[+-]?[1-9]\d{0,2}(\s+\d{3})+$/.test(trimmed)) {
+    canonical = trimmed.replace(/\s+/g, '')
+  }
+
+  if (canonical === null) {
+    return { status: 'invalid_input', value: null }
+  }
+
+  const parsed = Number(canonical)
+  if (!Number.isFinite(parsed) || !Number.isSafeInteger(parsed)) {
+    return { status: 'invalid_input', value: null }
+  }
+
+  return { status: 'valid', value: parsed }
+}
+
+/**
+ * Parse Vietnamese decimal-capable agricultural calculator inputs (Cách A):
+ * - Full VN grouping + decimal: `1.250,5` -> `1250.5`, `1 250,5` -> `1250.5`
+ * - Dot/space thousands groups (MUST start with [1-9] so `0.125` stays `0.125`):
+ *   `6.000` -> `6000`, `2.000` -> `2000`, `8.500.000` -> `8500000`, `6 000` -> `6000`
+ * - Decimal with `,` or `.`: `1,5` -> `1.5`, `1.5` -> `1.5`, `0.125` -> `0.125`, `0,125` -> `0.125`
+ * - Never touches pH or salinity `parseNumericInput`.
+ */
+export function parseViDecimalInput(raw: string | number | null | undefined): ParsedNumberResult {
+  if (raw === null || raw === undefined) {
+    return { status: 'empty', value: null }
+  }
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw)) {
+      return { status: 'invalid_input', value: null }
+    }
+    return { status: 'valid', value: raw }
+  }
+
+  const trimmed = raw.trim()
+  if (trimmed === '') {
+    return { status: 'empty', value: null }
+  }
+
+  let canonical: string | null = null
+  if (/^[+-]?[1-9]\d{0,2}(\.\d{3})+,\d+$/.test(trimmed)) {
+    canonical = trimmed.replace(/\./g, '').replace(',', '.')
+  } else if (/^[+-]?[1-9]\d{0,2}(\s+\d{3})+(,\d+)?$/.test(trimmed)) {
+    canonical = trimmed.replace(/\s+/g, '').replace(',', '.')
+  } else if (/^[+-]?[1-9]\d{0,2}(\.\d{3})+$/.test(trimmed)) {
+    canonical = trimmed.replace(/\./g, '')
+  } else if (/^[+-]?(\d+([.,]\d+)?|[.,]\d+)$/.test(trimmed)) {
+    canonical = trimmed.replace(',', '.')
+  }
+
+  if (canonical === null) {
+    return { status: 'invalid_input', value: null }
+  }
+
+  const parsed = Number(canonical)
+  if (!Number.isFinite(parsed)) {
+    return { status: 'invalid_input', value: null }
+  }
+
+  return { status: 'valid', value: parsed }
+}
+
 export interface ConvertedAreaResult {
   sqm: number
   ha: number
@@ -97,7 +188,7 @@ export function evaluateSouthernArea(
   rawValue: string | number | null | undefined,
   fromUnit: SouthernAreaUnit
 ): AreaConversionOutcome {
-  const parsed = parseNumericInput(rawValue)
+  const parsed = parseViDecimalInput(rawValue)
   if (parsed.status === 'empty') {
     return { status: 'empty', data: null, errorMessage: null }
   }
@@ -1557,5 +1648,5 @@ export function buildSeasonPlan(
 
 export function formatViNumber(value: number, maxDigits = 2): string {
   if (!Number.isFinite(value)) return '0'
-  return value.toLocaleString('vi-VN', { maximumFractionDigits: maxDigits })
+  return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: maxDigits }).format(value)
 }

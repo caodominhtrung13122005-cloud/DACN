@@ -41,6 +41,8 @@ export interface SalinityStageRule {
   label: string
   safeMaxPpt: number
   warningMaxPpt: number
+  /** When true, warning ceiling is strictly exclusive (< warningMaxPpt), e.g. Durian < 0.5‰ per QĐ 116 Tr. 3. */
+  warningUpperExclusive?: boolean
   note: string
 }
 
@@ -78,7 +80,8 @@ export const CROP_SALINITY_PROFILES: CropSalinityProfile[] = [
         label: 'Toàn chu kỳ (đặc biệt ra hoa & nuôi trái)',
         safeMaxPpt: 0.3,
         warningMaxPpt: 0.5,
-        note: 'SOFRI khuyến cáo lý tưởng <= 0,3‰, ngưỡng cảnh báo 0,3–0,5‰; vượt 0,5‰ là nguy hiểm và tuyệt đối không tưới nước >= 1,0‰.',
+        warningUpperExclusive: true,
+        note: 'Theo QĐ 116/QĐ-TT-VPPN (SOFRI, Tr. 3), nước tưới sầu riêng phải có độ mặn < 0,5‰ (an toàn <= 0,3‰, cảnh báo 0,3 đến dưới 0,5‰; từ 0,5‰ trở lên là nguy hiểm, cần ngưng tưới).',
       },
     ],
     safeActions: [
@@ -504,7 +507,11 @@ export function evaluateSalinityCondition(params: {
     }
   }
 
-  if (numericValue <= stage.warningMaxPpt) {
+  const isWithinWarning = stage.warningUpperExclusive
+    ? numericValue < stage.warningMaxPpt
+    : numericValue <= stage.warningMaxPpt
+
+  if (isWithinWarning) {
     return {
       status: 'evaluated',
       unit,

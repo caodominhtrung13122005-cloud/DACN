@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import L from 'leaflet'
 import { MarkerClusterGroup } from 'leaflet.markercluster'
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css'
@@ -187,7 +187,11 @@ function buildCompactTooltipHtml(point: MapPlotPoint, viewMode: PublicMapViewMod
   </div>`
 }
 
-function buildPointPopupHtml(point: MapPlotPoint, viewMode: PublicMapViewMode): string {
+function buildPointPopupHtml(
+  point: MapPlotPoint,
+  viewMode: PublicMapViewMode,
+  isBuyerDirectSupply = false
+): string {
   const entry = point.sourceEntry
   const isSupply = viewMode === 'supply'
   const selection = selectDistinctCropIcons(
@@ -266,13 +270,23 @@ function buildPointPopupHtml(point: MapPlotPoint, viewMode: PublicMapViewMode): 
         ${cropRowsHtml ? `<div style="margin-top:4px;">${cropRowsHtml}</div>` : ''}
         ${monthsHtml}
         <div style="margin-top:8px;font-size:10.5px;color:#64748b;line-height:1.35;">${privacyCaption}</div>
-        <button
+        ${
+          isBuyerDirectSupply
+            ? `<button
+          type="button"
+          data-open-buyer-supply="${escapeHtml(point.provinceCode)}"
+          style="margin-top:10px;width:100%;min-height:36px;border-radius:10px;background:#087a43;color:#ffffff;font-size:12.5px;font-weight:700;border:0;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;"
+        >
+          <span>Xem nguồn cung để thu mua →</span>
+        </button>`
+            : `<button
           type="button"
           data-open-province-detail="${escapeHtml(point.provinceCode)}"
           style="margin-top:10px;width:100%;min-height:36px;border-radius:10px;background:#087a43;color:#ffffff;font-size:12.5px;font-weight:700;border:0;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;"
         >
           <span>Xem chi tiết địa phương →</span>
-        </button>
+        </button>`
+        }
       </div>
     </div>
   `
@@ -281,6 +295,7 @@ function buildPointPopupHtml(point: MapPlotPoint, viewMode: PublicMapViewMode): 
 
 export function MapPage() {
   const { user } = useAuth()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
   // Strip legacy ?mode=... query param while preserving valid filter params
@@ -940,7 +955,10 @@ export function MapPage() {
         className: 'mekagreen-province-tooltip',
       })
 
-      marker.bindPopup(buildPointPopupHtml(point, viewMode), {
+      const isBuyerDirectSupply =
+        user?.role === 'BUYER' && viewMode === 'supply' && point.level === 'commune'
+
+      marker.bindPopup(buildPointPopupHtml(point, viewMode, isBuyerDirectSupply), {
         className: 'mekagreen-map-popup',
         maxWidth: 300,
         minWidth: 270,
@@ -953,6 +971,20 @@ export function MapPage() {
 
       marker.on('popupopen', (ev) => {
         const popupEl = ev.popup.getElement()
+        const buyerBtn = popupEl?.querySelector<HTMLButtonElement>('[data-open-buyer-supply]')
+        if (buyerBtn) {
+          buyerBtn.onclick = () => {
+            marker.closePopup()
+            const params = new URLSearchParams()
+            if (point.provinceCode) params.set('province_code', point.provinceCode)
+            if (selectedCategory) params.set('category', selectedCategory)
+            if (selectedCropId) params.set('crop_id', selectedCropId)
+            if (selectedHarvestMonth) params.set('harvest_month', selectedHarvestMonth)
+            const qs = params.toString()
+            navigate(qs ? `/buyer/supply?${qs}` : '/buyer/supply')
+          }
+          return
+        }
         const btn = popupEl?.querySelector<HTMLButtonElement>('[data-open-province-detail]')
         if (btn) {
           btn.onclick = () => {
@@ -986,6 +1018,8 @@ export function MapPage() {
     selectedHarvestMonth,
     isDesktopPanelOpen,
     fitToActiveMarkers,
+    user?.role,
+    navigate,
   ])
 
   // Filter Event Handlers

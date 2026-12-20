@@ -572,7 +572,10 @@ class AgronomyContextHelper
      * (e.g. "Tôi cần mua thanh long", "Đồng Nai hiện tại có bao nhiêu nguồn tin") that should be
      * answered strictly from live MEKAGREEN Business Context instead of Farmer Agronomy RAG.
      */
-    public static function isBuyerProcurementQuery(?User $user, string $question): bool
+    /**
+     * @param array<int, array{question?: string, summary?: string}> $history
+     */
+    public static function isBuyerProcurementQuery(?User $user, string $question, array $history = []): bool
     {
         if (! $user || ! $user->isBuyer()) {
             return false;
@@ -606,11 +609,16 @@ class AgronomyContextHelper
         $procurementCues = [
             'can mua', 'muon mua', 'tim mua', 'thu mua', 'nhap hang', 'lay hang',
             'mua si', 'mua tai vuon', 'mua o dau', 'mua so luong', 'dat mua', 'gom hang',
+            'cach mua', 'mua nhu the nao', 'mua nhu nao', 'mua kieu gi',
             'nguon cung', 'nguon tin', 'tin nguon cung', 'tin ban', 'tin nao',
             'bao nhieu tin', 'may tin', 'so tin', 'co tin nao', 'co nguon nao',
-            'nhu cau thu mua', 'de nghi thu mua', 'bao gia', 'thoa thuan',
+            'nhu cau thu mua', 'de nghi thu mua', 'gui de nghi', 'bao gia', 'thoa thuan',
             'dang mo ket noi', 'san luong kha dung', 'tim nha vuon', 'tim vuon',
-            'ket noi nha vuon', 'doi tac nha vuon', 'lich nhan hang',
+            'ket noi nha vuon', 'huong dan ket noi', 'huong dan toi ket noi', 'cach ket noi',
+            'ket noi mua', 'lien he nha vuon', 'mo lien he', 'sdt nha vuon', 'so dien thoai nha vuon',
+            'kham pha nguon cung', 'nguon cung phu hop', 'nguon cung da luu',
+            'dang nhu cau', 'tao nhu cau', 'doi tac nha vuon', 'lich nhan hang',
+            'quy trinh thu mua', 'quy trinh ket noi',
         ];
         if (self::containsAnyPhrase($ascii, $procurementCues)) {
             return true;
@@ -625,6 +633,30 @@ class AgronomyContextHelper
             ];
             if (self::containsAnyPhrase($ascii, $availabilityCues)) {
                 return true;
+            }
+        }
+
+        // Contextual follow-up inside an active Buyer sourcing conversation (e.g. "xem như nào", "hướng dẫn tôi kết nối", "lọc theo tỉnh được không")
+        if (count($history) > 0) {
+            $lastTurn = end($history);
+            if (is_array($lastTurn)) {
+                $lastCombined = self::normalizeAscii(
+                    trim((string) ($lastTurn['question'] ?? '') . ' ' . (string) ($lastTurn['summary'] ?? ''))
+                );
+                $priorWasProcurement = self::containsAnyPhrase($lastCombined, [
+                    'nguon cung', 'thu mua', 'kham pha nguon cung', 'nhu cau thu mua',
+                    'de nghi thu mua', 'thoa thuan', 'kha dung', 'tin nguon cung',
+                    'nha vuon', 'ket noi', 'lich nhan hang',
+                ]);
+                $followUpCues = [
+                    'xem nhu nao', 'xem the nao', 'xem o dau', 'xem chi tiet', 'xem tin',
+                    'ket noi', 'lien he', 'cach mua', 'huong dan', 'buoc tiep', 'lam sao',
+                    'lam the nao', 'nhu nao', 'o dau', 'gui de nghi', 'loc theo', 'chon tin',
+                    'mo khoa', 'xac nhan',
+                ];
+                if ($priorWasProcurement && self::containsAnyPhrase($ascii, $followUpCues)) {
+                    return true;
+                }
             }
         }
 

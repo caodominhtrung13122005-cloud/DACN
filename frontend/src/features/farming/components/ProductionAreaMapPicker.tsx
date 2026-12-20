@@ -32,15 +32,15 @@ type BasemapMode = 'street' | 'satellite'
 const OSM_STREET_TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
 const OSM_STREET_ATTRIBUTION = '&copy; OpenStreetMap contributors'
 
-// Esri World Imagery + Road/Transportation reference overlay ONLY (explicitly avoids
-// World_Boundaries_and_Places so outdated pre-2025 provincial borders/names never appear).
+// Esri World Imagery + Road & Place Labels overlay for clear city/town/road readability on satellite imagery.
 // Requires visible Esri attribution; commercial high-volume production requires an ArcGIS license/key.
 const ESRI_SATELLITE_TILE_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-const ESRI_SATELLITE_ATTRIBUTION =
-  'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, USDA, USGS, and the GIS User Community'
+const ESRI_SATELLITE_ATTRIBUTION = 'Tiles &copy; Esri &mdash; Maxar, Earthstar Geographics'
 const ESRI_ROADS_OVERLAY_URL =
   'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}'
+const ESRI_PLACES_LABELS_URL =
+  'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'
 
 export interface ProductionAreaMapPickerProps {
   latitude?: string | number | null
@@ -72,39 +72,41 @@ function createEmeraldPinIcon(cropSlug?: string | null): L.DivIcon {
   const cropSvg = cropSlug ? renderCropCatalogIconMarkup(cropSlug, 21) : ''
 
   if (cropSvg) {
+    // 38x38 square rotated -45deg has bottom tip at centerY + 19*sqrt(2) ~= 21 + 26.87 = 48px
     const html = `
-      <div style="position: relative; display: flex; flex-direction: column; align-items: center; cursor: pointer; transform: translate(-50%, -100%);">
-        <div style="width: 38px; height: 38px; border-radius: 50% 50% 50% 0; background: #087F5B; transform: rotate(-45deg); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(6,61,44,0.34); border: 2px solid #ffffff;">
+      <div style="position: relative; width: 44px; height: 50px; cursor: pointer;">
+        <div style="position: absolute; left: 14px; top: 45px; width: 16px; height: 5px; border-radius: 50%; background: rgba(0,0,0,0.28); filter: blur(1px);"></div>
+        <div style="position: absolute; left: 3px; top: 2px; width: 38px; height: 38px; box-sizing: border-box; border-radius: 50% 50% 50% 0; background: #087F5B; transform: rotate(-45deg); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(6,61,44,0.34); border: 2px solid #ffffff;">
           <div style="width: 28px; height: 28px; border-radius: 50%; background: #ffffff; transform: rotate(45deg); display: flex; align-items: center; justify-content: center; overflow: hidden;">
             ${cropSvg}
           </div>
         </div>
-        <div style="width: 16px; height: 5px; border-radius: 50%; background: rgba(0,0,0,0.28); margin-top: -1px; filter: blur(1px);"></div>
       </div>
     `
     return L.divIcon({
       html,
       className: 'mekagreen-custom-pin',
-      iconSize: [38, 44],
-      iconAnchor: [19, 44],
-      popupAnchor: [0, -44],
+      iconSize: [44, 50],
+      iconAnchor: [22, 48],
+      popupAnchor: [0, -48],
     })
   }
 
+  // 32x32 square rotated -45deg has bottom tip at centerY + 16*sqrt(2) ~= 18.5 + 22.63 = 41px
   const html = `
-    <div style="position: relative; display: flex; flex-direction: column; align-items: center; cursor: pointer; transform: translate(-50%, -100%);">
-      <div style="width: 32px; height: 32px; border-radius: 50% 50% 50% 0; background: #087F5B; transform: rotate(-45deg); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(0,0,0,0.35); border: 2px solid #ffffff;">
+    <div style="position: relative; width: 38px; height: 44px; cursor: pointer;">
+      <div style="position: absolute; left: 12px; top: 39px; width: 14px; height: 5px; border-radius: 50%; background: rgba(0,0,0,0.28); filter: blur(1px);"></div>
+      <div style="position: absolute; left: 3px; top: 2.5px; width: 32px; height: 32px; box-sizing: border-box; border-radius: 50% 50% 50% 0; background: #087F5B; transform: rotate(-45deg); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(0,0,0,0.35); border: 2px solid #ffffff;">
         <div style="width: 10px; height: 10px; border-radius: 50%; background: #ffffff; transform: rotate(45deg);"></div>
       </div>
-      <div style="width: 14px; height: 5px; border-radius: 50%; background: rgba(0,0,0,0.28); margin-top: -2px; filter: blur(1px);"></div>
     </div>
   `
   return L.divIcon({
     html,
     className: 'mekagreen-custom-pin',
-    iconSize: [32, 38],
-    iconAnchor: [16, 38],
-    popupAnchor: [0, -38],
+    iconSize: [38, 44],
+    iconAnchor: [19, 41],
+    popupAnchor: [0, -41],
   })
 }
 
@@ -188,17 +190,34 @@ export function ProductionAreaMapPicker({
 
     const streetLayer = L.tileLayer(OSM_STREET_TILE_URL, {
       maxZoom: 19,
+      updateWhenIdle: true,
+      updateWhenZooming: false,
+      keepBuffer: 2,
       attribution: OSM_STREET_ATTRIBUTION,
     })
 
     const satelliteImagery = L.tileLayer(ESRI_SATELLITE_TILE_URL, {
       maxZoom: 19,
+      updateWhenIdle: true,
+      updateWhenZooming: false,
+      keepBuffer: 2,
       attribution: ESRI_SATELLITE_ATTRIBUTION,
     })
 
     const satelliteRoads = L.tileLayer(ESRI_ROADS_OVERLAY_URL, {
       maxZoom: 19,
       opacity: 0.72,
+      updateWhenIdle: true,
+      updateWhenZooming: false,
+      keepBuffer: 2,
+    })
+
+    const satellitePlaces = L.tileLayer(ESRI_PLACES_LABELS_URL, {
+      maxZoom: 19,
+      opacity: 0.92,
+      updateWhenIdle: true,
+      updateWhenZooming: false,
+      keepBuffer: 2,
     })
 
     // Automatic fallback to OSM Street if Esri Satellite tiles fail repeatedly (offline / blocked)
@@ -213,7 +232,7 @@ export function ProductionAreaMapPicker({
       }
     })
 
-    const satelliteGroup = L.layerGroup([satelliteImagery, satelliteRoads])
+    const satelliteGroup = L.layerGroup([satelliteImagery, satelliteRoads, satellitePlaces])
 
     streetLayer.addTo(map)
     streetLayerRef.current = streetLayer
@@ -338,11 +357,11 @@ export function ProductionAreaMapPicker({
           title: markerCropLabel ? `${title || 'Vùng trồng'} — ${markerCropLabel}` : title || 'Vị trí tham chiếu vùng trồng',
         }).addTo(map)
 
-        if (!readOnly && onChange) {
+        if (!readOnly) {
           marker.on('dragend', () => {
             const pos = marker.getLatLng()
             setGpsAccuracyMeters(null)
-            onChange(pos.lat.toFixed(7), pos.lng.toFixed(7))
+            onChangeRef.current?.(pos.lat.toFixed(7), pos.lng.toFixed(7))
           })
         }
 
@@ -601,7 +620,7 @@ export function ProductionAreaMapPicker({
     <>
       {isExpanded && (
         <div
-          className="fixed inset-0 z-[999] bg-slate-900/55 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[999] bg-slate-900/60"
           onClick={() => setIsExpanded(false)}
           aria-hidden="true"
         />
@@ -809,7 +828,7 @@ export function ProductionAreaMapPicker({
           <div
             role="group"
             aria-label="Chuyển chế độ hiển thị bản đồ"
-            className="absolute top-2.5 right-2.5 z-[400] inline-flex items-center p-0.5 rounded-xl bg-white/95 backdrop-blur-xs border border-slate-200 shadow-sm"
+            className="absolute top-2.5 right-2.5 z-[400] inline-flex items-center p-0.5 rounded-xl bg-white/95 border border-slate-200 shadow-sm"
           >
             <button
               type="button"
@@ -842,7 +861,7 @@ export function ProductionAreaMapPicker({
 
           {/* Floating camera area indicator (read-only viewport cue, never farm GPS) */}
           {!hasCoordinates && cameraStatusLabel && (
-            <div className="absolute bottom-2 left-2 z-[400] bg-white/95 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-emerald-200 shadow-xs text-[11px] font-medium text-[#063D2C] flex items-center gap-1.5 max-w-[85%] truncate">
+            <div className="absolute bottom-7 left-2 z-[400] bg-white/95 px-2.5 py-1 rounded-lg border border-emerald-200 shadow-xs text-[11px] font-medium text-[#063D2C] flex items-center gap-1.5 max-w-[85%] truncate">
               <Compass className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
               <span className="truncate">Khu vực xem: {cameraStatusLabel}</span>
             </div>
@@ -850,7 +869,7 @@ export function ProductionAreaMapPicker({
 
           {/* Floating coordinates + GPS accuracy indicator badge */}
           {hasCoordinates && (
-            <div className="absolute bottom-2 left-2 z-[400] bg-white/95 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-slate-200 shadow-xs text-[11px] font-mono text-slate-700 flex flex-wrap items-center gap-x-2 gap-y-0.5 max-w-[85%]">
+            <div className="absolute bottom-7 left-2 z-[400] bg-white/95 px-2.5 py-1 rounded-lg border border-slate-200 shadow-xs text-[11px] font-mono text-slate-700 flex flex-wrap items-center gap-x-2 gap-y-0.5 max-w-[85%]">
               <span className="inline-flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 text-[#087F5B] shrink-0" aria-hidden="true" />
                 <span>

@@ -413,6 +413,12 @@ export interface DerivedWorkspaceOverview {
 /**
  * Pure selector computing truthful cross-tool status badges & alerts from the shared workspace.
  */
+export function formatSalinityUnitLabel(unit: SalinityUnit, forAiPrompt = false): string {
+  if (unit === 'ppt') return '‰'
+  if (unit === 'g_per_l') return 'g/L'
+  return forAiPrompt ? 'mS/cm (EC)' : 'mS/cm'
+}
+
 export function deriveWorkspaceOverview(
   state: FarmingToolsWorkspaceState
 ): DerivedWorkspaceOverview {
@@ -451,7 +457,7 @@ export function deriveWorkspaceOverview(
     const salSafe = s.salinityStatus === 'evaluated' && s.salinityLevel === 'safe'
     const phSafe = s.soilPhStatus === 'evaluated' && s.soilPhLevel === 'suitable'
 
-    const unitText = s.salinityUnit === 'ppt' ? '‰' : 'mS/cm'
+    const unitText = formatSalinityUnitLabel(s.salinityUnit)
     const readingsParts: string[] = []
     if (s.salinityValue) {
       readingsParts.push(
@@ -503,7 +509,7 @@ export function deriveWorkspaceOverview(
     } else if (salSafe || phSafe) {
       condition = {
         tone: 'safe',
-        shortLabel: s.salinityValue && salSafe ? `An toàn · ${s.salinityValue}‰` : 'Phù hợp',
+        shortLabel: s.salinityValue && salSafe ? `An toàn · ${s.salinityValue} ${unitText}` : 'Phù hợp',
         bannerTitle: `Đất & nước phù hợp cho ${state.cropName}`,
         bannerMessage: `Kết quả đo gần nhất: ${readingsJoined}. Có thể tiếp tục lập lịch mùa vụ cho khu vườn này.`,
         isValidForAi: true,
@@ -569,7 +575,7 @@ export function buildWorkspaceMekaAiPrompt(
     state.conditionSummary.cropSlug === state.publishedCropSlug
   ) {
     const cs = state.conditionSummary
-    const unitLabel = cs.salinityUnit === 'ppt' ? '‰' : 'mS/cm (EC)'
+    const unitLabel = formatSalinityUnitLabel(cs.salinityUnit, true)
     if (cs.salinityValue) {
       facts.push(
         `độ mặn nước ${cs.salinityValue} ${unitLabel} (${cs.salinityLevelLabel || 'đã nhập'})`

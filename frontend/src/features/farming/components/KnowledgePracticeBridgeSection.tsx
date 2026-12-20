@@ -19,7 +19,7 @@ export function KnowledgePracticeBridgeSection({
   const hasRealCropId = Boolean(selectedCrop?.isPublished && selectedCrop.publishedCropId)
 
   const toolsUrl = selectedCrop
-    ? `/farming-tools?tool=condition&crop=${encodeURIComponent(selectedCrop.slug)}`
+    ? `/farming-tools?crop=${encodeURIComponent(selectedCrop.slug)}`
     : '/farming-tools'
 
   const mapUrl = (() => {

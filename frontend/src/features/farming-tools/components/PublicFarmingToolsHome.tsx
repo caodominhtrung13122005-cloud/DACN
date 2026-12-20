@@ -746,8 +746,9 @@ export function PublicFarmingToolsHome({
             </h2>
             <p className="text-[15.5px] text-[#586B61]">
               Công cụ canh tác đang áp dụng cho{' '}
-              <strong className="text-[#102A21]">{workspace.cropName}</strong> — dùng ngay không cần
-              đăng nhập.
+              <strong className="text-[#102A21]">{workspace.cropName}</strong> — các công cụ kiểm
+              tra &amp; tính toán dùng ngay không cần đăng nhập (riêng Giá thu mua dành cho tài
+              khoản Nông dân).
             </p>
           </div>
         </div>
@@ -1300,40 +1301,124 @@ export function PublicFarmingToolsHome({
             </p>
           </div>
 
-          {/* 8-Province Filter Chips (horizontal scroll on mobile, wrap on desktop) */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
-            <button
-              type="button"
-              onClick={() => setMarketProvinceCode('ALL')}
-              className={`min-h-[38px] px-3.5 py-1 rounded-full text-[13.5px] font-bold border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                marketProvinceCode === 'ALL'
-                  ? 'bg-[#087A43] text-white border-[#087A43]'
-                  : 'bg-[#F8FAF7] text-[#334155] border-[#E1EBE4] hover:border-[#087A43]'
-              }`}
-            >
-              Tất cả Nam Bộ
-            </button>
-            {CANONICAL_SOUTHERN_PROVINCES.map((prov) => {
-              const active = marketProvinceCode === prov.code
-              return (
-                <button
-                  key={prov.code}
-                  type="button"
-                  onClick={() => setMarketProvinceCode(prov.code)}
-                  className={`min-h-[38px] px-3.5 py-1 rounded-full text-[13.5px] font-semibold border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#087A43] text-white border-[#087A43]'
-                      : 'bg-[#F8FAF7] text-[#334155] border-[#E1EBE4] hover:border-[#087A43]'
-                  }`}
-                >
-                  {prov.shortName}
-                </button>
-              )
-            })}
-          </div>
+          {/* 8-Province Filter Chips (shown for authenticated Farmer viewing live buyer demands) */}
+          {isFarmer && (
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+              <button
+                type="button"
+                onClick={() => setMarketProvinceCode('ALL')}
+                className={`min-h-[38px] px-3.5 py-1 rounded-full text-[13.5px] font-bold border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  marketProvinceCode === 'ALL'
+                    ? 'bg-[#087A43] text-white border-[#087A43]'
+                    : 'bg-[#F8FAF7] text-[#334155] border-[#E1EBE4] hover:border-[#087A43]'
+                }`}
+              >
+                Tất cả Nam Bộ
+              </button>
+              {CANONICAL_SOUTHERN_PROVINCES.map((prov) => {
+                const active = marketProvinceCode === prov.code
+                return (
+                  <button
+                    key={prov.code}
+                    type="button"
+                    onClick={() => setMarketProvinceCode(prov.code)}
+                    className={`min-h-[38px] px-3.5 py-1 rounded-full text-[13.5px] font-semibold border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#087A43] text-white border-[#087A43]'
+                        : 'bg-[#F8FAF7] text-[#334155] border-[#E1EBE4] hover:border-[#087A43]'
+                    }`}
+                  >
+                    {prov.shortName}
+                  </button>
+                )
+              })}
+            </div>
+          )}
         </div>
 
-        {isFarmer && farmerDemandsLoading ? (
+        {!isAuthenticated ? (
+          <div
+            data-testid="public-market-guest-notice"
+            className="pt-4 border-t border-[#EDF4EF] flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4 min-w-0">
+              <MarketEmptyBasketIllustration className="w-20 h-16 shrink-0" />
+              <div className="space-y-0.5 min-w-0">
+                <h3 className="font-heading font-bold text-[18px] text-[#102A21]">
+                  Đăng nhập tài khoản Nông dân để xem nhu cầu và giá thu mua.
+                </h3>
+                <p className="text-[15px] text-[#586B61]">
+                  Danh sách nhu cầu thu mua đã kiểm duyệt từ thương nhân được mở riêng cho tài khoản
+                  Nông dân trên MEKAGREEN.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <Link
+                to={`/login?redirect=${encodeURIComponent('/farming-tools')}`}
+                data-testid="public-market-login-cta"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#087A43] hover:bg-[#064E3B] text-white text-[14.5px] font-bold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <span>Đăng nhập</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </Link>
+              <Link
+                to={outputSupportUrl}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-[#C6E3D2] bg-[#F8FAF7] hover:border-[#087A43] text-[#102A21] text-[14.5px] font-bold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <span>Xem Hỗ trợ đầu ra</span>
+              </Link>
+            </div>
+          </div>
+        ) : !isFarmer ? (
+          <div
+            data-testid="public-market-role-notice"
+            className="pt-4 border-t border-[#EDF4EF] flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4 min-w-0">
+              <MarketEmptyBasketIllustration className="w-20 h-16 shrink-0" />
+              <div className="space-y-0.5 min-w-0">
+                <h3 className="font-heading font-bold text-[18px] text-[#102A21]">
+                  Chức năng tra cứu giá thu mua dành cho tài khoản Nông dân.
+                </h3>
+                <p className="text-[15px] text-[#586B61]">
+                  {isBuyer
+                    ? 'Bạn đang đăng nhập bằng tài khoản Thương nhân. Vui lòng quản lý nhu cầu thu mua hoặc khám phá nguồn cung tại Cổng Thương nhân.'
+                    : 'Bạn đang đăng nhập bằng tài khoản Quản trị viên. Vui lòng theo dõi tin thu mua tại mục Kiểm duyệt của Cổng Quản trị.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {isBuyer ? (
+                <>
+                  <Link
+                    to="/buyer/supply"
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#087A43] hover:bg-[#064E3B] text-white text-[14.5px] font-bold inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <span>Khám phá nguồn cung</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </Link>
+                  <Link
+                    to="/buyer/demands"
+                    className="min-h-[44px] px-4 py-2 rounded-xl border border-[#C6E3D2] bg-[#F8FAF7] hover:border-[#087A43] text-[#102A21] text-[14.5px] font-bold inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <span>Nhu cầu của tôi</span>
+                  </Link>
+                </>
+              ) : (
+                <Link
+                  to="/admin/moderation?tab=demands"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#087A43] hover:bg-[#064E3B] text-white text-[14.5px] font-bold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <span>Mở Kiểm duyệt</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
+              )}
+            </div>
+          </div>
+        ) : farmerDemandsLoading ? (
           <div className="space-y-2.5 pt-3 border-t border-[#EDF4EF]">
             <Skeleton className="h-16 w-full rounded-xl" />
             <Skeleton className="h-16 w-full rounded-xl" />
@@ -1442,33 +1527,17 @@ export function PublicFarmingToolsHome({
                   to={otherDemandsUrl}
                   className="min-h-[44px] px-4 py-2 rounded-xl bg-[#087A43] hover:bg-[#064E3B] text-white text-[14.5px] font-bold inline-flex items-center gap-1.5 transition-colors"
                 >
-                  <span>{isBuyer ? 'Xem nguồn cung' : 'Xem khu vực khác'}</span>
+                  <span>Xem khu vực khác</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
               )}
 
-              {isFarmer ? (
-                <Link
-                  to="/farmer/output-support?tab=listings"
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-[#C6E3D2] bg-[#F8FAF7] hover:border-[#087A43] text-[#102A21] text-[14.5px] font-bold inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <span>Đăng tin nguồn cung</span>
-                </Link>
-              ) : isBuyer ? (
-                <Link
-                  to="/buyer/demands"
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-[#C6E3D2] bg-[#F8FAF7] hover:border-[#087A43] text-[#102A21] text-[14.5px] font-bold inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <span>Nhu cầu của tôi</span>
-                </Link>
-              ) : (
-                <Link
-                  to={`/login?redirect=${encodeURIComponent('/farmer/output-support?tab=listings')}`}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-[#C6E3D2] bg-[#F8FAF7] hover:border-[#087A43] text-[#102A21] text-[14.5px] font-bold inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <span>Đăng tin nguồn cung</span>
-                </Link>
-              )}
+              <Link
+                to="/farmer/output-support?tab=listings"
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-[#C6E3D2] bg-[#F8FAF7] hover:border-[#087A43] text-[#102A21] text-[14.5px] font-bold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <span>Đăng tin nguồn cung</span>
+              </Link>
             </div>
           </div>
         )}

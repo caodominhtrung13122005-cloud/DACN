@@ -489,7 +489,7 @@ test('Module 2 (Bug #2, #3, #6): Independent date editing, date-order validation
 test('Module 3 (Salinity): All 9 verified crops, boundaries, Rice growth stages, >35‰ handling & EC/Thanh long insufficient_data', () => {
   assert.equal(CROP_SALINITY_PROFILES.length, 9)
 
-  // Sầu riêng boundaries: safe <= 0.3, warning 0.3..0.5, danger > 0.5
+  // Sầu riêng boundaries per QĐ 116 Tr. 3 (< 0.5‰): safe <= 0.3, warning (0.3, 0.5), danger >= 0.5
   const durianSafe0 = evaluateSalinityCondition({ cropSlug: 'sau-rieng', rawValue: '0', unit: 'ppt' })
   assert.equal(durianSafe0.status, 'evaluated')
   assert.equal(durianSafe0.level, 'safe')
@@ -499,14 +499,23 @@ test('Module 3 (Salinity): All 9 verified crops, boundaries, Rice growth stages,
   assert.equal(durianSafeEdge.status, 'evaluated')
   assert.equal(durianSafeEdge.level, 'safe')
 
-  const durianWarn = evaluateSalinityCondition({ cropSlug: 'sau-rieng', rawValue: 0.5, unit: 'ppt' })
-  assert.equal(durianWarn.status, 'evaluated')
-  assert.equal(durianWarn.level, 'warning')
+  const durianWarn49 = evaluateSalinityCondition({ cropSlug: 'sau-rieng', rawValue: '0,49', unit: 'ppt' })
+  assert.equal(durianWarn49.status, 'evaluated')
+  assert.equal(durianWarn49.level, 'warning')
 
-  const durianDanger = evaluateSalinityCondition({ cropSlug: 'sau-rieng', rawValue: 0.51, unit: 'ppt' })
-  assert.equal(durianDanger.status, 'evaluated')
-  assert.equal(durianDanger.level, 'danger')
-  assert.equal(durianDanger.exceedsStandardIrrigationRange, false)
+  const durianDanger50 = evaluateSalinityCondition({ cropSlug: 'sau-rieng', rawValue: 0.5, unit: 'ppt' })
+  assert.equal(durianDanger50.status, 'evaluated')
+  assert.equal(durianDanger50.level, 'danger')
+
+  const durianDanger51 = evaluateSalinityCondition({ cropSlug: 'sau-rieng', rawValue: 0.51, unit: 'ppt' })
+  assert.equal(durianDanger51.status, 'evaluated')
+  assert.equal(durianDanger51.level, 'danger')
+  assert.equal(durianDanger51.exceedsStandardIrrigationRange, false)
+
+  // Bưởi da xanh keeps standard 0.8‰ safe / 1.5‰ warning (never confused with 8‰ rootstock)
+  assert.equal(evaluateSalinityCondition({ cropSlug: 'buoi-da-xanh', rawValue: '0,8', unit: 'ppt' }).level, 'safe')
+  assert.equal(evaluateSalinityCondition({ cropSlug: 'buoi-da-xanh', rawValue: '1,5', unit: 'ppt' }).level, 'warning')
+  assert.equal(evaluateSalinityCondition({ cropSlug: 'buoi-da-xanh', rawValue: '1,6', unit: 'ppt' }).level, 'danger')
 
   // Owner directive: > 35‰ is NOT physically impossible -> remains valid `evaluated` + `danger` with clear source-range note
   const hypersaline = evaluateSalinityCondition({ cropSlug: 'xoai', rawValue: 45, unit: 'ppt' })

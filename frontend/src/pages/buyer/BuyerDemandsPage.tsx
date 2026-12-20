@@ -936,7 +936,7 @@ export function BuyerDemandsPage() {
               >
                 <span className="inline-flex items-center gap-1.5">
                   <BookOpen className="w-3.5 h-3.5 text-[#087F5B]" aria-hidden="true" />
-                  <span>Chọn từ thư viện cây trồng ({libraryCrops.length})</span>
+                  <span>Chọn từ danh mục nông sản ({libraryCrops.length})</span>
                 </span>
               </button>
 
@@ -962,7 +962,7 @@ export function BuyerDemandsPage() {
 
             {draft.cropSourceMode === 'LIBRARY' && libraryCrops.length > 0 && (
               <Select
-                label="Cây trồng từ thư viện"
+                label="Nông sản trong danh mục"
                 required
                 value={draft.cropId}
                 onChange={(e) => {
@@ -978,7 +978,7 @@ export function BuyerDemandsPage() {
                 error={formErrors.crop_id}
                 disabled={saving}
               >
-                <option value="">-- Chọn cây trồng --</option>
+                <option value="">-- Chọn nông sản --</option>
                 {libraryCrops.map((c) => (
                   <option key={c.id} value={String(c.id)}>
                     {c.common_name}

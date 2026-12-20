@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Search, X } from 'lucide-react'
 import { CropCatalogIcon } from '../../farming/components/CropCatalogIcon'
 import type { CropCategoryKey } from '../../farming/types'
@@ -32,12 +32,15 @@ export function CropVisualPickerModal({
   onSelectCrop,
 }: CropVisualPickerModalProps) {
   const [query, setQuery] = useState('')
+  const deferredQuery = useDeferredValue(query)
   const [categoryFilter, setCategoryFilter] = useState<CropCategoryKey | 'all'>('all')
   const [profileFilter, setProfileFilter] = useState<'all' | 'verified'>('all')
   const searchRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     if (!isOpen) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     const timer = window.setTimeout(() => {
       searchRef.current?.focus()
     }, 60)
@@ -46,6 +49,7 @@ export function CropVisualPickerModal({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => {
+      document.body.style.overflow = prevOverflow
       window.clearTimeout(timer)
       window.removeEventListener('keydown', onKeyDown)
     }
@@ -59,11 +63,11 @@ export function CropVisualPickerModal({
   const filteredCrops = useMemo(
     () =>
       filterUnifiedCropDirectory(directory, {
-        query,
+        query: deferredQuery,
         categoryKey: categoryFilter,
         profileFilter,
       }),
-    [directory, query, categoryFilter, profileFilter]
+    [directory, deferredQuery, categoryFilter, profileFilter]
   )
 
   const groupedCrops = useMemo(() => {
@@ -87,7 +91,7 @@ export function CropVisualPickerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#062419]/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-[#062419]/55 flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="crop-picker-modal-title"
@@ -193,7 +197,7 @@ export function CropVisualPickerModal({
         </div>
 
         {/* Naturally Grouped 52-Crop Grid */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-6">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-6">
           {groupedCrops.length === 0 ? (
             <div className="py-10 text-center space-y-2">
               <p className="font-heading font-bold text-lg text-[#0F172A]">
@@ -227,7 +231,7 @@ export function CropVisualPickerModal({
                         key={crop.catalogSlug}
                         type="button"
                         onClick={() => handlePick(crop)}
-                        className={`min-h-[76px] p-3.5 rounded-xl border text-left flex items-center gap-3 transition-all cursor-pointer ${
+                        className={`min-h-[76px] p-3.5 rounded-xl border text-left flex items-center gap-3 transition-colors cursor-pointer ${
                           isSelected
                             ? 'bg-[#ECF8F0] border-[#15803D] ring-2 ring-[#15803D]/30'
                             : 'bg-white border-[#DCEAE1] hover:border-[#86C9A2] hover:bg-[#F7FCF9]'

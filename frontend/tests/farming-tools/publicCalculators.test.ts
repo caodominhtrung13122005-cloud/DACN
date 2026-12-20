@@ -9,6 +9,19 @@ import {
   convertAgriculturalWeight,
 } from '../../src/features/farming-tools/publicCalculators.ts'
 import {
+  parseNumericInput,
+  parseViDecimalInput,
+  parseViIntegerInput,
+} from '../../src/features/farming-tools/calculators.ts'
+import {
+  buildWorkspaceMekaAiPrompt,
+  createInitialWorkspaceState,
+  deriveWorkspaceOverview,
+  formatSalinityUnitLabel,
+  updateWorkspaceCondition,
+} from '../../src/features/farming-tools/workspaceState.ts'
+import { buildUnifiedCropDirectory } from '../../src/features/farming-tools/cropDirectoryBridge.ts'
+import {
   CANONICAL_SOUTHERN_PROVINCES,
   LEGACY_WEATHER_LOCATION_KEYS,
   WEATHER_LOCATION_STORAGE_KEY,
@@ -186,6 +199,123 @@ test('Public Calculator 5 (Unit Converter): 1 ha = 10.000 m², cong 1.000 vs 1.2
 
   const invalidWeight = convertAgriculturalWeight({ rawValue: '0', inputUnit: 'kg' })
   assert.equal(invalidWeight.status, 'invalid_input')
+})
+
+test('Vietnamese Number Parsing (Cách A) & Calculator Safety Regression: 28.000, 8.500.000, 6.000, 1.250,5, 0.125, integer plants, overflow, and g/L labels', () => {
+  // 1. Integer & VND parser
+  assert.deepEqual(parseViIntegerInput('28000'), { status: 'valid', value: 28000 })
+  assert.deepEqual(parseViIntegerInput('28.000'), { status: 'valid', value: 28000 })
+  assert.deepEqual(parseViIntegerInput('28 000'), { status: 'valid', value: 28000 })
+  assert.deepEqual(parseViIntegerInput('8.500.000'), { status: 'valid', value: 8500000 })
+  assert.deepEqual(parseViIntegerInput('6.000'), { status: 'valid', value: 6000 })
+  assert.equal(parseViIntegerInput('12,5').status, 'invalid_input')
+  assert.equal(parseViIntegerInput('12.5').status, 'invalid_input')
+  assert.equal(parseViIntegerInput('0.125').status, 'invalid_input')
+  assert.equal(parseViIntegerInput('28.00').status, 'invalid_input')
+  assert.equal(parseViIntegerInput(NaN).status, 'invalid_input')
+  assert.equal(parseViIntegerInput(Infinity).status, 'invalid_input')
+  assert.equal(parseViIntegerInput('9'.repeat(20)).status, 'invalid_input')
+
+  // 2. Decimal parser (Cách A) — 0.125 MUST remain 0.125, never 125!
+  assert.deepEqual(parseViDecimalInput('1,5'), { status: 'valid', value: 1.5 })
+  assert.deepEqual(parseViDecimalInput('1.5'), { status: 'valid', value: 1.5 })
+  assert.deepEqual(parseViDecimalInput('1.250,5'), { status: 'valid', value: 1250.5 })
+  assert.deepEqual(parseViDecimalInput('6.000'), { status: 'valid', value: 6000 })
+  assert.deepEqual(parseViDecimalInput('2.000'), { status: 'valid', value: 2000 })
+  assert.deepEqual(parseViDecimalInput('0.125'), { status: 'valid', value: 0.125 })
+  assert.deepEqual(parseViDecimalInput('0,125'), { status: 'valid', value: 0.125 })
+  assert.deepEqual(parseViDecimalInput('0.005'), { status: 'valid', value: 0.005 })
+  assert.equal(parseViDecimalInput('1.2.3').status, 'invalid_input')
+  assert.equal(parseViDecimalInput('abc').status, 'invalid_input')
+  assert.equal(parseViDecimalInput(NaN).status, 'invalid_input')
+  assert.equal(parseViDecimalInput(Infinity).status, 'invalid_input')
+
+  // Existing pH/salinity parser stays untouched
+  assert.deepEqual(parseNumericInput('0,5'), { status: 'valid', value: 0.5 })
+  assert.deepEqual(parseNumericInput('0.5'), { status: 'valid', value: 0.5 })
+
+  // 3. Irrigation & Fertilizer reject fractional plants & extreme overflow (zero Infinity/NaN)
+  assert.equal(
+    calculateIrrigationWater({ plantCountRaw: '12,5', litersPerPlantRaw: '15', flowRateLitersPerHourRaw: '600' }).status,
+    'invalid_input'
+  )
+  assert.equal(
+    calculateIrrigationWater({ plantCountRaw: '12.5', litersPerPlantRaw: '15' }).status,
+    'invalid_input'
+  )
+  assert.equal(
+    calculateIrrigationWater({
+      plantCountRaw: '100',
+      litersPerPlantRaw: '9'.repeat(307),
+      flowRateLitersPerHourRaw: '1',
+    }).status,
+    'invalid_input'
+  )
+  assert.equal(
+    calculateFertilizerAmount({ plantCountRaw: '12,5', gramsPerPlantRaw: '250', bagWeightKgRaw: '10' }).status,
+    'invalid_input'
+  )
+
+  // 4. Harvest yield with Vietnamese grouped inputs & 0.125 ha
+  const harvGrouped = calculateHarvestYield({
+    areaValueRaw: '6.000',
+    areaUnit: 'm2',
+    yieldKgPerHaRaw: '2.000',
+  })
+  assert.equal(harvGrouped.status, 'valid')
+  assert.equal(harvGrouped.data?.totalKg, 1200)
+
+  const harvSmallHa = calculateHarvestYield({
+    areaValueRaw: '0.125',
+    areaUnit: 'ha',
+    yieldKgPerHaRaw: '2.000',
+  })
+  assert.equal(harvSmallHa.status, 'valid')
+  assert.equal(harvSmallHa.data?.areaHa, 0.125)
+  assert.equal(harvSmallHa.data?.totalKg, 250)
+
+  // 5. Economic efficiency with Vietnamese dot/space formatted VND
+  const econDot = calculateEconomicEfficiency({
+    yieldKgRaw: '1.200',
+    pricePerKgVndRaw: '28.000',
+    totalCostVndRaw: '8.500.000',
+  })
+  assert.equal(econDot.status, 'valid')
+  assert.equal(econDot.data?.revenueVnd, 33600000)
+  assert.equal(econDot.data?.profitVnd, 25100000)
+  assert.ok(econDot.data!.roiPercent !== null && Math.abs(econDot.data!.roiPercent - 295.294) < 0.05)
+
+  const econSpace = calculateEconomicEfficiency({
+    yieldKgRaw: '1 200',
+    pricePerKgVndRaw: '28 000',
+    totalCostVndRaw: '8 500 000',
+  })
+  assert.equal(econSpace.status, 'valid')
+  assert.equal(econSpace.data?.profitVnd, 25100000)
+
+  // 6. Unit converter with 0.125 ha and 1.000 kg
+  const areaSmall = convertAgriculturalArea({ rawValue: '0.125', inputUnit: 'ha', congConventionSqm: 1000 })
+  assert.equal(areaSmall.status, 'valid')
+  assert.equal(areaSmall.data?.sqm, 1250)
+
+  const weightDot = convertAgriculturalWeight({ rawValue: '1.000', inputUnit: 'kg' })
+  assert.equal(weightDot.status, 'valid')
+  assert.equal(weightDot.data?.tan, 1)
+
+  // 7. Workspace salinity unit labels (ppt -> ‰, g_per_l -> g/L, ec_ms_cm -> mS/cm)
+  assert.equal(formatSalinityUnitLabel('ppt'), '‰')
+  assert.equal(formatSalinityUnitLabel('g_per_l'), 'g/L')
+  assert.equal(formatSalinityUnitLabel('ec_ms_cm'), 'mS/cm')
+  assert.equal(formatSalinityUnitLabel('ec_ms_cm', true), 'mS/cm (EC)')
+
+  const dir = buildUnifiedCropDirectory()
+  const baseWs = createInitialWorkspaceState(dir)
+  const gPerLWs = updateWorkspaceCondition(baseWs, { salinityInput: '0,4', salinityUnit: 'g_per_l' })
+  const overview = deriveWorkspaceOverview(gPerLWs)
+  assert.ok(overview.condition.shortLabel.includes('g/L'))
+  assert.ok(overview.condition.bannerMessage?.includes('g/L'))
+  assert.ok(!overview.condition.bannerMessage?.includes('mS/cm'))
+  assert.ok(buildWorkspaceMekaAiPrompt(gPerLWs, 'condition').includes('g/L'))
 })
 
 test('Open-Meteo Weather Normalizer parses hourly (+0h..+12h) & 7-day forecast cleanly and rejects malformed payload', () => {

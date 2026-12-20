@@ -148,7 +148,7 @@ export function CropDetailWorkspace({
         secondaryActions={
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              to={`/farming-tools?tool=condition&crop=${encodeURIComponent(crop.slug)}`}
+              to={`/farming-tools?crop=${encodeURIComponent(crop.slug)}`}
               data-testid="crop-detail-open-tools-btn"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#CBEAD5] bg-[#F4FAF6] hover:bg-[#E6F6EC] text-[#063D2C] text-xs sm:text-sm font-semibold transition-colors"
             >
