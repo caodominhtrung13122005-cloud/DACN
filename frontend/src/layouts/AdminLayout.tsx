@@ -359,9 +359,11 @@ export function AdminLayout() {
         >
           {!sidebarCollapsed && (
             <Link to="/admin" className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-[10px] bg-[#063D2C] text-white flex items-center justify-center shrink-0 font-heading font-bold text-[20px] leading-none">
-                M
-              </div>
+              <img
+                src="/favicon.png"
+                alt="MEKAGREEN"
+                className="w-9 h-9 object-contain shrink-0"
+              />
               <div className="min-w-0">
                 <div className="font-heading font-bold text-[16px] text-[#063D2C] leading-tight tracking-tight">
                   MEKAGREEN
@@ -400,9 +402,11 @@ export function AdminLayout() {
         size="sm"
         title={
           <span className="inline-flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-[10px] bg-[#063D2C] text-white inline-flex items-center justify-center font-heading font-bold text-[17px]">
-              M
-            </span>
+            <img
+              src="/favicon.png"
+              alt="MEKAGREEN"
+              className="w-8 h-8 object-contain shrink-0"
+            />
             <span className="font-heading font-bold text-[#063D2C]">
               MEKAGREEN · Cổng quản trị
             </span>

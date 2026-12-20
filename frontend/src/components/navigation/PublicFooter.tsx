@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom'
-import { Sprout } from 'lucide-react'
 import { useMekaAiChat } from '../../features/meka-ai/MekaAiChatContext'
 
 /**
@@ -44,9 +43,11 @@ export function PublicFooter() {
           {/* Group 1: MEKAGREEN Brand (lg:col-span-4) */}
           <div className="lg:col-span-4 space-y-3.5 pr-0 lg:pr-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#087F5B] text-white flex items-center justify-center font-bold shadow-xs">
-                <Sprout className="w-5 h-5 stroke-[2.4]" aria-hidden="true" />
-              </div>
+              <img
+                src="/favicon.png"
+                alt="MEKAGREEN"
+                className="w-9 h-9 object-contain shrink-0"
+              />
               <div className="flex flex-col">
                 <span className="font-heading font-extrabold text-xl text-white tracking-tight leading-none">
                   MEKAGREEN

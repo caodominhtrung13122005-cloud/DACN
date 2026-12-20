@@ -255,13 +255,13 @@ export function AboutPage() {
         <div className="relative z-20 flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-20 flex flex-col justify-center items-start text-left text-white">
           <div data-aos="fade-up" data-aos-duration="800" className="w-full">
             {/* Eyebrow badge */}
-            <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-emerald-950/80 border border-emerald-400/30 text-emerald-300 text-sm sm:text-[15px] lg:text-base font-black uppercase tracking-wider mb-4 sm:mb-6 shadow-xs">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#B4E878]" aria-hidden="true" />
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-950/80 border border-emerald-400/30 text-emerald-300 text-xs font-bold uppercase tracking-[0.08em] mb-4 sm:mb-5 shadow-xs">
+              <span className="w-2 h-2 rounded-full bg-[#B4E878]" aria-hidden="true" />
               <span>VỀ CHÚNG TÔI</span>
             </div>
 
             {/* Main Title */}
-            <h1 className="font-heading font-black text-3xl sm:text-4xl md:text-5xl lg:text-[3.25rem] text-white tracking-tight leading-[1.18] max-w-3xl drop-shadow-md mb-4 sm:mb-5">
+            <h1 className="font-heading font-extrabold text-3xl sm:text-4xl lg:text-[44px] xl:text-[48px] text-white tracking-tight leading-[1.18] max-w-3xl drop-shadow-md mb-4 sm:mb-5">
               <span>Từ thông tin vùng trồng</span>
               <span className="block text-[#A3E635] mt-1 sm:mt-1.5">
                 đến kết nối nguồn cung nông sản
@@ -269,7 +269,7 @@ export function AboutPage() {
             </h1>
 
             {/* Description */}
-            <p className="text-base sm:text-lg md:text-xl text-emerald-50 leading-relaxed max-w-2xl font-normal drop-shadow-xs mb-6 sm:mb-8">
+            <p className="text-sm sm:text-base md:text-lg text-emerald-50 leading-relaxed max-w-2xl font-normal drop-shadow-xs mb-6 sm:mb-8">
               MEKAGREEN hướng tới hỗ trợ nhà vườn Nam Bộ quản lý thông tin vùng sản xuất, chuẩn bị nguồn nông sản dự kiến thu hoạch và kết nối với các đơn vị thu mua một cách minh bạch.
             </p>
 
@@ -278,7 +278,7 @@ export function AboutPage() {
               <button
                 type="button"
                 onClick={scrollToStory}
-                className="h-11 sm:h-12 px-6 sm:px-7 rounded-full bg-[#087F5B] hover:bg-[#063D2C] text-white font-bold text-sm sm:text-base inline-flex items-center gap-2 shadow-lg hover:shadow-emerald-900/50 transition-[background-color,box-shadow,transform] active:scale-[0.98] cursor-pointer"
+                className="h-11 sm:h-12 px-6 sm:px-7 rounded-full bg-[#087F5B] hover:bg-[#063D2C] text-white font-semibold text-sm sm:text-[15px] inline-flex items-center gap-2 shadow-lg hover:shadow-emerald-900/50 transition-[background-color,box-shadow,transform] active:scale-[0.98] cursor-pointer"
               >
                 <span>Tìm hiểu câu chuyện</span>
                 <ArrowDown className="w-4 h-4 stroke-[2.4]" aria-hidden="true" />
@@ -287,7 +287,7 @@ export function AboutPage() {
               <button
                 type="button"
                 onClick={scrollToContact}
-                className="h-11 sm:h-12 px-6 sm:px-7 rounded-full bg-emerald-950/55 hover:bg-emerald-950/75 text-white font-bold text-sm sm:text-base border border-white/50 hover:border-white inline-flex items-center gap-2 transition-[background-color,border-color,transform] active:scale-[0.98] cursor-pointer"
+                className="h-11 sm:h-12 px-6 sm:px-7 rounded-full bg-emerald-950/55 hover:bg-emerald-950/75 text-white font-semibold text-sm sm:text-[15px] border border-white/50 hover:border-white inline-flex items-center gap-2 transition-[background-color,border-color,transform] active:scale-[0.98] cursor-pointer"
               >
                 <span>Xem thông tin tiếp nhận</span>
               </button>
@@ -302,7 +302,7 @@ export function AboutPage() {
           <div className="w-5 h-8 sm:w-6 sm:h-9 rounded-full border-2 border-white/70 flex items-start justify-center p-1 shadow-xs">
             <span className="w-1 h-2 rounded-full bg-[#B4E878]" />
           </div>
-          <span className="text-xs sm:text-sm font-semibold tracking-wide drop-shadow-xs">
+          <span className="text-xs font-semibold tracking-wide drop-shadow-xs">
             Cuộn để tìm hiểu tiếp
           </span>
           <ArrowDown className="w-3.5 h-3.5 text-white/80 -mt-0.5" />
@@ -351,7 +351,7 @@ export function AboutPage() {
             className="inline-flex items-center justify-center gap-3 sm:gap-4"
           >
             <span className="h-px w-8 sm:w-12 bg-[#087F5B]/35" aria-hidden="true" />
-            <span className="text-sm sm:text-[15px] lg:text-base font-black uppercase tracking-wider text-[#087F5B]">
+            <span className="text-xs font-bold uppercase tracking-[0.08em] text-[#087F5B]">
               CÂU CHUYỆN KHỞI ĐẦU
             </span>
             <span className="h-px w-8 sm:w-12 bg-[#087F5B]/35" aria-hidden="true" />
@@ -362,7 +362,7 @@ export function AboutPage() {
             data-aos="fade-up"
             data-aos-duration="800"
             data-aos-delay="120"
-            className="mt-5 sm:mt-6 font-heading font-black text-3xl sm:text-4xl md:text-5xl lg:text-[3.25rem] text-[#063D2C] tracking-tight leading-[1.15] text-balance"
+            className="mt-4 sm:mt-5 font-heading font-extrabold text-[26px] sm:text-3xl lg:text-[34px] xl:text-[36px] text-[#063D2C] tracking-tight leading-[1.2] text-balance"
           >
             Câu chuyện từ{' '}
             <span className="text-[#087F5B]">vườn cây ăn trái Nam Bộ</span>
@@ -373,9 +373,9 @@ export function AboutPage() {
             data-aos="fade-up"
             data-aos-duration="850"
             data-aos-delay="240"
-            className="mt-6 sm:mt-8 max-w-2xl mx-auto space-y-5"
+            className="mt-5 sm:mt-7 max-w-2xl mx-auto space-y-5"
           >
-            <p className="text-base sm:text-lg md:text-xl text-stone-800 leading-[1.85] font-normal text-pretty">
+            <p className="text-sm sm:text-[15.5px] md:text-base text-stone-700 leading-[1.8] font-normal text-pretty">
               Tại các vùng cây ăn trái Nam Bộ, mỗi vụ mùa gắn liền với diện tích thửa vườn, giống cây, thời điểm xử lý ra hoa và kỳ thu hoạch dự kiến. Khi những thông tin này chỉ lưu rải rác trong sổ tay hoặc trí nhớ, nhà vườn thường mất nhiều thời gian để tổng hợp lại diện tích đang canh tác hay ước tính sản lượng sắp cắt trái.
               <br /><br />
               Đến gần kỳ thu hoạch, việc chia sẻ thông tin lô hàng với đơn vị thu mua hoặc tìm thêm đầu mối tiêu thụ mới cũng gặp hạn chế nếu thiếu dữ liệu sản xuất được chuẩn bị sẵn. Ngược lại, các đối tác thu mua cũng cần nguồn thông tin rõ ràng, có nguồn gốc khai báo và thời điểm cập nhật cụ thể để chủ động lên kế hoạch hợp tác.
@@ -383,7 +383,7 @@ export function AboutPage() {
               MEKAGREEN bắt đầu từ nhu cầu thiết thực đó: hỗ trợ nhà vườn quản lý thông tin vùng trồng có hệ thống, từng bước chuẩn bị dữ liệu mùa vụ để phục vụ kết nối nguồn cung nông sản về sau.
             </p>
 
-            <div className="pt-2 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-2 text-sm sm:text-[15.5px] font-bold text-[#063D2C]">
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-2 text-xs sm:text-sm font-semibold text-[#063D2C]">
               <span>Quản lý thông tin vùng trồng</span>
               <span className="w-1.5 h-1.5 rounded-full bg-[#087F5B]" aria-hidden="true" />
               <span>Chuẩn bị nguồn cung thu hoạch</span>
@@ -417,17 +417,17 @@ export function AboutPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-stretch">
             {/* Left Column: Narrative, Heading & Cohesive Value Strip (Text Left ~48%) */}
             <div data-aos="fade-right" data-aos-duration="800" className="lg:col-span-6 space-y-7 order-1 flex flex-col justify-between">
-              <div className="space-y-4">
-                <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-emerald-100/90 border border-emerald-300/60 text-[#087F5B] text-sm sm:text-[15px] lg:text-base font-black tracking-wider uppercase shadow-xs">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#087F5B]" aria-hidden="true" />
+              <div className="space-y-3.5">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-100/90 border border-emerald-300/60 text-[#087F5B] text-xs font-bold tracking-[0.08em] uppercase shadow-xs">
+                  <span className="w-2 h-2 rounded-full bg-[#087F5B]" aria-hidden="true" />
                   <span>VỀ MEKAGREEN</span>
                 </div>
-                <h2 className="font-heading font-black text-3xl sm:text-4xl lg:text-5xl text-[#063D2C] tracking-tight leading-[1.12]">
+                <h2 className="font-heading font-extrabold text-[26px] sm:text-3xl lg:text-[34px] xl:text-[36px] text-[#063D2C] tracking-tight leading-[1.2]">
                   Bắt đầu từ việc <span className="text-[#087F5B]">quản lý vùng trồng</span>
                 </h2>
               </div>
 
-              <p className="text-base sm:text-lg text-stone-800 leading-[1.8] font-normal max-w-xl">
+              <p className="text-sm sm:text-[15.5px] text-stone-700 leading-[1.75] font-normal max-w-xl">
                 MEKAGREEN hỗ trợ lưu trữ hồ sơ nông hộ và thông tin các thửa vườn canh tác. Người làm vườn có thể khai báo diện tích (ha hoặc m²), địa chỉ hành chính, mã tự quản lý nội bộ, mã số vùng trồng chính thức (nếu có) và tiêu chuẩn canh tác tự kê khai.
                 <br /><br />
                 Hệ thống áp dụng nguyên tắc không công khai tọa độ GPS chi tiết trên bản đồ mở nhằm bảo vệ quyền riêng tư của nhà nông, đồng thời phát triển lộ trình theo dõi mùa vụ và kết nối nguồn cung nông sản với đơn vị thu mua.
@@ -437,32 +437,32 @@ export function AboutPage() {
               <div className="pt-2">
                 <div className="bg-white/95 border border-emerald-900/15 rounded-2xl shadow-sm hover:shadow-md transition-shadow p-2 sm:p-2.5 flex flex-col sm:flex-row items-stretch divide-y sm:divide-y-0 sm:divide-x divide-emerald-950/10">
                   <div className="p-3 sm:px-4 sm:py-3 flex items-center gap-3.5 flex-1">
-                    <div className="w-11 h-11 rounded-xl bg-emerald-100/90 text-[#087F5B] flex items-center justify-center shrink-0 shadow-xs">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-100/90 text-[#087F5B] flex items-center justify-center shrink-0 shadow-xs">
                       <Share2 className="w-5 h-5 stroke-[2.2]" aria-hidden="true" />
                     </div>
                     <div>
-                      <div className="text-[13px] sm:text-sm font-black text-[#087F5B] uppercase tracking-wider">Hồ sơ nông hộ</div>
-                      <div className="text-[15px] sm:text-base font-black text-[#063D2C] leading-snug">Quản lý sản xuất</div>
+                      <div className="text-[11px] sm:text-xs font-bold text-[#087F5B] uppercase tracking-wider">Hồ sơ nông hộ</div>
+                      <div className="text-sm font-bold text-[#063D2C] leading-snug">Quản lý sản xuất</div>
                     </div>
                   </div>
 
                   <div className="p-3 sm:px-4 sm:py-3 flex items-center gap-3.5 flex-1">
-                    <div className="w-11 h-11 rounded-xl bg-emerald-100/90 text-[#087F5B] flex items-center justify-center shrink-0 shadow-xs">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-100/90 text-[#087F5B] flex items-center justify-center shrink-0 shadow-xs">
                       <Layers className="w-5 h-5 stroke-[2.2]" aria-hidden="true" />
                     </div>
                     <div>
-                      <div className="text-[13px] sm:text-sm font-black text-[#087F5B] uppercase tracking-wider">Vùng sản xuất</div>
-                      <div className="text-[15px] sm:text-base font-black text-[#063D2C] leading-snug">Khai báo diện tích</div>
+                      <div className="text-[11px] sm:text-xs font-bold text-[#087F5B] uppercase tracking-wider">Vùng sản xuất</div>
+                      <div className="text-sm font-bold text-[#063D2C] leading-snug">Khai báo diện tích</div>
                     </div>
                   </div>
 
                   <div className="p-3 sm:px-4 sm:py-3 flex items-center gap-3.5 flex-1">
-                    <div className="w-11 h-11 rounded-xl bg-emerald-100/90 text-[#087F5B] flex items-center justify-center shrink-0 shadow-xs">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-100/90 text-[#087F5B] flex items-center justify-center shrink-0 shadow-xs">
                       <Calendar className="w-5 h-5 stroke-[2.2]" aria-hidden="true" />
                     </div>
                     <div>
-                      <div className="text-[13px] sm:text-sm font-black text-[#087F5B] uppercase tracking-wider">Vị trí địa lý</div>
-                      <div className="text-[15px] sm:text-base font-black text-[#063D2C] leading-snug">Bảo vệ tọa độ riêng tư</div>
+                      <div className="text-[11px] sm:text-xs font-bold text-[#087F5B] uppercase tracking-wider">Vị trí địa lý</div>
+                      <div className="text-sm font-bold text-[#063D2C] leading-snug">Bảo vệ tọa độ riêng tư</div>
                     </div>
                   </div>
                 </div>
@@ -482,9 +482,9 @@ export function AboutPage() {
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none" />
                   {/* Floating Context Story Tag */}
-                  <div className="absolute bottom-4 left-4 right-4 sm:right-auto bg-white px-4 py-2.5 rounded-2xl shadow-lg border border-emerald-900/10 flex items-center gap-3">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                    <span className="text-sm sm:text-[14.5px] font-black text-[#063D2C]">
+                  <div className="absolute bottom-4 left-4 right-4 sm:right-auto bg-white px-4 py-2 rounded-2xl shadow-lg border border-emerald-900/10 flex items-center gap-2.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                    <span className="text-xs sm:text-[13px] font-bold text-[#063D2C]">
                       Vườn cây ăn trái Nam Bộ — Quản lý thông tin vùng trồng
                     </span>
                   </div>
@@ -516,9 +516,9 @@ export function AboutPage() {
               data-aos-duration="800"
               className="lg:col-span-5 space-y-5 text-left"
             >
-              <h2 className="font-heading font-black text-3xl sm:text-4xl md:text-5xl lg:text-[44px] xl:text-[50px] text-[#FDFCF7] tracking-tight leading-[1.15]">
+              <h2 className="font-heading font-extrabold text-[26px] sm:text-3xl lg:text-[34px] xl:text-[38px] text-[#FDFCF7] tracking-tight leading-[1.18]">
                 <span>Sứ mệnh gìn giữ,</span>
-                <span className="block text-[#B4E878] mt-1 sm:mt-2">
+                <span className="block text-[#B4E878] mt-1 sm:mt-1.5">
                   tầm nhìn vươn xa
                 </span>
               </h2>
@@ -529,7 +529,7 @@ export function AboutPage() {
                 aria-hidden="true"
               />
 
-              <p className="text-base sm:text-lg text-emerald-50/95 leading-[1.7] font-normal max-w-xl text-pretty">
+              <p className="text-sm sm:text-[15.5px] text-emerald-50/95 leading-[1.7] font-normal max-w-xl text-pretty">
                 Mỗi mùa vụ đều có những thông tin và kinh nghiệm cần được lưu lại. MEKAGREEN bắt đầu từ việc giúp nhà vườn quản lý thông tin vùng trồng, tạo nền tảng để phát triển các công cụ theo dõi mùa vụ và chuẩn bị cho kế hoạch đầu ra.
               </p>
             </div>
@@ -548,10 +548,10 @@ export function AboutPage() {
                 </div>
                 <div className="w-px self-stretch bg-emerald-500/30 shrink-0" aria-hidden="true" />
                 <div className="space-y-1.5 flex-1 min-w-0 text-left">
-                  <h3 className="font-heading font-black text-xl sm:text-2xl text-white tracking-tight">
+                  <h3 className="font-heading font-extrabold text-lg sm:text-xl text-white tracking-tight">
                     Sứ mệnh
                   </h3>
-                  <p className="text-emerald-50 text-base sm:text-[16.5px] leading-relaxed font-normal">
+                  <p className="text-emerald-50/95 text-sm sm:text-[15px] leading-relaxed font-normal">
                     Hỗ trợ nhà vườn Nam Bộ quản lý thông tin vùng sản xuất và tạo nền tảng kết nối nguồn cung nông sản với đối tác thu mua.
                   </p>
                 </div>
@@ -564,10 +564,10 @@ export function AboutPage() {
                 </div>
                 <div className="w-px self-stretch bg-emerald-500/30 shrink-0" aria-hidden="true" />
                 <div className="space-y-1.5 flex-1 min-w-0 text-left">
-                  <h3 className="font-heading font-black text-xl sm:text-2xl text-white tracking-tight">
+                  <h3 className="font-heading font-extrabold text-lg sm:text-xl text-white tracking-tight">
                     Tầm nhìn
                   </h3>
-                  <p className="text-emerald-50 text-base sm:text-[16.5px] leading-relaxed font-normal">
+                  <p className="text-emerald-50/95 text-sm sm:text-[15px] leading-relaxed font-normal">
                     Hướng tới một hệ sinh thái nông nghiệp số nơi thông tin sản xuất và nhu cầu tiêu thụ được kết nối minh bạch, thuận tiện.
                   </p>
                 </div>
@@ -580,7 +580,7 @@ export function AboutPage() {
                 </div>
                 <div className="w-px self-stretch bg-emerald-500/30 shrink-0" aria-hidden="true" />
                 <div className="space-y-2 flex-1 min-w-0 text-left">
-                  <h3 className="font-heading font-black text-xl sm:text-2xl text-white tracking-tight">
+                  <h3 className="font-heading font-extrabold text-lg sm:text-xl text-white tracking-tight">
                     Giá trị cốt lõi
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 sm:gap-x-6 gap-y-2 pt-0.5">
@@ -592,7 +592,7 @@ export function AboutPage() {
                     ].map((val) => (
                       <div key={val} className="flex items-center gap-2.5">
                         <span className="w-2 h-2 rounded-full bg-[#B4E878] shrink-0" aria-hidden="true" />
-                        <span className="text-white font-bold text-base sm:text-[16.5px] leading-snug">
+                        <span className="text-white font-semibold text-sm sm:text-[15px] leading-snug">
                           {val}
                         </span>
                       </div>
@@ -627,9 +627,9 @@ export function AboutPage() {
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none" />
                   {/* Floating Context Story Tag */}
-                  <div className="absolute bottom-4 left-4 right-4 sm:right-auto bg-white px-4 py-2.5 rounded-2xl shadow-lg border border-emerald-900/10 flex items-center gap-3">
-                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-                    <span className="text-sm sm:text-[14.5px] font-black text-[#063D2C]">
+                  <div className="absolute bottom-4 left-4 right-4 sm:right-auto bg-white px-4 py-2 rounded-2xl shadow-lg border border-emerald-900/10 flex items-center gap-2.5">
+                    <span className="w-2 h-2 rounded-full bg-rose-500" />
+                    <span className="text-xs sm:text-[13px] font-bold text-[#063D2C]">
                       Vườn cây ăn trái Nam Bộ — Theo dõi quá trình sản xuất
                     </span>
                   </div>
@@ -639,12 +639,12 @@ export function AboutPage() {
 
             {/* Right: 4 Narrative Editorial Story Rows (Text Right ~50%) */}
             <div data-aos="fade-left" data-aos-duration="800" data-aos-delay="80" className="lg:col-span-6 space-y-6 order-1 lg:order-2 flex flex-col justify-between">
-              <div className="space-y-4">
-                <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-amber-100/90 border border-amber-300/70 text-amber-900 text-sm sm:text-[15px] lg:text-base font-black tracking-wider uppercase shadow-xs">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-600" aria-hidden="true" />
+              <div className="space-y-3.5">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-100/90 border border-amber-300/70 text-amber-900 text-xs font-bold tracking-[0.08em] uppercase shadow-xs">
+                  <span className="w-2 h-2 rounded-full bg-amber-600" aria-hidden="true" />
                   <span>BỐI CẢNH THỰC TẾ</span>
                 </div>
-                <h2 className="font-heading font-black text-3xl sm:text-4xl lg:text-[3.05rem] text-[#063D2C] tracking-tight leading-[1.14]">
+                <h2 className="font-heading font-extrabold text-[26px] sm:text-3xl lg:text-[34px] xl:text-[36px] text-[#063D2C] tracking-tight leading-[1.2]">
                   Những trăn trở từ vùng trồng đến đầu ra
                 </h2>
               </div>
@@ -652,14 +652,14 @@ export function AboutPage() {
               <div className="space-y-5 pt-1">
                 {/* 1. Thông tin diện tích và mùa vụ chưa được tập hợp rõ ràng */}
                 <div className="flex items-start gap-4 sm:gap-5 pb-5 border-b border-emerald-900/10">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-100/90 border border-emerald-200/80 text-[#087F5B] flex items-center justify-center shrink-0 shadow-sm mt-0.5">
+                  <div className="w-11 h-11 rounded-2xl bg-emerald-100/90 border border-emerald-200/80 text-[#087F5B] flex items-center justify-center shrink-0 shadow-sm mt-0.5">
                     <Layers className="w-5 h-5 stroke-[2.2]" aria-hidden="true" />
                   </div>
-                  <div className="space-y-1.5">
-                    <h3 className="font-heading font-black text-lg sm:text-xl text-[#063D2C] leading-snug">
+                  <div className="space-y-1">
+                    <h3 className="font-heading font-bold text-base sm:text-[17px] text-[#063D2C] leading-snug">
                       Thông tin diện tích và mùa vụ chưa được tập hợp rõ ràng
                     </h3>
-                    <p className="text-base text-stone-800 leading-relaxed font-normal">
+                    <p className="text-sm sm:text-[15px] text-stone-700 leading-relaxed font-normal">
                       Diện tích từng thửa vườn, cơ cấu cây trồng và lịch thời vụ thường nằm rải rác, khiến việc đối chiếu và quản lý tổng thể nông hộ tốn nhiều công sức.
                     </p>
                   </div>
@@ -667,14 +667,14 @@ export function AboutPage() {
 
                 {/* 2. Thông tin về sản lượng và thời gian thu hoạch khó chia sẻ hiệu quả */}
                 <div className="flex items-start gap-4 sm:gap-5 pb-5 border-b border-emerald-900/10">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-100/90 border border-emerald-200/80 text-[#087F5B] flex items-center justify-center shrink-0 shadow-sm mt-0.5">
+                  <div className="w-11 h-11 rounded-2xl bg-emerald-100/90 border border-emerald-200/80 text-[#087F5B] flex items-center justify-center shrink-0 shadow-sm mt-0.5">
                     <Calendar className="w-5 h-5 stroke-[2.2]" aria-hidden="true" />
                   </div>
-                  <div className="space-y-1.5">
-                    <h3 className="font-heading font-black text-lg sm:text-xl text-[#063D2C] leading-snug">
+                  <div className="space-y-1">
+                    <h3 className="font-heading font-bold text-base sm:text-[17px] text-[#063D2C] leading-snug">
                       Thông tin về sản lượng và thời gian thu hoạch khó chia sẻ hiệu quả
                     </h3>
-                    <p className="text-base text-stone-800 leading-relaxed font-normal">
+                    <p className="text-sm sm:text-[15px] text-stone-700 leading-relaxed font-normal">
                       Khi thiếu hồ sơ mùa vụ chuẩn bị trước, việc thông báo sản lượng dự kiến và khung thời gian cắt trái cho đối tác thu mua thường bị động.
                     </p>
                   </div>
@@ -682,14 +682,14 @@ export function AboutPage() {
 
                 {/* 3. Nhà vườn cần thêm cơ hội tiếp cận đơn vị thu mua */}
                 <div className="flex items-start gap-4 sm:gap-5 pb-5 border-b border-emerald-900/10">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-100/90 border border-emerald-200/80 text-[#087F5B] flex items-center justify-center shrink-0 shadow-sm mt-0.5">
+                  <div className="w-11 h-11 rounded-2xl bg-emerald-100/90 border border-emerald-200/80 text-[#087F5B] flex items-center justify-center shrink-0 shadow-sm mt-0.5">
                     <Share2 className="w-5 h-5 stroke-[2.2]" aria-hidden="true" />
                   </div>
-                  <div className="space-y-1.5">
-                    <h3 className="font-heading font-black text-lg sm:text-xl text-[#063D2C] leading-snug">
+                  <div className="space-y-1">
+                    <h3 className="font-heading font-bold text-base sm:text-[17px] text-[#063D2C] leading-snug">
                       Nhà vườn cần thêm cơ hội tiếp cận đơn vị thu mua
                     </h3>
-                    <p className="text-base text-stone-800 leading-relaxed font-normal">
+                    <p className="text-sm sm:text-[15px] text-stone-700 leading-relaxed font-normal">
                       Bên cạnh các mối tiêu thụ quen thuộc, người trồng mong muốn có thêm kênh giới thiệu nguồn nông sản dự kiến thu hoạch tới các đơn vị thu mua phù hợp.
                     </p>
                   </div>
@@ -697,14 +697,14 @@ export function AboutPage() {
 
                 {/* 4. Đối tác cần thông tin nguồn nông sản rõ ràng */}
                 <div className="flex items-start gap-4 sm:gap-5">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-100/90 border border-emerald-200/80 text-[#087F5B] flex items-center justify-center shrink-0 shadow-sm mt-0.5">
+                  <div className="w-11 h-11 rounded-2xl bg-emerald-100/90 border border-emerald-200/80 text-[#087F5B] flex items-center justify-center shrink-0 shadow-sm mt-0.5">
                     <ShieldCheck className="w-5 h-5 stroke-[2.2]" aria-hidden="true" />
                   </div>
-                  <div className="space-y-1.5">
-                    <h3 className="font-heading font-black text-lg sm:text-xl text-[#063D2C] leading-snug">
+                  <div className="space-y-1">
+                    <h3 className="font-heading font-bold text-base sm:text-[17px] text-[#063D2C] leading-snug">
                       Đối tác cần thông tin nguồn nông sản rõ ràng
                     </h3>
-                    <p className="text-base text-stone-800 leading-relaxed font-normal">
+                    <p className="text-sm sm:text-[15px] text-stone-700 leading-relaxed font-normal">
                       Đơn vị thu mua cần dữ liệu có nguồn gốc vùng trồng tự khai báo, quy mô sản xuất và thời điểm cập nhật cụ thể để đánh giá mức độ phù hợp trước khi liên hệ.
                     </p>
                   </div>
@@ -735,14 +735,14 @@ export function AboutPage() {
         <div className="max-w-7xl xl:max-w-[1360px] 2xl:max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 space-y-12 sm:space-y-14 relative z-10">
           {/* Header */}
           <div data-aos="fade-up" data-aos-duration="750" className="space-y-3 text-center max-w-2xl mx-auto">
-            <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-emerald-100/90 border border-emerald-300/70 text-[#087F5B] text-sm sm:text-[15px] lg:text-base font-black tracking-wider uppercase shadow-xs">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#087F5B]" aria-hidden="true" />
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-100/90 border border-emerald-300/70 text-[#087F5B] text-xs font-bold tracking-[0.08em] uppercase shadow-xs">
+              <span className="w-2 h-2 rounded-full bg-[#087F5B]" aria-hidden="true" />
               <span>LỘ TRÌNH PHÁT TRIỂN</span>
             </div>
-            <h2 className="font-heading font-black text-3xl sm:text-4xl lg:text-[2.85rem] text-[#063D2C] tracking-tight">
+            <h2 className="font-heading font-extrabold text-[26px] sm:text-3xl lg:text-[34px] xl:text-[36px] text-[#063D2C] tracking-tight leading-[1.2]">
               Từ quản lý canh tác đến kết nối đầu ra
             </h2>
-            <p className="text-base sm:text-lg text-stone-800 leading-relaxed max-w-xl mx-auto font-normal">
+            <p className="text-sm sm:text-[15px] text-stone-700 leading-relaxed max-w-xl mx-auto font-normal">
               Các giai đoạn phát triển kỹ thuật được sắp xếp theo thứ tự ưu tiên, tập trung hoàn thiện nền tảng dữ liệu cơ sở trước khi thử nghiệm các tính năng nâng cao.
             </p>
           </div>
@@ -763,22 +763,22 @@ export function AboutPage() {
                     <Sprout className="w-6 h-6 stroke-[2.4]" aria-hidden="true" />
                   </div>
                 </div>
-                <div className="bg-white rounded-2xl p-6 xl:p-7 shadow-md hover:shadow-xl border border-emerald-950/10 hover:-translate-y-1.5 transition-[transform,box-shadow] duration-300 w-full flex-1 flex flex-col justify-between text-left relative overflow-hidden group">
+                <div className="bg-white rounded-2xl p-5 xl:p-6 shadow-md hover:shadow-xl border border-emerald-950/10 hover:-translate-y-1.5 transition-[transform,box-shadow] duration-300 w-full flex-1 flex flex-col justify-between text-left relative overflow-hidden group">
                   <div className="absolute top-0 left-0 right-0 h-1.5 bg-emerald-500" />
                   <div className="absolute -top-1 -right-2 text-5xl font-black text-emerald-950/5 select-none pointer-events-none tracking-tighter">
                     01
                   </div>
-                  <div className="space-y-3 relative z-10">
+                  <div className="space-y-2.5 relative z-10">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] sm:text-sm font-black text-emerald-950 uppercase tracking-wider">Giai đoạn 01</span>
-                      <span className="inline-block px-3.5 py-1 rounded-full text-[13px] sm:text-sm font-black bg-emerald-100 text-[#06452F] border border-emerald-300">
+                      <span className="text-[11px] sm:text-xs font-bold text-emerald-950 uppercase tracking-wider">Giai đoạn 01</span>
+                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold bg-emerald-100 text-[#06452F] border border-emerald-300">
                         Đang hoạt động
                       </span>
                     </div>
-                    <h3 className="font-heading font-black text-xl sm:text-[22px] text-[#063D2C] leading-snug">
+                    <h3 className="font-heading font-bold text-base sm:text-lg text-[#063D2C] leading-snug">
                       Quản lý vùng sản xuất
                     </h3>
-                    <p className="text-[15.5px] sm:text-base text-stone-800 leading-relaxed font-normal">
+                    <p className="text-sm text-stone-700 leading-relaxed font-normal">
                       Xây dựng hồ sơ nông hộ, khai báo diện tích vùng trồng, vị trí hành chính và áp dụng nguyên tắc bảo vệ tọa độ riêng tư của nhà vườn.
                     </p>
                   </div>
@@ -792,22 +792,22 @@ export function AboutPage() {
                     <Layers className="w-6 h-6 stroke-[2.4]" aria-hidden="true" />
                   </div>
                 </div>
-                <div className="bg-white rounded-2xl p-6 xl:p-7 shadow-md hover:shadow-xl border border-emerald-950/10 hover:-translate-y-1.5 transition-[transform,box-shadow] duration-300 w-full flex-1 flex flex-col justify-between text-left relative overflow-hidden group">
+                <div className="bg-white rounded-2xl p-5 xl:p-6 shadow-md hover:shadow-xl border border-emerald-950/10 hover:-translate-y-1.5 transition-[transform,box-shadow] duration-300 w-full flex-1 flex flex-col justify-between text-left relative overflow-hidden group">
                   <div className="absolute top-0 left-0 right-0 h-1.5 bg-[#087F5B]" />
                   <div className="absolute -top-1 -right-2 text-5xl font-black text-emerald-950/5 select-none pointer-events-none tracking-tighter">
                     02
                   </div>
-                  <div className="space-y-3 relative z-10">
+                  <div className="space-y-2.5 relative z-10">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] sm:text-sm font-black text-emerald-950 uppercase tracking-wider">Giai đoạn 02</span>
-                      <span className="inline-block px-3.5 py-1 rounded-full text-[13px] sm:text-sm font-black bg-emerald-100 text-[#06452F] border border-emerald-300">
+                      <span className="text-[11px] sm:text-xs font-bold text-emerald-950 uppercase tracking-wider">Giai đoạn 02</span>
+                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold bg-emerald-100 text-[#06452F] border border-emerald-300">
                         Đang hoạt động
                       </span>
                     </div>
-                    <h3 className="font-heading font-black text-xl sm:text-[22px] text-[#063D2C] leading-snug">
+                    <h3 className="font-heading font-bold text-base sm:text-lg text-[#063D2C] leading-snug">
                       Quản lý mùa vụ và thông tin thu hoạch
                     </h3>
-                    <p className="text-[15.5px] sm:text-base text-stone-800 leading-relaxed font-normal">
+                    <p className="text-sm text-stone-700 leading-relaxed font-normal">
                       Lập kế hoạch mùa vụ gắn với từng khu vườn, ghi nhận nhật ký chăm sóc và theo dõi sản lượng, thời gian thu hoạch dự kiến.
                     </p>
                   </div>
@@ -821,22 +821,22 @@ export function AboutPage() {
                     <Flag className="w-6 h-6 stroke-[2.4]" aria-hidden="true" />
                   </div>
                 </div>
-                <div className="bg-white rounded-2xl p-6 xl:p-7 shadow-md hover:shadow-xl border border-emerald-950/10 hover:-translate-y-1.5 transition-[transform,box-shadow] duration-300 w-full flex-1 flex flex-col justify-between text-left relative overflow-hidden group">
+                <div className="bg-white rounded-2xl p-5 xl:p-6 shadow-md hover:shadow-xl border border-emerald-950/10 hover:-translate-y-1.5 transition-[transform,box-shadow] duration-300 w-full flex-1 flex flex-col justify-between text-left relative overflow-hidden group">
                   <div className="absolute top-0 left-0 right-0 h-1.5 bg-[#087F5B]" />
                   <div className="absolute -top-1 -right-2 text-5xl font-black text-emerald-950/5 select-none pointer-events-none tracking-tighter">
                     03
                   </div>
-                  <div className="space-y-3 relative z-10">
+                  <div className="space-y-2.5 relative z-10">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] sm:text-sm font-black text-emerald-950 uppercase tracking-wider">Giai đoạn 03</span>
-                      <span className="inline-block px-3.5 py-1 rounded-full text-[13px] sm:text-sm font-black bg-emerald-100 text-[#06452F] border border-emerald-300">
+                      <span className="text-[11px] sm:text-xs font-bold text-emerald-950 uppercase tracking-wider">Giai đoạn 03</span>
+                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold bg-emerald-100 text-[#06452F] border border-emerald-300">
                         Đang hoạt động
                       </span>
                     </div>
-                    <h3 className="font-heading font-black text-xl sm:text-[22px] text-[#063D2C] leading-snug">
+                    <h3 className="font-heading font-bold text-base sm:text-lg text-[#063D2C] leading-snug">
                       Kết nối nguồn cung nông sản
                     </h3>
-                    <p className="text-[15.5px] sm:text-base text-stone-800 leading-relaxed font-normal">
+                    <p className="text-sm text-stone-700 leading-relaxed font-normal">
                       Nhà vườn đăng nguồn cung qua kiểm duyệt; đơn vị thu mua tra cứu, gửi đề nghị, xác nhận thỏa thuận hai chiều và mở liên hệ có kiểm soát.
                     </p>
                   </div>
@@ -850,22 +850,22 @@ export function AboutPage() {
                     <TrendingUp className="w-6 h-6 stroke-[2.4]" aria-hidden="true" />
                   </div>
                 </div>
-                <div className="bg-white rounded-2xl p-6 xl:p-7 shadow-md hover:shadow-xl border border-emerald-950/10 hover:-translate-y-1.5 transition-[transform,box-shadow] duration-300 w-full flex-1 flex flex-col justify-between text-left relative overflow-hidden group">
+                <div className="bg-white rounded-2xl p-5 xl:p-6 shadow-md hover:shadow-xl border border-emerald-950/10 hover:-translate-y-1.5 transition-[transform,box-shadow] duration-300 w-full flex-1 flex flex-col justify-between text-left relative overflow-hidden group">
                   <div className="absolute top-0 left-0 right-0 h-1.5 bg-purple-500" />
                   <div className="absolute -top-1 -right-2 text-5xl font-black text-emerald-950/5 select-none pointer-events-none tracking-tighter">
                     04
                   </div>
-                  <div className="space-y-3 relative z-10">
+                  <div className="space-y-2.5 relative z-10">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] sm:text-sm font-black text-emerald-950 uppercase tracking-wider">Giai đoạn 04</span>
-                      <span className="inline-block px-3.5 py-1 rounded-full text-[13px] sm:text-sm font-black bg-purple-100 text-purple-900 border border-purple-300">
+                      <span className="text-[11px] sm:text-xs font-bold text-emerald-950 uppercase tracking-wider">Giai đoạn 04</span>
+                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold bg-purple-100 text-purple-900 border border-purple-300">
                         Đang mở rộng
                       </span>
                     </div>
-                    <h3 className="font-heading font-black text-xl sm:text-[22px] text-[#063D2C] leading-snug">
+                    <h3 className="font-heading font-bold text-base sm:text-lg text-[#063D2C] leading-snug">
                       Hỗ trợ kỹ thuật và công nghệ bổ trợ
                     </h3>
-                    <p className="text-[15.5px] sm:text-base text-stone-800 leading-relaxed font-normal">
+                    <p className="text-sm text-stone-700 leading-relaxed font-normal">
                       Thư viện cây trồng có nguồn thẩm định và trợ lý tham khảo Meka AI đã hoạt động với các cây trọng điểm, tiếp tục mở rộng thêm hồ sơ kỹ thuật cây trồng Nam Bộ.
                     </p>
                   </div>
@@ -884,13 +884,13 @@ export function AboutPage() {
               <div className="absolute -left-12 top-2 w-12 h-12 rounded-full bg-white border-4 border-[#087F5B] flex items-center justify-center shadow-md">
                 <Sprout className="w-5 h-5 text-[#087F5B] stroke-[2.4]" />
               </div>
-              <div className="bg-white rounded-2xl p-5 shadow-sm border border-emerald-950/10 space-y-2.5">
+              <div className="bg-white rounded-2xl p-5 shadow-sm border border-emerald-950/10 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[13px] sm:text-sm font-black text-emerald-950 uppercase">Giai đoạn 01</span>
-                  <span className="px-3 py-0.5 rounded-full text-[13px] sm:text-sm font-black bg-emerald-100 text-[#06452F]">Đang hoạt động</span>
+                  <span className="text-[11px] sm:text-xs font-bold text-emerald-950 uppercase">Giai đoạn 01</span>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold bg-emerald-100 text-[#06452F]">Đang hoạt động</span>
                 </div>
-                <h3 className="font-heading font-black text-lg sm:text-xl text-[#063D2C]">Quản lý vùng sản xuất</h3>
-                <p className="text-base text-stone-800 leading-relaxed font-normal">
+                <h3 className="font-heading font-bold text-base sm:text-lg text-[#063D2C]">Quản lý vùng sản xuất</h3>
+                <p className="text-sm text-stone-700 leading-relaxed font-normal">
                   Xây dựng hồ sơ nông hộ, khai báo diện tích vùng trồng, vị trí hành chính và áp dụng nguyên tắc bảo vệ tọa độ riêng tư của nhà vườn.
                 </p>
               </div>
@@ -901,13 +901,13 @@ export function AboutPage() {
               <div className="absolute -left-12 top-2 w-12 h-12 rounded-full bg-white border-4 border-[#087F5B] flex items-center justify-center shadow-md">
                 <Layers className="w-5 h-5 text-[#087F5B] stroke-[2.4]" />
               </div>
-              <div className="bg-white rounded-2xl p-5 shadow-sm border border-emerald-950/10 space-y-2.5">
+              <div className="bg-white rounded-2xl p-5 shadow-sm border border-emerald-950/10 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[13px] sm:text-sm font-black text-emerald-950 uppercase">Giai đoạn 02</span>
-                  <span className="px-3 py-0.5 rounded-full text-[13px] sm:text-sm font-black bg-emerald-100 text-[#06452F]">Đang hoạt động</span>
+                  <span className="text-[11px] sm:text-xs font-bold text-emerald-950 uppercase">Giai đoạn 02</span>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold bg-emerald-100 text-[#06452F]">Đang hoạt động</span>
                 </div>
-                <h3 className="font-heading font-black text-lg sm:text-xl text-[#063D2C]">Quản lý mùa vụ và thông tin thu hoạch</h3>
-                <p className="text-base text-stone-800 leading-relaxed font-normal">
+                <h3 className="font-heading font-bold text-base sm:text-lg text-[#063D2C]">Quản lý mùa vụ và thông tin thu hoạch</h3>
+                <p className="text-sm text-stone-700 leading-relaxed font-normal">
                   Lập kế hoạch mùa vụ gắn với từng khu vườn, ghi nhận nhật ký chăm sóc và theo dõi sản lượng, thời gian thu hoạch dự kiến.
                 </p>
               </div>
@@ -918,13 +918,13 @@ export function AboutPage() {
               <div className="absolute -left-12 top-2 w-12 h-12 rounded-full bg-white border-4 border-[#087F5B] flex items-center justify-center shadow-md">
                 <Flag className="w-5 h-5 text-[#087F5B] stroke-[2.4]" />
               </div>
-              <div className="bg-white rounded-2xl p-5 shadow-sm border border-emerald-950/10 space-y-2.5">
+              <div className="bg-white rounded-2xl p-5 shadow-sm border border-emerald-950/10 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[13px] sm:text-sm font-black text-emerald-950 uppercase">Giai đoạn 03</span>
-                  <span className="px-3 py-0.5 rounded-full text-[13px] sm:text-sm font-black bg-emerald-100 text-[#06452F]">Đang hoạt động</span>
+                  <span className="text-[11px] sm:text-xs font-bold text-emerald-950 uppercase">Giai đoạn 03</span>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold bg-emerald-100 text-[#06452F]">Đang hoạt động</span>
                 </div>
-                <h3 className="font-heading font-black text-lg sm:text-xl text-[#063D2C]">Kết nối nguồn cung nông sản</h3>
-                <p className="text-base text-stone-800 leading-relaxed font-normal">
+                <h3 className="font-heading font-bold text-base sm:text-lg text-[#063D2C]">Kết nối nguồn cung nông sản</h3>
+                <p className="text-sm text-stone-700 leading-relaxed font-normal">
                   Nhà vườn đăng nguồn cung qua kiểm duyệt; đơn vị thu mua tra cứu, gửi đề nghị, xác nhận thỏa thuận hai chiều và mở liên hệ có kiểm soát.
                 </p>
               </div>
@@ -935,13 +935,13 @@ export function AboutPage() {
               <div className="absolute -left-12 top-2 w-12 h-12 rounded-full bg-white border-4 border-[#087F5B] flex items-center justify-center shadow-md">
                 <TrendingUp className="w-5 h-5 text-[#087F5B] stroke-[2.4]" />
               </div>
-              <div className="bg-white rounded-2xl p-5 shadow-sm border border-emerald-950/10 space-y-2.5">
+              <div className="bg-white rounded-2xl p-5 shadow-sm border border-emerald-950/10 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[13px] sm:text-sm font-black text-emerald-950 uppercase">Giai đoạn 04</span>
-                  <span className="px-3 py-0.5 rounded-full text-[13px] sm:text-sm font-black bg-purple-100 text-purple-900">Đang mở rộng</span>
+                  <span className="text-[11px] sm:text-xs font-bold text-emerald-950 uppercase">Giai đoạn 04</span>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold bg-purple-100 text-purple-900">Đang mở rộng</span>
                 </div>
-                <h3 className="font-heading font-black text-lg sm:text-xl text-[#063D2C]">Hỗ trợ kỹ thuật và công nghệ bổ trợ</h3>
-                <p className="text-base text-stone-800 leading-relaxed font-normal">
+                <h3 className="font-heading font-bold text-base sm:text-lg text-[#063D2C]">Hỗ trợ kỹ thuật và công nghệ bổ trợ</h3>
+                <p className="text-sm text-stone-700 leading-relaxed font-normal">
                   Thư viện cây trồng có nguồn thẩm định và trợ lý tham khảo Meka AI đã hoạt động với các cây trọng điểm, tiếp tục mở rộng thêm hồ sơ kỹ thuật cây trồng Nam Bộ.
                 </p>
               </div>
@@ -980,14 +980,14 @@ export function AboutPage() {
         <div className="max-w-7xl xl:max-w-[1360px] 2xl:max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 space-y-12 sm:space-y-16 relative z-10">
           {/* Header */}
           <div data-aos="fade-up" data-aos-duration="750" className="space-y-3 text-center max-w-3xl mx-auto">
-            <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#B4E878]/15 border border-[#B4E878]/30 text-[#B4E878] text-sm sm:text-[15px] lg:text-base font-black tracking-wider uppercase shadow-xs">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#B4E878]" aria-hidden="true" />
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#B4E878]/15 border border-[#B4E878]/30 text-[#B4E878] text-xs font-bold tracking-[0.08em] uppercase shadow-xs">
+              <span className="w-2 h-2 rounded-full bg-[#B4E878]" aria-hidden="true" />
               <span>CÁC ĐỐI TƯỢNG LIÊN QUAN</span>
             </div>
-            <h2 className="font-heading font-black text-3xl sm:text-4xl lg:text-[2.85rem] text-white tracking-tight leading-tight">
+            <h2 className="font-heading font-extrabold text-[26px] sm:text-3xl lg:text-[34px] xl:text-[36px] text-white tracking-tight leading-[1.2]">
               Từ khu vườn đến thị trường
             </h2>
-            <p className="text-base sm:text-lg text-emerald-50 leading-relaxed max-w-2xl mx-auto font-normal">
+            <p className="text-sm sm:text-[15px] text-emerald-50/95 leading-relaxed max-w-2xl mx-auto font-normal">
               MEKAGREEN xác định rõ đối tượng trung tâm là người trực tiếp sản xuất, đồng thời định hướng liên kết với các mắt xích liên quan trong chuỗi nông sản.
             </p>
           </div>
@@ -1006,29 +1006,29 @@ export function AboutPage() {
                       decoding="async"
                       className="w-full h-full object-cover group-hover:scale-108 transition-transform duration-700 ease-out"
                     />
-                    <div className="absolute top-3.5 left-3.5 bg-[#042417]/95 text-white px-3.5 py-1.5 rounded-full text-[13px] sm:text-sm font-black flex items-center gap-2 border border-white/30 shadow-sm">
+                    <div className="absolute top-3.5 left-3.5 bg-[#042417]/95 text-white px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold flex items-center gap-2 border border-white/30 shadow-sm">
                       <span className="w-2 h-2 rounded-full bg-[#B4E878]" />
                       <span>Chủ thể canh tác</span>
                     </div>
                   </div>
-                  <div className="p-7 lg:p-8 space-y-4">
-                    <div className="flex items-center gap-3.5 text-[#087F5B]">
-                      <div className="w-11 h-11 rounded-xl bg-emerald-100 text-[#087F5B] flex items-center justify-center shrink-0">
+                  <div className="p-6 lg:p-7 space-y-3.5">
+                    <div className="flex items-center gap-3 text-[#087F5B]">
+                      <div className="w-10 h-10 rounded-xl bg-emerald-100 text-[#087F5B] flex items-center justify-center shrink-0">
                         <Sprout className="w-5 h-5 stroke-[2.4]" aria-hidden="true" />
                       </div>
-                      <h3 className="font-heading font-black text-xl sm:text-[23px] text-[#063D2C] leading-snug">
+                      <h3 className="font-heading font-extrabold text-lg sm:text-xl text-[#063D2C] leading-snug">
                         Nông dân / Hợp tác xã
                       </h3>
                     </div>
-                    <p className="text-base text-stone-800 leading-relaxed font-normal">
+                    <p className="text-sm sm:text-[15px] text-stone-700 leading-relaxed font-normal">
                       Người trực tiếp quản lý thông tin nông hộ, khai báo diện tích vùng trồng, theo dõi mùa vụ và chủ động chuẩn bị thông tin nguồn cung nông sản dự kiến thu hoạch.
                     </p>
                   </div>
                 </div>
-                <div className="p-7 lg:p-8 pt-0">
+                <div className="p-6 lg:p-7 pt-0">
                   <Link
                     to="/farming-solutions"
-                    className="w-full inline-flex items-center justify-between px-5 py-3.5 rounded-xl bg-emerald-50 hover:bg-[#087F5B] text-[#087F5B] hover:text-white font-black text-sm sm:text-base transition-[background-color,color,border-color] duration-300 group/btn border border-emerald-200/80 hover:border-transparent shadow-xs"
+                    className="w-full inline-flex items-center justify-between px-4 py-3 rounded-xl bg-emerald-50 hover:bg-[#087F5B] text-[#087F5B] hover:text-white font-bold text-sm transition-[background-color,color,border-color] duration-300 group/btn border border-emerald-200/80 hover:border-transparent shadow-xs"
                   >
                     <span>Xem Giải pháp canh tác</span>
                     <span className="group-hover/btn:translate-x-1 transition-transform" aria-hidden="true">→</span>
@@ -1049,29 +1049,29 @@ export function AboutPage() {
                       decoding="async"
                       className="w-full h-full object-cover group-hover:scale-108 transition-transform duration-700 ease-out"
                     />
-                    <div className="absolute top-3.5 left-3.5 bg-[#042417]/95 text-white px-3.5 py-1.5 rounded-full text-[13px] sm:text-sm font-black flex items-center gap-2 border border-white/30 shadow-sm">
+                    <div className="absolute top-3.5 left-3.5 bg-[#042417]/95 text-white px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold flex items-center gap-2 border border-white/30 shadow-sm">
                       <span className="w-2 h-2 rounded-full bg-[#B4E878]" />
                       <span>Định hướng kết nối</span>
                     </div>
                   </div>
-                  <div className="p-7 lg:p-8 space-y-4">
-                    <div className="flex items-center gap-3.5 text-[#087F5B]">
-                      <div className="w-11 h-11 rounded-xl bg-emerald-100 text-[#087F5B] flex items-center justify-center shrink-0">
+                  <div className="p-6 lg:p-7 space-y-3.5">
+                    <div className="flex items-center gap-3 text-[#087F5B]">
+                      <div className="w-10 h-10 rounded-xl bg-emerald-100 text-[#087F5B] flex items-center justify-center shrink-0">
                         <ShoppingCart className="w-5 h-5 stroke-[2.4]" aria-hidden="true" />
                       </div>
-                      <h3 className="font-heading font-black text-xl sm:text-[23px] text-[#063D2C] leading-snug">
+                      <h3 className="font-heading font-extrabold text-lg sm:text-xl text-[#063D2C] leading-snug">
                         Đơn vị thu mua / Đối tác tiêu thụ
                       </h3>
                     </div>
-                    <p className="text-base text-stone-800 leading-relaxed font-normal">
+                    <p className="text-sm sm:text-[15px] text-stone-700 leading-relaxed font-normal">
                       Các doanh nghiệp, thương lái và cơ sở chế biến cần tìm nguồn nông sản theo mùa vụ, tham khảo thông tin vùng trồng tự khai báo và gửi đề nghị hợp tác thu mua.
                     </p>
                   </div>
                 </div>
-                <div className="p-7 lg:p-8 pt-0">
+                <div className="p-6 lg:p-7 pt-0">
                   <Link
                     to="/output-support"
-                    className="w-full inline-flex items-center justify-between px-5 py-3.5 rounded-xl bg-emerald-50 hover:bg-[#087F5B] text-[#087F5B] hover:text-white font-black text-sm sm:text-base transition-[background-color,color,border-color] duration-300 group/btn border border-emerald-200/80 hover:border-transparent shadow-xs"
+                    className="w-full inline-flex items-center justify-between px-4 py-3 rounded-xl bg-emerald-50 hover:bg-[#087F5B] text-[#087F5B] hover:text-white font-bold text-sm transition-[background-color,color,border-color] duration-300 group/btn border border-emerald-200/80 hover:border-transparent shadow-xs"
                   >
                     <span>Tìm hiểu Kết nối đầu ra</span>
                     <span className="group-hover/btn:translate-x-1 transition-transform" aria-hidden="true">→</span>
@@ -1092,30 +1092,30 @@ export function AboutPage() {
                       decoding="async"
                       className="w-full h-full object-cover group-hover:scale-108 transition-transform duration-700 ease-out"
                     />
-                    <div className="absolute top-3.5 left-3.5 bg-[#042417]/95 text-white px-3.5 py-1.5 rounded-full text-[13px] sm:text-sm font-black flex items-center gap-2 border border-white/30 shadow-sm">
+                    <div className="absolute top-3.5 left-3.5 bg-[#042417]/95 text-white px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold flex items-center gap-2 border border-white/30 shadow-sm">
                       <span className="w-2 h-2 rounded-full bg-[#B4E878]" />
                       <span>Định hướng phối hợp</span>
                     </div>
                   </div>
-                  <div className="p-7 lg:p-8 space-y-4">
-                    <div className="flex items-center gap-3.5 text-[#087F5B]">
-                      <div className="w-11 h-11 rounded-xl bg-emerald-100 text-[#087F5B] flex items-center justify-center shrink-0">
+                  <div className="p-6 lg:p-7 space-y-3.5">
+                    <div className="flex items-center gap-3 text-[#087F5B]">
+                      <div className="w-10 h-10 rounded-xl bg-emerald-100 text-[#087F5B] flex items-center justify-center shrink-0">
                         <Users className="w-5 h-5 stroke-[2.4]" aria-hidden="true" />
                       </div>
-                      <h3 className="font-heading font-black text-xl sm:text-[23px] text-[#063D2C] leading-snug">
+                      <h3 className="font-heading font-extrabold text-lg sm:text-xl text-[#063D2C] leading-snug">
                         Đối tác kỹ thuật hỗ trợ nông nghiệp
                       </h3>
                     </div>
-                    <p className="text-base text-stone-800 leading-relaxed font-normal">
+                    <p className="text-sm sm:text-[15px] text-stone-700 leading-relaxed font-normal">
                       Mở rộng cơ hội trao đổi chuyên môn với các kỹ sư nông nghiệp và đơn vị kỹ thuật nhằm chuẩn hóa tài liệu hướng dẫn canh tác cây ăn trái Nam Bộ trên hệ thống.
                     </p>
                   </div>
                 </div>
-                <div className="p-7 lg:p-8 pt-0">
+                <div className="p-6 lg:p-7 pt-0">
                   <button
                     type="button"
                     onClick={scrollToContact}
-                    className="w-full inline-flex items-center justify-between px-5 py-3.5 rounded-xl bg-emerald-50 hover:bg-[#087F5B] text-[#087F5B] hover:text-white font-black text-sm sm:text-base transition-[background-color,color,border-color] duration-300 group/btn border border-emerald-200/80 hover:border-transparent shadow-xs cursor-pointer"
+                    className="w-full inline-flex items-center justify-between px-4 py-3 rounded-xl bg-emerald-50 hover:bg-[#087F5B] text-[#087F5B] hover:text-white font-bold text-sm transition-[background-color,color,border-color] duration-300 group/btn border border-emerald-200/80 hover:border-transparent shadow-xs cursor-pointer"
                   >
                     <span>Xem trạng thái tiếp nhận</span>
                     <span className="group-hover/btn:translate-x-1 transition-transform" aria-hidden="true">→</span>
@@ -1162,16 +1162,16 @@ export function AboutPage() {
         <div className="max-w-7xl xl:max-w-[1360px] 2xl:max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 relative z-20">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
             {/* LEFT COLUMN: Agricultural Story (~50% width on Desktop) */}
-            <div data-aos="fade-right" data-aos-duration="800" className="lg:col-span-6 space-y-6 lg:space-y-7 text-white">
+            <div data-aos="fade-right" data-aos-duration="800" className="lg:col-span-6 space-y-5 lg:space-y-6 text-white">
               {/* Eyebrow Badge */}
-              <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#063D2C]/90 border border-emerald-400/40 text-emerald-300 text-sm sm:text-[15px] lg:text-base font-black uppercase tracking-wider shadow-sm">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#063D2C]/90 border border-emerald-400/40 text-emerald-300 text-xs font-bold uppercase tracking-[0.08em] shadow-sm">
                 <span className="text-emerald-400">🌿</span>
                 <span>LIÊN HỆ &amp; GÓP Ý</span>
               </div>
 
               {/* Heading */}
               <div className="space-y-2">
-                <h2 className="font-heading font-black text-3xl sm:text-4xl lg:text-[2.85rem] text-white tracking-tight leading-[1.15]">
+                <h2 className="font-heading font-extrabold text-[26px] sm:text-3xl lg:text-[34px] xl:text-[36px] text-white tracking-tight leading-[1.2]">
                   Gửi thông tin và <span className="text-[#A3E635]">nhu cầu trao đổi</span>
                 </h2>
                 {/* Organic curved underline accent */}
@@ -1179,7 +1179,7 @@ export function AboutPage() {
               </div>
 
               {/* Natural Short Narrative */}
-              <p className="text-base sm:text-lg text-white/95 leading-relaxed font-normal max-w-xl">
+              <p className="text-sm sm:text-[15.5px] text-white/95 leading-relaxed font-normal max-w-xl">
                 Nhà vườn, hợp tác xã và đơn vị thu mua có thể gửi câu hỏi, góp ý tính năng hoặc nhu cầu trao đổi trực tiếp qua biểu mẫu bên cạnh. Yêu cầu của bạn được lưu trực tiếp vào hệ thống quản trị MEKAGREEN để theo dõi và xử lý.
               </p>
 
@@ -1187,32 +1187,32 @@ export function AboutPage() {
               <div className="pt-2">
                 <div className="grid grid-cols-3 gap-3 sm:gap-4 max-w-xl divide-x divide-white/20">
                   {/* Feature 1: Tiếp nhận trực tuyến */}
-                  <div className="pr-2 sm:pr-4 space-y-2.5">
-                    <div className="w-11 h-11 rounded-full border border-white/40 bg-[#041F14]/70 flex items-center justify-center text-emerald-300 shadow-sm">
+                  <div className="pr-2 sm:pr-4 space-y-2">
+                    <div className="w-10 h-10 rounded-full border border-white/40 bg-[#041F14]/70 flex items-center justify-center text-emerald-300 shadow-sm">
                       <Sprout className="w-5 h-5 stroke-[2.2]" aria-hidden="true" />
                     </div>
                     <div>
-                      <div className="text-sm sm:text-[15.5px] font-black text-white leading-snug">Tiếp nhận trực tuyến</div>
+                      <div className="text-xs sm:text-sm font-bold text-white leading-snug">Tiếp nhận trực tuyến</div>
                     </div>
                   </div>
 
                   {/* Feature 2: Lưu nhận nhanh chóng */}
-                  <div className="px-2 sm:px-4 space-y-2.5">
-                    <div className="w-11 h-11 rounded-full border border-white/40 bg-[#041F14]/70 flex items-center justify-center text-emerald-300 shadow-sm">
+                  <div className="px-2 sm:px-4 space-y-2">
+                    <div className="w-10 h-10 rounded-full border border-white/40 bg-[#041F14]/70 flex items-center justify-center text-emerald-300 shadow-sm">
                       <Handshake className="w-5 h-5 stroke-[2.2]" aria-hidden="true" />
                     </div>
                     <div>
-                      <div className="text-sm sm:text-[15.5px] font-black text-white leading-snug">Lưu nhận nhanh chóng</div>
+                      <div className="text-xs sm:text-sm font-bold text-white leading-snug">Lưu nhận nhanh chóng</div>
                     </div>
                   </div>
 
                   {/* Feature 3: Quản trị viên theo dõi */}
-                  <div className="pl-2 sm:pl-4 space-y-2.5">
-                    <div className="w-11 h-11 rounded-full border border-white/40 bg-[#041F14]/70 flex items-center justify-center text-emerald-300 shadow-sm">
+                  <div className="pl-2 sm:pl-4 space-y-2">
+                    <div className="w-10 h-10 rounded-full border border-white/40 bg-[#041F14]/70 flex items-center justify-center text-emerald-300 shadow-sm">
                       <Wheat className="w-5 h-5 stroke-[2.2]" aria-hidden="true" />
                     </div>
                     <div>
-                      <div className="text-sm sm:text-[15.5px] font-black text-white leading-snug">Quản trị viên theo dõi</div>
+                      <div className="text-xs sm:text-sm font-bold text-white leading-snug">Quản trị viên theo dõi</div>
                     </div>
                   </div>
                 </div>
@@ -1225,12 +1225,12 @@ export function AboutPage() {
                 {/* Header Title & Status Badge */}
                 <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 pb-3 border-b border-stone-200/70">
                   <div className="min-w-0">
-                    <h3 className="font-heading font-black text-lg sm:text-[22px] text-[#063D2C] leading-snug">
+                    <h3 className="font-heading font-extrabold text-lg sm:text-xl text-[#063D2C] leading-snug">
                       Biểu mẫu tiếp nhận thông tin
                     </h3>
                     <div className="w-10 h-0.5 bg-[#087F5B] rounded-full mt-1.5" />
                   </div>
-                  <span className="inline-flex items-center shrink-0 whitespace-nowrap px-3 py-1 rounded-full text-xs sm:text-[13px] font-black bg-[#E9F7EE] text-[#065F46] border border-[#BFE6CE]">
+                  <span className="inline-flex items-center shrink-0 whitespace-nowrap px-3 py-1 rounded-full text-xs font-bold bg-[#E9F7EE] text-[#065F46] border border-[#BFE6CE]">
                     Đang mở tiếp nhận
                   </span>
                 </div>
@@ -1246,10 +1246,10 @@ export function AboutPage() {
                       <CheckCircle2 className="w-7 h-7 text-[#087F5B]" aria-hidden="true" />
                     </div>
                     <div className="space-y-2 max-w-md mx-auto">
-                      <p className="font-heading font-black text-xl sm:text-2xl text-[#063D2C] leading-snug">
+                      <p className="font-heading font-extrabold text-lg sm:text-xl text-[#063D2C] leading-snug">
                         Cảm ơn bạn đã gửi thông tin
                       </p>
-                      <p className="text-sm sm:text-[15.5px] text-stone-700 leading-relaxed">
+                      <p className="text-sm text-stone-700 leading-relaxed">
                         {contactSuccess}
                       </p>
                     </div>
@@ -1257,7 +1257,7 @@ export function AboutPage() {
                       <button
                         type="button"
                         onClick={() => setContactSuccess(null)}
-                        className="h-11 px-6 rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white font-bold text-sm sm:text-[15px] transition-colors shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] focus-visible:ring-offset-2"
+                        className="h-11 px-6 rounded-xl bg-[#087F5B] hover:bg-[#06694B] text-white font-semibold text-sm transition-colors shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] focus-visible:ring-offset-2"
                       >
                         Gửi thêm thông tin khác
                       </button>
@@ -1268,7 +1268,7 @@ export function AboutPage() {
                     {/* Field 1 & 2: Họ và tên & Email */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1.5">
-                        <label htmlFor="fullName" className="text-sm sm:text-[14.5px] font-black text-stone-900 block">
+                        <label htmlFor="fullName" className="text-[13px] sm:text-sm font-bold text-stone-900 block">
                           Họ và tên <span className="text-red-500">*</span>
                         </label>
                         <input
@@ -1292,7 +1292,7 @@ export function AboutPage() {
                       </div>
 
                       <div className="space-y-1.5">
-                        <label htmlFor="email" className="text-sm sm:text-[14.5px] font-black text-stone-900 block">
+                        <label htmlFor="email" className="text-[13px] sm:text-sm font-bold text-stone-900 block">
                           Email <span className="text-red-500">*</span>
                         </label>
                         <input
@@ -1318,7 +1318,7 @@ export function AboutPage() {
 
                     {/* Field 3: Số điện thoại */}
                     <div className="space-y-1.5">
-                      <label htmlFor="phone" className="text-sm sm:text-[14.5px] font-black text-stone-900 block">
+                      <label htmlFor="phone" className="text-[13px] sm:text-sm font-bold text-stone-900 block">
                         Số điện thoại <span className="text-red-500">*</span>
                       </label>
                       <input
@@ -1344,7 +1344,7 @@ export function AboutPage() {
                     {/* Field 4: Tin nhắn / Nhu cầu hợp tác */}
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <label htmlFor="message" className="text-sm sm:text-[14.5px] font-black text-stone-900 block">
+                        <label htmlFor="message" className="text-[13px] sm:text-sm font-bold text-stone-900 block">
                           Tin nhắn / Nhu cầu hợp tác <span className="text-red-500">*</span>
                         </label>
                         <span className="text-xs font-medium text-stone-500">
@@ -1387,7 +1387,7 @@ export function AboutPage() {
                         id="contact-submit-btn"
                         type="submit"
                         disabled={contactSubmitting}
-                        className="w-full h-12 rounded-xl bg-[#087F5B] hover:bg-[#06694B] active:bg-[#05583F] text-white font-black text-sm sm:text-base inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] focus-visible:ring-offset-2"
+                        className="w-full h-12 rounded-xl bg-[#087F5B] hover:bg-[#06694B] active:bg-[#05583F] text-white font-bold text-sm sm:text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] focus-visible:ring-offset-2"
                       >
                         {contactSubmitting ? (
                           <>

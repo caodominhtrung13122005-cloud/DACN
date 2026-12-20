@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
-import { LogOut, Sprout } from 'lucide-react'
+import { LogOut } from 'lucide-react'
 import { Drawer } from '../ui'
 import type { UserRole, User } from '../../types/auth'
 
@@ -53,9 +53,11 @@ export function MobileNavDrawer({
       className="bg-white/95 backdrop-blur-2xl border-l border-slate-200/80 rounded-l-[28px] shadow-2xl pointer-events-auto"
       title={
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-[var(--color-brand-primary)] text-white flex items-center justify-center shadow-xs">
-            <Sprout className="w-4 h-4 stroke-[2.4]" />
-          </div>
+          <img
+            src="/favicon.png"
+            alt="MEKAGREEN"
+            className="w-8 h-8 object-contain shrink-0"
+          />
           <div>
             <span className="font-heading font-extrabold text-base tracking-tight text-[var(--color-brand-dark)] block">
               MEKAGREEN
