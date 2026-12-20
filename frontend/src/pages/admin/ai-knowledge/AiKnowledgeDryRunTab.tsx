@@ -134,8 +134,71 @@ function isOutOfDomainResult(result: AiKnowledgeDryRunResult): boolean {
   return result.routing.domain === 'general' || tier.startsWith('tier3')
 }
 
+const INTENT_LABELS_VI: Readonly<Record<string, string>> = {
+  soil: 'Đất trồng, pH & làm đất',
+  salinity_water: 'Nước tưới & độ mặn',
+  growth_stage: 'Sinh trưởng, bón phân & chăm sóc',
+  pest_disease: 'Sâu bệnh & bảo vệ thực vật',
+  harvest_output: 'Thu hoạch, tiêu chuẩn & đầu ra',
+  planting_density: 'Mật độ & kỹ thuật trồng',
+  overview: 'Tổng quan cây trồng',
+}
+
+function resolveIntentLabel(intent: string): string {
+  return INTENT_LABELS_VI[intent] ?? intent
+}
+
+function resolveTopicLabel(topicKey: string, topicOptions: AiKnowledgeTopicMeta[]): string {
+  return topicOptions.find((t) => t.key === topicKey)?.label ?? topicKey
+}
+
 function isLongChunkContent(content: string): boolean {
-  return content.length > 340 || content.split('\n').length > 5
+  return content.length > 260 || content.split('\n').length > 4
+}
+
+function resolveChunkCropMeta(
+  slug: string,
+  cropOptions: CropOption[],
+): { label: string; isRegional: boolean } {
+  if (slug === '__regional__') {
+    return { label: 'Toàn vùng Nam Bộ', isRegional: true }
+  }
+  const matched = cropOptions.find((c) => c.slug === slug)
+  if (matched) {
+    return { label: matched.name, isRegional: false }
+  }
+  return { label: slug || 'Chung', isRegional: false }
+}
+
+function getSlotMeta(slot: string): {
+  badge: string
+  tone: string
+  accent: string
+  tooltip: string
+} {
+  switch (slot.toUpperCase()) {
+    case 'A':
+      return {
+        badge: 'Ưu tiên chính · Slot A',
+        tone: 'bg-[#E6F4EE] text-[#065F46] border-[#B7E1CD]',
+        accent: 'border-l-[#087F5B]',
+        tooltip: 'Slot A: Kiến thức khớp trực tiếp câu hỏi hoặc ngưỡng an toàn/cảnh báo',
+      }
+    case 'B':
+      return {
+        badge: 'Ngữ cảnh riêng · Slot B',
+        tone: 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]',
+        accent: 'border-l-[#2563EB]',
+        tooltip: 'Slot B: Ngữ cảnh vùng trồng hoặc tài khoản đang sử dụng',
+      }
+    default:
+      return {
+        badge: `Bổ sung · Slot ${slot || 'C'}`,
+        tone: 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0]',
+        accent: 'border-l-[#CBD5E1]',
+        tooltip: 'Slot C: Kiến thức bổ sung liên quan đến cây trồng trong ngân sách còn lại',
+      }
+  }
 }
 
 export function AiKnowledgeDryRunTab({ cropOptions, topicOptions }: AiKnowledgeDryRunTabProps) {
@@ -205,6 +268,25 @@ export function AiKnowledgeDryRunTab({ cropOptions, topicOptions }: AiKnowledgeD
 
   const toggleChunkExpand = (key: string) => {
     setExpandedChunks((prev) => ({ ...prev, [key]: !prev[key] }))
+  }
+
+  const longChunkKeys = (result?.chunks ?? [])
+    .filter((c) => isLongChunkContent(c.content))
+    .map((c) => `${c.evidence_id}-${c.chunk_code}`)
+
+  const allLongExpanded =
+    longChunkKeys.length > 0 && longChunkKeys.every((k) => Boolean(expandedChunks[k]))
+
+  const handleToggleAllChunks = () => {
+    if (allLongExpanded) {
+      setExpandedChunks({})
+      return
+    }
+    const next: Record<string, boolean> = {}
+    for (const key of longChunkKeys) {
+      next[key] = true
+    }
+    setExpandedChunks(next)
   }
 
   const customFilterCount = (cropSlug ? 1 : 0) + (topicKey ? 1 : 0) + (maxChunks !== 6 ? 1 : 0)
@@ -559,7 +641,9 @@ export function AiKnowledgeDryRunTab({ cropOptions, topicOptions }: AiKnowledgeD
                   {result.routing.resolved_crop_name || 'Không xác định'}
                 </p>
                 <p className="text-[11.5px] text-[#64748B] truncate">
-                  {result.routing.matched_crop_slug ? result.routing.matched_crop_slug : 'Chưa gắn thực thể cây'}
+                  {result.routing.matched_crop_slug
+                    ? `Đã nhận diện (${result.routing.matched_crop_slug})`
+                    : 'Chưa gắn thực thể cây'}
                 </p>
               </div>
 
@@ -680,68 +764,103 @@ export function AiKnowledgeDryRunTab({ cropOptions, topicOptions }: AiKnowledgeD
             {result.chunks.length > 0 && (
               <section className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-                  <h3 className="text-[14.5px] font-bold text-[#063D2C]">
-                    Đoạn kiến thức được chọn ({result.chunks.length})
-                  </h3>
-                  <span className="text-[12px] text-[#64748B]">Theo thứ tự xếp hạng mức phù hợp</span>
+                  <div>
+                    <h3 className="text-[14.5px] font-bold text-[#063D2C]">
+                      Đoạn kiến thức AI dùng để trả lời ({result.chunks.length})
+                    </h3>
+                    <p className="text-[12px] text-[#64748B]">
+                      Xếp từ mức phù hợp cao nhất đến kiến thức bổ sung · Đính kèm trích dẫn [E1]–[E{result.chunks.length}]
+                    </p>
+                  </div>
+
+                  {longChunkKeys.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleToggleAllChunks}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#DCEAE1] bg-white hover:bg-[#F2FBF7] text-[12px] font-semibold text-[#087F5B] transition-colors cursor-pointer"
+                    >
+                      {allLongExpanded ? (
+                        <>
+                          <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                          Thu gọn tất cả
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                          Mở rộng tất cả
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
 
                 {result.chunks.map((c) => {
                   const chunkKey = `${c.evidence_id}-${c.chunk_code}`
                   const isLong = isLongChunkContent(c.content)
                   const isExpanded = Boolean(expandedChunks[chunkKey])
+                  const cropMeta = resolveChunkCropMeta(c.crop_slug, cropOptions)
+                  const slotInfo = getSlotMeta(c.slot)
 
                   return (
                     <article
                       key={chunkKey}
-                      className="bg-white rounded-xl border border-[#E2E8F0] overflow-hidden"
+                      className={`bg-white rounded-xl border border-[#E2E8F0] border-l-[3px] ${slotInfo.accent} shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden`}
                     >
                       {/* Chunk Header */}
-                      <div className="px-4 py-3.5 border-b border-[#F1F5F9] space-y-1.5">
+                      <div className="px-4 pt-3.5 pb-2.5 space-y-2 border-b border-[#F1F5F9]">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="flex items-start gap-2 min-w-0 flex-1">
-                            <span className="px-2 py-0.5 rounded bg-[#087F5B] text-white text-[12px] font-bold shrink-0 mt-0.5">
+                            <span className="px-2 py-0.5 rounded-md bg-[#087F5B] text-white text-[11.5px] font-bold shrink-0 mt-0.5 tracking-wide">
                               [{c.evidence_id}]
                             </span>
-                            <h4 className="text-[14px] font-semibold text-[#0F172A] leading-snug break-words">
+                            <h4 className="text-[14.5px] font-bold text-[#0F172A] leading-snug break-words">
                               {c.title}
                             </h4>
                           </div>
 
-                          <div className="flex items-center gap-1.5 text-[12px] shrink-0">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] shrink-0">
                             <span
-                              className="px-2 py-0.5 rounded bg-[#E6F4EE] text-[#087F5B] font-semibold"
+                              className="px-2 py-0.5 rounded-md bg-[#E6F4EE] text-[#065F46] font-bold"
                               title="Điểm xếp hạng mức phù hợp (Ranking Score)"
                             >
-                              Điểm phù hợp: {c.score}
+                              Điểm {c.score}
                             </span>
-                            <span className="px-2 py-0.5 rounded bg-[#F1F5F9] text-[#334155] font-medium">
-                              Slot {c.slot}
+                            <span
+                              className={`px-2 py-0.5 rounded-md border font-semibold ${slotInfo.tone}`}
+                              title={slotInfo.tooltip}
+                            >
+                              {slotInfo.badge}
                             </span>
-                            <span className="text-[#64748B] font-medium pl-0.5">{c.tokens} tok</span>
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-[#64748B]">
-                          <span>
-                            Cây: <strong className="text-[#334155]">{c.crop_slug}</strong>
+                        {/* Clean human-readable metadata tags */}
+                        <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium ${
+                              cropMeta.isRegional
+                                ? 'bg-[#FEF3C7]/70 text-[#92400E]'
+                                : 'bg-[#F1F5F9] text-[#334155]'
+                            }`}
+                            title={`Mã cây: ${c.crop_slug}`}
+                          >
+                            <Sprout className="w-3 h-3 shrink-0 opacity-75" aria-hidden="true" />
+                            {cropMeta.label}
                           </span>
-                          <span aria-hidden="true">·</span>
-                          <span>
-                            Nhóm: <strong className="text-[#334155]">{c.topic_label}</strong>
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] font-medium">
+                            {c.topic_label}
                           </span>
-                          <span aria-hidden="true">·</span>
-                          <span>
-                            Mã: <code className="text-[#475569]">{c.chunk_code}</code>
+                          <span className="text-[11.5px] text-[#64748B] font-medium pl-1">
+                            {c.tokens} tokens
                           </span>
                         </div>
                       </div>
 
-                      {/* Chunk Body */}
-                      <div className="px-4 py-3.5">
+                      {/* Chunk Body — line-clamp sits on inner <p> (no padding clash, zero sliced lines) */}
+                      <div className="px-4 py-3">
                         <p
-                          className={`text-[13.5px] text-[#1E293B] leading-[1.65] whitespace-pre-line bg-[#FAFAF7] rounded-lg px-3.5 py-3 border border-[#EDF2EF] break-words ${
-                            isLong && !isExpanded ? 'line-clamp-5' : ''
+                          className={`text-[13.5px] text-[#1E293B] leading-[1.68] whitespace-pre-line break-words ${
+                            isLong && !isExpanded ? 'line-clamp-4' : ''
                           }`}
                         >
                           {c.content}
@@ -761,30 +880,41 @@ export function AiKnowledgeDryRunTab({ cropOptions, topicOptions }: AiKnowledgeD
                             ) : (
                               <>
                                 <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-                                Xem toàn bộ nội dung
+                                Xem đầy đủ nội dung
                               </>
                             )}
                           </button>
                         )}
                       </div>
 
-                      {/* Chunk Footer — Citation */}
-                      {c.source && (
-                        <div className="px-4 py-2.5 bg-[#FAFAF7]/70 border-t border-[#F1F5F9] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12.5px] text-[#065F46]">
-                          <BookOpen className="w-3.5 h-3.5 shrink-0 text-[#087F5B]" aria-hidden="true" />
-                          <span className="font-semibold">Nguồn tham khảo:</span>
-                          <span className="text-[#0F172A] font-medium">{c.source.title}</span>
-                          {c.source.organization && (
-                            <span className="text-[#475569]">· {c.source.organization}</span>
-                          )}
-                          {c.source.legalDecisionNo && (
-                            <span className="text-[#475569]">({c.source.legalDecisionNo})</span>
-                          )}
-                          {c.source_section_ref && (
-                            <span className="text-[#64748B]">— {c.source_section_ref}</span>
-                          )}
-                        </div>
-                      )}
+                      {/* Chunk Footer — Citation + subtle technical chunk_code */}
+                      <div className="px-4 py-2 bg-[#F8FAF9] border-t border-[#EDF2EF] flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[12px]">
+                        {c.source ? (
+                          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[#065F46] min-w-0">
+                            <BookOpen className="w-3.5 h-3.5 shrink-0 text-[#087F5B]" aria-hidden="true" />
+                            <span className="font-semibold">Nguồn:</span>
+                            <span className="text-[#0F172A] font-medium">{c.source.title}</span>
+                            {c.source.organization && (
+                              <span className="text-[#475569]">· {c.source.organization}</span>
+                            )}
+                            {c.source.legalDecisionNo && (
+                              <span className="text-[#475569]">({c.source.legalDecisionNo})</span>
+                            )}
+                            {c.source_section_ref && (
+                              <span className="text-[#64748B]">— {c.source_section_ref}</span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-[#64748B]">Tri thức nội bộ đã kiểm chứng</span>
+                        )}
+
+                        <code
+                          className="text-[11px] text-[#94A3B8] shrink-0"
+                          title="Mã định danh đoạn kiến thức trong Kho tri thức"
+                        >
+                          {c.chunk_code}
+                        </code>
+                      </div>
                     </article>
                   )
                 })}
@@ -819,15 +949,15 @@ export function AiKnowledgeDryRunTab({ cropOptions, topicOptions }: AiKnowledgeD
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-[14px] font-bold text-[#063D2C]">
-                      Giới hạn ngữ cảnh (Token Budget)
+                      Dung lượng tài liệu gửi cho AI
                     </h3>
                     <p className="text-[12px] text-[#64748B]">
-                      Phân bổ Slot A / B / C trong giới hạn {totalBudget.toLocaleString('vi-VN')} tokens.
+                      Giới hạn {totalBudget.toLocaleString('vi-VN')} tokens (~6.500 ký tự) — ưu tiên kiến thức chính trước, không cắt ngang nội dung.
                     </p>
                   </div>
                   <div className="text-right">
                     <span className="text-[13.5px] font-bold text-[#0F172A]">
-                      {usedTokens.toLocaleString('vi-VN')} / {totalBudget.toLocaleString('vi-VN')}
+                      {usedTokens.toLocaleString('vi-VN')} / {totalBudget.toLocaleString('vi-VN')} tokens
                     </span>
                     <span className="ml-1.5 text-[12px] font-medium text-[#64748B]">({usedPct}%)</span>
                   </div>
@@ -843,69 +973,70 @@ export function AiKnowledgeDryRunTab({ cropOptions, topicOptions }: AiKnowledgeD
                     <div
                       className="h-full bg-[#065F46] transition-all"
                       style={{ width: `${slotAPct}%` }}
-                      title={`Slot A: ${slotATokens} tokens`}
+                      title={`Kiến thức chính (Slot A): ${slotATokens} tokens`}
                     />
                   )}
                   {slotBPct > 0 && (
                     <div
                       className="h-full bg-[#10B981] transition-all"
                       style={{ width: `${slotBPct}%` }}
-                      title={`Slot B: ${slotBTokens} tokens`}
+                      title={`Ngữ cảnh vườn/tài khoản (Slot B): ${slotBTokens} tokens`}
                     />
                   )}
                   {slotCPct > 0 && (
                     <div
                       className="h-full bg-[#6EE7B7] transition-all"
                       style={{ width: `${slotCPct}%` }}
-                      title={`Slot C: ${slotCTokens} tokens`}
+                      title={`Kiến thức bổ sung (Slot C): ${slotCTokens} tokens`}
                     />
                   )}
                   {notesPct > 0 && (
                     <div
                       className="h-full bg-[#CBD5E1] transition-all"
                       style={{ width: `${notesPct}%` }}
-                      title={`Ghi chú: ${notesTokens} tokens`}
+                      title={`Ghi chú chuyên môn: ${notesTokens} tokens`}
                     />
                   )}
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] pt-0.5">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[#475569]">
-                    <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1.5" title="Slot A — đoạn khớp trực tiếp câu hỏi hoặc ngưỡng an toàn">
                       <span className="w-2.5 h-2.5 rounded-sm bg-[#065F46]" aria-hidden="true" />
-                      Slot A: <strong className="text-[#0F172A]">{slotATokens}</strong>
+                      Kiến thức chính: <strong className="text-[#0F172A]">{slotATokens.toLocaleString('vi-VN')}</strong>
                     </span>
-                    <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1.5" title="Slot B — ngữ cảnh vùng trồng/mùa vụ của người dùng">
                       <span className="w-2.5 h-2.5 rounded-sm bg-[#10B981]" aria-hidden="true" />
-                      Slot B: <strong className="text-[#0F172A]">{slotBTokens}</strong>
+                      Ngữ cảnh vườn: <strong className="text-[#0F172A]">{slotBTokens.toLocaleString('vi-VN')}</strong>
                     </span>
-                    <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1.5" title="Slot C — kiến thức hỗ trợ liên quan đến cây trồng">
                       <span className="w-2.5 h-2.5 rounded-sm bg-[#6EE7B7]" aria-hidden="true" />
-                      Slot C: <strong className="text-[#0F172A]">{slotCTokens}</strong>
+                      Kiến thức bổ sung: <strong className="text-[#0F172A]">{slotCTokens.toLocaleString('vi-VN')}</strong>
                     </span>
                     {notesTokens > 0 && (
                       <span className="inline-flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-sm bg-[#CBD5E1]" aria-hidden="true" />
-                        Ghi chú: <strong className="text-[#0F172A]">{notesTokens}</strong>
+                        Ghi chú: <strong className="text-[#0F172A]">{notesTokens.toLocaleString('vi-VN')}</strong>
                       </span>
                     )}
                   </div>
 
                   {(budget.truncatedChunks ?? 0) === 0 ? (
                     <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#087F5B]">
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />0 đoạn kiến thức bị cắt ngang
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      Giữ nguyên vẹn tất cả đoạn
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#B45309]">
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      {budget.truncatedChunks} đoạn kiến thức bị cắt ngang
+                      {budget.truncatedChunks} đoạn kiến thức bị rút gọn
                     </span>
                   )}
                 </div>
               </section>
             )}
 
-            {/* Technical Details Accordion (Domain, Intents, ASCII, Retriever Gate, Budget Meta) */}
+            {/* Technical Details Accordion (Human-friendly Vietnamese breakdown for Admin & Defense) */}
             <section className="bg-white rounded-xl border border-[#E2E8F0] overflow-hidden">
               <button
                 type="button"
@@ -916,7 +1047,9 @@ export function AiKnowledgeDryRunTab({ cropOptions, topicOptions }: AiKnowledgeD
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <Code2 className="w-4 h-4 text-[#087F5B] shrink-0" aria-hidden="true" />
-                    <span className="text-[14px] font-bold text-[#063D2C]">Chi tiết kỹ thuật</span>
+                    <span className="text-[14px] font-bold text-[#063D2C]">
+                      Cách hệ thống phân tích câu hỏi
+                    </span>
                     <span
                       className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${currentTier.tone}`}
                     >
@@ -924,8 +1057,11 @@ export function AiKnowledgeDryRunTab({ cropOptions, topicOptions }: AiKnowledgeD
                     </span>
                   </div>
                   <p className="text-[12px] text-[#64748B] mt-0.5 truncate">
-                    Lĩnh vực: {result.routing.domain === 'agronomy' ? 'Nông học' : 'Phổ thông'} · Mục đích:{' '}
-                    {result.routing.intents.length > 0 ? result.routing.intents.join(', ') : 'Không có'} · Từ khóa chuẩn hóa
+                    Lĩnh vực: {result.routing.domain === 'agronomy' ? 'Nông học' : 'Ngoài nông nghiệp'} · Chủ đề:{' '}
+                    {result.routing.intents.length > 0
+                      ? result.routing.intents.map(resolveIntentLabel).join(', ')
+                      : 'Chưa xác định'}{' '}
+                    · {result.routing.rag_retrieved ? 'Đã tìm thấy tri thức' : 'Không dùng RAG'}
                   </p>
                 </div>
                 {technicalOpen ? (
@@ -944,99 +1080,119 @@ export function AiKnowledgeDryRunTab({ cropOptions, topicOptions }: AiKnowledgeD
                     </div>
 
                     <div className="py-2 grid grid-cols-1 sm:grid-cols-12 gap-1 sm:gap-3">
-                      <dt className="sm:col-span-4 text-[#64748B] font-medium">Lĩnh vực (Domain)</dt>
+                      <dt className="sm:col-span-4 text-[#64748B] font-medium">Phân loại lĩnh vực</dt>
                       <dd className="sm:col-span-8 text-[#0F172A]">
-                        {result.routing.domain === 'agronomy' ? 'Nông học (agronomy)' : 'Phổ thông (general)'}
+                        {result.routing.domain === 'agronomy'
+                          ? 'Nông học — kích hoạt tìm kiếm Kho tri thức'
+                          : 'Ngoài lĩnh vực nông nghiệp — tự động bỏ qua RAG'}
                       </dd>
                     </div>
 
                     <div className="py-2 grid grid-cols-1 sm:grid-cols-12 gap-1 sm:gap-3">
-                      <dt className="sm:col-span-4 text-[#64748B] font-medium">Mức xử lý (Tier)</dt>
+                      <dt className="sm:col-span-4 text-[#64748B] font-medium">Mức độ tin cậy dữ liệu</dt>
                       <dd className="sm:col-span-8 flex flex-wrap items-center gap-1.5">
                         <span className="font-semibold text-[#0F172A]">{currentTier.shortLabel}</span>
-                        <code className="px-1.5 py-0.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] text-[12px] text-[#475569]">
-                          {currentTier.technicalCode}
-                        </code>
+                        <span className="text-[#64748B]">— {currentTier.fullLabel}</span>
                       </dd>
                     </div>
 
                     <div className="py-2 grid grid-cols-1 sm:grid-cols-12 gap-1 sm:gap-3">
-                      <dt className="sm:col-span-4 text-[#64748B] font-medium">Mục đích câu hỏi (Intents)</dt>
+                      <dt className="sm:col-span-4 text-[#64748B] font-medium">Nhu cầu nhận diện được</dt>
                       <dd className="sm:col-span-8">
                         {result.routing.intents.length > 0 ? (
                           <div className="flex flex-wrap gap-1.5">
                             {result.routing.intents.map((intent) => (
                               <span
                                 key={intent}
-                                className="px-2 py-0.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] text-[12px] font-medium"
+                                title={`Mã kỹ thuật: ${intent}`}
+                                className="px-2.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#334155] text-[12px] font-medium"
                               >
-                                {intent}
+                                {resolveIntentLabel(intent)}
                               </span>
                             ))}
                           </div>
                         ) : (
-                          <span className="text-[#94A3B8]">Không có</span>
+                          <span className="text-[#94A3B8]">Không phát hiện nhu cầu nông học cụ thể</span>
                         )}
                       </dd>
                     </div>
 
                     <div className="py-2 grid grid-cols-1 sm:grid-cols-12 gap-1 sm:gap-3">
-                      <dt className="sm:col-span-4 text-[#64748B] font-medium">Nhóm kiến thức suy luận</dt>
+                      <dt className="sm:col-span-4 text-[#64748B] font-medium">Nhóm kiến thức ưu tiên tìm</dt>
                       <dd className="sm:col-span-8">
                         {result.routing.inferred_topics.length > 0 ? (
                           <div className="flex flex-wrap gap-1.5">
                             {result.routing.inferred_topics.map((tk) => (
                               <span
                                 key={tk}
-                                className="px-2 py-0.5 rounded bg-[#F2FBF7] border border-[#DCEAE1] text-[#065F46] text-[12px] font-medium"
+                                title={`Mã nhóm: ${tk}`}
+                                className="px-2.5 py-0.5 rounded-full bg-[#E6F4EE] text-[#065F46] text-[12px] font-medium"
                               >
-                                {tk}
+                                {resolveTopicLabel(tk, topicOptions)}
                               </span>
                             ))}
                           </div>
                         ) : (
-                          <span className="text-[#94A3B8]">Không có</span>
+                          <span className="text-[#94A3B8]">Tìm trên toàn bộ nhóm kiến thức</span>
                         )}
                       </dd>
                     </div>
 
                     <div className="py-2 grid grid-cols-1 sm:grid-cols-12 gap-1 sm:gap-3">
-                      <dt className="sm:col-span-4 text-[#64748B] font-medium">Từ khóa chuẩn hóa (ASCII)</dt>
+                      <dt className="sm:col-span-4 text-[#64748B] font-medium">Chuẩn hóa không dấu để tìm</dt>
                       <dd className="sm:col-span-8 min-w-0">
-                        <code className="inline-block max-w-full break-words px-2 py-0.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] text-[12px] text-[#334155]">
+                        <span className="inline-block max-w-full break-words px-2.5 py-0.5 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-[12px] text-[#334155]">
                           {result.input.normalized_query}
-                        </code>
+                        </span>
                       </dd>
                     </div>
                   </dl>
 
-                  <div className="rounded-lg bg-[#FAFAF7] border border-[#E2E8F0] p-3 text-[12px] text-[#475569] space-y-1.5">
-                    <p>
-                      <span className="font-semibold text-[#334155]">Cổng lọc bộ tìm kiếm (Retriever gate):</span>{' '}
-                      <code>{result.applied_filters.retrieval_gate}</code> (chỉ lấy đoạn kiến thức{' '}
-                      <code>verified</code> + <code>is_active=true</code> có nguồn <code>verified</code>).
-                    </p>
-                    <p>
-                      <span className="font-semibold text-[#334155]">Trạng thái gọi RAG:</span>{' '}
-                      rag_requested=<code>{String(result.routing.rag_requested)}</code> · rag_retrieved=
-                      <code>{String(result.routing.rag_retrieved)}</code> · greeting=
-                      <code>{String(result.routing.is_pure_greeting)}</code>
-                    </p>
-                    <p>
-                      <span className="font-semibold text-[#334155]">Bộ lọc áp dụng:</span> cây=
-                      <code>{result.applied_filters.crop_context_passed || 'auto'}</code> · nhóm=
-                      <code>{result.applied_filters.inspector_topic_filter || 'all'}</code> · max_chunks=
-                      <code>{result.applied_filters.inspector_max_chunks}</code>
-                    </p>
-                    {budget && (
+                  {/* Clean Vietnamese Governance & Safety Verification Box */}
+                  <div className="rounded-lg bg-[#F8FAF9] border border-[#DCEAE1] p-3.5 text-[12.5px] text-[#334155] space-y-2">
+                    <div className="flex items-start gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-[#087F5B] shrink-0 mt-0.5" aria-hidden="true" />
                       <p>
-                        <span className="font-semibold text-[#334155]">Chi tiết ngân sách ngữ cảnh:</span> còn lại=
-                        <code>{budget.remainingTokens ?? 0}</code> · notesTokens=
-                        <code>{budget.notesTokens ?? 0}</code> · spilloverB=
-                        <code>{budget.slotBSpilloverTokens ?? 0}</code> · bỏ qua quá cỡ=
-                        <code>{budget.skippedOversizeChunks ?? 0}</code>
+                        <strong className="text-[#063D2C]">Chốt an toàn dữ liệu:</strong> Chỉ lấy đoạn kiến thức{' '}
+                        <strong>đã được Admin duyệt</strong>, đang kích hoạt, chưa bị gỡ và thuộc{' '}
+                        <strong>nguồn tài liệu đã xác minh</strong>.
                       </p>
-                    )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1.5 border-t border-[#E2E8F0] text-[12px]">
+                      <div>
+                        <span className="text-[#64748B] block">Trạng thái truy xuất</span>
+                        <strong className="text-[#0F172A]">
+                          {result.routing.is_pure_greeting
+                            ? 'Câu chào — không gọi RAG'
+                            : result.routing.rag_retrieved
+                              ? 'Đã bật RAG & tìm thấy dữ liệu'
+                              : result.routing.rag_requested
+                                ? 'Đã bật RAG — chưa có đoạn khớp'
+                                : 'Bỏ qua RAG'}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[#64748B] block">Phạm vi lọc đang áp dụng</span>
+                        <strong className="text-[#0F172A]">
+                          {result.applied_filters.inspector_topic_filter
+                            ? resolveTopicLabel(result.applied_filters.inspector_topic_filter, topicOptions)
+                            : 'Tất cả nhóm'}{' '}
+                          · tối đa {result.applied_filters.inspector_max_chunks} đoạn
+                        </strong>
+                      </div>
+                      {budget && (
+                        <div>
+                          <span className="text-[#64748B] block">Dung lượng còn trống</span>
+                          <strong className="text-[#0F172A]">
+                            {(budget.remainingTokens ?? 0).toLocaleString('vi-VN')} tokens
+                            {(budget.skippedOversizeChunks ?? 0) > 0
+                              ? ` · bỏ qua ${budget.skippedOversizeChunks} đoạn quá dài`
+                              : ''}
+                          </strong>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
