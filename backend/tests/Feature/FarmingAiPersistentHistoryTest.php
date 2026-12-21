@@ -147,11 +147,17 @@ class FarmingAiPersistentHistoryTest extends TestCase
         $mock = Mockery::mock(MekaAiService::class);
         $mock->shouldReceive('handleChat')
             ->once()
-            ->andReturn($this->fakeAiResponse('Câu trả lời khách vãng lai.', 'Cây trồng Nam Bộ', 'meka_ai_guest'));
+            ->andReturn($this->fakeAiResponse('Xin chào khách vãng lai.', 'Cây trồng Nam Bộ', 'meka_ai_guest'));
         $this->app->instance(MekaAiService::class, $mock);
 
-        $res = $this->postJson('/api/farming/ai-assistant', [
+        // Guest agronomy/RAG query is blocked with 401 (0 AI calls, 0 DB persistence)
+        $this->postJson('/api/farming/ai-assistant', [
             'question' => 'Đất phèn xử lý sao?',
+        ])->assertStatus(401)->assertJsonPath('error_code', 'AUTH_REQUIRED_AI');
+
+        // Guest pure greeting succeeds statelessly without persisting conversations
+        $res = $this->postJson('/api/farming/ai-assistant', [
+            'question' => 'Xin chào',
         ]);
         $res->assertStatus(200)
             ->assertJsonMissingPath('data.conversationId');
@@ -253,6 +259,13 @@ class FarmingAiPersistentHistoryTest extends TestCase
         $this->actingAs($suspended, 'sanctum')
             ->postJson('/api/farming/ai-assistant', [
                 'question' => 'Hỏi chung khi bị khóa',
+            ])
+            ->assertStatus(401)
+            ->assertJsonPath('error_code', 'AUTH_REQUIRED_AI');
+
+        $this->actingAs($suspended, 'sanctum')
+            ->postJson('/api/farming/ai-assistant', [
+                'question' => 'Xin chào',
             ])
             ->assertStatus(200)
             ->assertJsonMissingPath('data.conversationId');

@@ -470,38 +470,20 @@ class MekaAiRagRetrievalTest extends TestCase
         };
         $this->app->instance(MekaAiService::class, $fakeService);
 
-        // 1. Guest — legacy request WITHOUT workspace_context (backward compatibility)
+        // 1. Guest — blocked from RAG/workspace queries (401), allowed basic greeting
         $this->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Xoài',
             'question' => 'Xoài bị thán thư phòng trừ thế nào?',
+        ])->assertStatus(401)->assertJsonPath('error_code', 'AUTH_REQUIRED_AI');
+        $this->assertCount(0, $capturedPayloads);
+
+        $this->postJson('/api/farming/ai-assistant', [
+            'question' => 'Xin chào',
         ])->assertStatus(200)->assertJsonPath('success', true);
-        $this->assertNull($capturedPayloads[0]['workspace_context']);
         $this->assertSame('GUEST', $capturedPayloads[0]['role']);
+        $this->assertNull($capturedPayloads[0]['workspace_context']);
 
-        // 2. Guest — valid workspace_context passes sanitized object
-        $this->postJson('/api/farming/ai-assistant', [
-            'crop_name' => 'Xoài',
-            'question' => 'Vì sao kết quả là 171 cây?',
-            'workspace_context' => [
-                'tool' => 'planting_design',
-                'page' => '/farming-tools',
-                'crop_name' => 'Xoài',
-                'metrics' => ['area_sqm' => 6480, 'total_quantity' => 171],
-            ],
-        ])->assertStatus(200)->assertJsonPath('success', true);
-        $this->assertSame('planting_design', $capturedPayloads[1]['workspace_context']['tool']);
-        $this->assertSame(171, $capturedPayloads[1]['workspace_context']['metrics']['total_quantity']);
-
-        // 3. Invalid workspace_context rejected with 422 BEFORE hitting AI service
-        $countBeforeInvalid = count($capturedPayloads);
-        $this->postJson('/api/farming/ai-assistant', [
-            'crop_name' => 'Xoài',
-            'question' => 'Test invalid',
-            'workspace_context' => ['tool' => 'planting_design', 'system_prompt' => 'hack'],
-        ])->assertStatus(422)->assertJsonPath('success', false);
-        $this->assertCount($countBeforeInvalid, $capturedPayloads);
-
-        // 4. Authenticated Farmer & Buyer with workspace_context
+        // 2. Authenticated Farmer & Buyer — legacy compatibility, valid workspace_context, and invalid 422 rejection
         $makeUser = static function (string $role, string $prefix): User {
             do {
                 $phone = $prefix . str_pad((string) random_int(1000000, 9999999), 7, '0', STR_PAD_LEFT);
@@ -519,6 +501,39 @@ class MekaAiRagRetrievalTest extends TestCase
 
         $farmer = $makeUser('FARMER', '097');
         Sanctum::actingAs($farmer);
+
+        // 2a. Legacy request WITHOUT workspace_context (backward compatibility)
+        $this->postJson('/api/farming/ai-assistant', [
+            'crop_name' => 'Xoài',
+            'question' => 'Xoài bị thán thư phòng trừ thế nào?',
+        ])->assertStatus(200)->assertJsonPath('success', true);
+        $this->assertNull($capturedPayloads[1]['workspace_context']);
+        $this->assertSame('FARMER', $capturedPayloads[1]['role']);
+
+        // 2b. Valid workspace_context passes sanitized object
+        $this->postJson('/api/farming/ai-assistant', [
+            'crop_name' => 'Xoài',
+            'question' => 'Vì sao kết quả là 171 cây?',
+            'workspace_context' => [
+                'tool' => 'planting_design',
+                'page' => '/farming-tools',
+                'crop_name' => 'Xoài',
+                'metrics' => ['area_sqm' => 6480, 'total_quantity' => 171],
+            ],
+        ])->assertStatus(200)->assertJsonPath('success', true);
+        $this->assertSame('planting_design', $capturedPayloads[2]['workspace_context']['tool']);
+        $this->assertSame(171, $capturedPayloads[2]['workspace_context']['metrics']['total_quantity']);
+
+        // 2c. Invalid workspace_context rejected with 422 BEFORE hitting AI service
+        $countBeforeInvalid = count($capturedPayloads);
+        $this->postJson('/api/farming/ai-assistant', [
+            'crop_name' => 'Xoài',
+            'question' => 'Test invalid',
+            'workspace_context' => ['tool' => 'planting_design', 'system_prompt' => 'hack'],
+        ])->assertStatus(422)->assertJsonPath('success', false);
+        $this->assertCount($countBeforeInvalid, $capturedPayloads);
+
+        // 3. Farmer condition_check workspaceContext (camelCase)
         $this->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Sầu riêng',
             'question' => 'Độ mặn 0,6‰ có tưới được không?',
@@ -528,9 +543,10 @@ class MekaAiRagRetrievalTest extends TestCase
                 'metrics' => ['salinity_value' => 0.6, 'salinity_unit' => '‰'],
             ],
         ])->assertStatus(200)->assertJsonPath('success', true);
-        $this->assertSame('FARMER', $capturedPayloads[2]['role']);
-        $this->assertSame('condition_check', $capturedPayloads[2]['workspace_context']['tool']);
+        $this->assertSame('FARMER', $capturedPayloads[3]['role']);
+        $this->assertSame('condition_check', $capturedPayloads[3]['workspace_context']['tool']);
 
+        // 4. Buyer season_planner workspace_context
         $buyer = $makeUser('BUYER', '096');
         Sanctum::actingAs($buyer);
         $this->postJson('/api/farming/ai-assistant', [
@@ -542,7 +558,7 @@ class MekaAiRagRetrievalTest extends TestCase
                 'metrics' => ['cycle_mode' => 'short_cycle', 'start_date' => '2026-12-15'],
             ],
         ])->assertStatus(200)->assertJsonPath('success', true);
-        $this->assertSame('BUYER', $capturedPayloads[3]['role']);
-        $this->assertSame('season_planner', $capturedPayloads[3]['workspace_context']['tool']);
+        $this->assertSame('BUYER', $capturedPayloads[4]['role']);
+        $this->assertSame('season_planner', $capturedPayloads[4]['workspace_context']['tool']);
     }
 }

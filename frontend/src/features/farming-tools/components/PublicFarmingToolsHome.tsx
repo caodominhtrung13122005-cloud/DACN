@@ -5,6 +5,8 @@ import {
   ChevronDown,
   ImagePlus,
   Leaf,
+  Lock,
+  LogIn,
   MapPin,
   MessageSquareText,
   Sprout,
@@ -280,6 +282,7 @@ export function PublicFarmingToolsHome({
   const [stagedImageError, setStagedImageError] = useState<string | null>(null)
   const [isPromptAccordionOpen, setIsPromptAccordionOpen] = useState<boolean>(false)
   const [isImageLightboxOpen, setIsImageLightboxOpen] = useState<boolean>(false)
+  const [guestAuthModalOpen, setGuestAuthModalOpen] = useState<boolean>(false)
 
   const activeDirectoryCrop = useMemo(
     () => findUnifiedCropBySlug(cropDirectory, workspace.catalogCropSlug),
@@ -474,7 +477,22 @@ export function PublicFarmingToolsHome({
   }
 
   // Section 4 Meka AI handlers — unified 4MB JPG/PNG/WebP + browser decode validation (upload, drag-drop, Ctrl+V)
+  const handleTriggerImagePicker = () => {
+    if (!isAuthenticated || !user) {
+      setGuestAuthModalOpen(true)
+      return
+    }
+    fileInputRef.current?.click()
+  }
+
   const handleSelectLeafImageFile = async (file: File | null, isClipboardPaste = false) => {
+    if (!isAuthenticated || !user) {
+      if (file) {
+        setGuestAuthModalOpen(true)
+      }
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      return
+    }
     const seq = ++imageLoadSeqRef.current
     setStagedImageError(null)
     if (!file) return
@@ -507,6 +525,10 @@ export function PublicFarmingToolsHome({
     if (!pastedImage) return
     event.preventDefault()
     event.stopPropagation()
+    if (!isAuthenticated || !user) {
+      setGuestAuthModalOpen(true)
+      return
+    }
     void handleSelectLeafImageFile(pastedImage, true)
   }
 
@@ -543,12 +565,27 @@ export function PublicFarmingToolsHome({
       }
 
       event.preventDefault()
+      if (!isAuthenticated || !user) {
+        setGuestAuthModalOpen(true)
+        return
+      }
       void selectLeafImageRef.current(pastedImage, true)
     }
 
     window.addEventListener('paste', handleWindowPaste)
     return () => window.removeEventListener('paste', handleWindowPaste)
-  }, [isMekaChatOpen, activeDialogTool])
+  }, [isMekaChatOpen, activeDialogTool, isAuthenticated, user])
+
+  useEffect(() => {
+    if (!guestAuthModalOpen) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setGuestAuthModalOpen(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [guestAuthModalOpen])
 
   const handleClearStagedImage = () => {
     imageLoadSeqRef.current += 1
@@ -617,6 +654,13 @@ export function PublicFarmingToolsHome({
   }
 
   const handleOpenMekaAiQuestion = () => {
+    if (!isAuthenticated || !user) {
+      openChatWithPrompt({
+        cropName: workspace.cropName,
+        cropSlug: workspace.publishedCropSlug,
+      })
+      return
+    }
     openChatWithPrompt({
       cropName: workspace.cropName,
       cropSlug: workspace.publishedCropSlug,
@@ -842,7 +886,7 @@ export function PublicFarmingToolsHome({
           onChange={(e) => void handleSelectLeafImageFile(e.target.files?.[0] ?? null)}
         />
 
-        {!stagedImageDataUrl ? (
+        {!(isAuthenticated && user && stagedImageDataUrl) ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
             {/* Left: Mascot, real leaf inspection visual, headline & direct ask CTA */}
             <div className="lg:col-span-6 space-y-5">
@@ -893,7 +937,7 @@ export function PublicFarmingToolsHome({
                 <button
                   type="button"
                   id="public-meka-upload-btn"
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={handleTriggerImagePicker}
                   className="min-h-[48px] px-5 py-2.5 rounded-full bg-white hover:bg-[#FAFAF7] border border-[#B5DAC4] hover:border-[#166534] text-[#063D2C] text-[15.5px] font-bold inline-flex items-center gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#166534]"
                 >
                   <ImagePlus className="w-5 h-5 text-[#166534] shrink-0" aria-hidden="true" />
@@ -902,7 +946,7 @@ export function PublicFarmingToolsHome({
               </div>
             </div>
 
-            {/* Right: Dashed Drag & Drop Zone */}
+            {/* Right: Dashed Drag & Drop Zone (opens clean login notice when Guest tries to use it) */}
             <div className="lg:col-span-6">
               <div
                 data-testid="public-meka-dropzone"
@@ -914,15 +958,19 @@ export function PublicFarmingToolsHome({
                 onDrop={(e) => {
                   e.preventDefault()
                   setIsDraggingOver(false)
+                  if (!isAuthenticated || !user) {
+                    setGuestAuthModalOpen(true)
+                    return
+                  }
                   void handleSelectLeafImageFile(e.dataTransfer.files?.[0] ?? null)
                 }}
-                onClick={() => fileInputRef.current?.click()}
+                onClick={handleTriggerImagePicker}
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault()
-                    fileInputRef.current?.click()
+                    handleTriggerImagePicker()
                   }
                 }}
                 className={`rounded-2xl border-2 border-dashed p-6 sm:p-8 text-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#166534] ${
@@ -1650,6 +1698,72 @@ export function PublicFarmingToolsHome({
         hasVerifiedProfile={workspace.hasVerifiedProfile}
         onClose={handleCloseQuickDialog}
       />
+
+      {/* Guest Login Notice Modal (shown ONLY when an unauthenticated user attempts to upload/paste an image) */}
+      {guestAuthModalOpen && (!isAuthenticated || !user) && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="public-meka-guest-auth-title"
+          data-testid="public-meka-guest-auth-modal"
+          onClick={() => setGuestAuthModalOpen(false)}
+          className="fixed inset-0 z-[90] bg-stone-950/50 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-white border border-[#DCEAE1] shadow-2xl p-6 space-y-4 text-left"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="w-11 h-11 rounded-xl bg-[#ECF8F0] text-[#087F5B] flex items-center justify-center shrink-0">
+                <Lock className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <button
+                type="button"
+                onClick={() => setGuestAuthModalOpen(false)}
+                aria-label="Đóng thông báo"
+                className="w-8 h-8 rounded-lg hover:bg-stone-100 text-stone-500 hover:text-stone-900 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <h3
+                id="public-meka-guest-auth-title"
+                className="font-heading font-extrabold text-[18px] text-[#063D2C] leading-snug"
+              >
+                Đăng nhập để nhận diện sâu bệnh bằng ảnh
+              </h3>
+              <p className="text-[14.5px] text-[#475569] leading-relaxed">
+                Tính năng phân tích hình ảnh sâu bệnh và hỏi đáp kỹ thuật nông vụ (RAG) trên Meka AI dành cho tài khoản MEKAGREEN. Vui lòng đăng nhập để tiếp tục.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setGuestAuthModalOpen(false)}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-white hover:bg-stone-50 border border-stone-200 text-stone-700 text-[14px] font-semibold cursor-pointer transition-colors"
+              >
+                Để sau
+              </button>
+              <Link
+                to="/register"
+                className="inline-flex items-center min-h-[40px] px-4 py-2 rounded-xl bg-[#ECF8F0] hover:bg-[#DCFCE7] border border-[#B5DAC4] text-[#063D2C] text-[14px] font-bold transition-colors"
+              >
+                Đăng ký
+              </Link>
+              <Link
+                to="/login"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-[#087F5B] hover:bg-[#063D2C] text-white text-[14px] font-bold transition-colors"
+              >
+                <LogIn className="w-4 h-4" aria-hidden="true" />
+                <span>Đăng nhập</span>
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -154,8 +154,8 @@ class MekaAiService
             throw new RuntimeException('Nội dung câu hỏi không được vượt quá 1500 ký tự.', 422);
         }
 
-        // Fast-path: handle pure greetings directly at Backend (0 API call, 0 quota, role-aware)
-        // Strictly skipped when image, file attachment, or any agronomic question is present.
+        // Fast-path: handle pure greetings & guest intro questions directly at Backend (0 API call, 0 RAG, 0 quota)
+        // Strictly skipped when image or file attachment is present.
         if (
             $imageDataUrl === null
             && $attachmentContext === ''
@@ -165,6 +165,18 @@ class MekaAiService
             MekaAiUsageTracker::recordGreetingFastPath($greetingModel);
 
             return $this->buildPureGreetingResponse($cropName, $user);
+        }
+
+        if (
+            $user === null
+            && $imageDataUrl === null
+            && $attachmentContext === ''
+            && SouthernAgronomyKnowledgeBase::isGuestIntroQuery(mb_strtolower($question))
+        ) {
+            $greetingModel = $this->resolveConfig($this->model, 'services.meka_ai.model', 'MEKA_AI_MODEL', self::DEFAULT_PRIMARY_MODEL);
+            MekaAiUsageTracker::recordGreetingFastPath($greetingModel);
+
+            return $this->buildGuestIntroResponse($cropName, $question);
         }
 
         $apiKey = $this->resolveConfig($this->apiKey, 'services.meka_ai.api_key', 'OPENAI_API_KEY');
@@ -1132,7 +1144,37 @@ PROMPT;
         } elseif ($isActiveUser && $user->role === 'BUYER') {
             $summary = 'Xin chào bạn. Meka AI sẵn sàng hỗ trợ tra cứu mùa vụ thu hoạch, tiêu chuẩn chất lượng, bảo quản nông sản Nam Bộ và đối chiếu nguồn cung phù hợp với nhu cầu thu mua của bạn. Bạn cần hỗ trợ nội dung nào?';
         } else {
-            $summary = 'Xin chào bạn. Meka AI sẵn sàng hỗ trợ tra cứu kỹ thuật canh tác Nam Bộ, kiểm tra độ mặn nước tưới, độ pH đất và phòng trừ sâu bệnh cho cây trồng. Bạn đang quan tâm đến loại cây trồng nào?';
+            $summary = 'Xin chào bạn! Tôi là Meka AI — trợ lý nông nghiệp trên nền tảng MEKAGREEN. Bạn có thể hỏi giới thiệu nhanh về các tính năng của Meka AI tại đây. Để tra cứu kỹ thuật nông vụ (RAG), tư vấn chuyên sâu và nhận diện sâu bệnh bằng hình ảnh, vui lòng đăng nhập tài khoản MEKAGREEN.';
+        }
+
+        return [
+            'requestId' => 'meka_ai_' . bin2hex(random_bytes(6)),
+            'cropName' => $cropName,
+            'summary' => $summary,
+            'observedContext' => [],
+            'careRecommendations' => [],
+            'preventionMeasures' => [],
+            'safetyDisclaimer' => '',
+            'sources' => [],
+            'answeredAt' => gmdate('c'),
+        ];
+    }
+
+    /**
+     * Build zero-quota introductory response for Guests learning about Meka AI capabilities.
+     *
+     * @return array<string, mixed>
+     */
+    private function buildGuestIntroResponse(string $cropName, string $question): array
+    {
+        $ascii = VietnamAgronomyLexicon::normalizeAscii($question);
+
+        if (str_contains($ascii, 'nhan dien') || str_contains($ascii, 'bang anh') || str_contains($ascii, 'hinh anh')) {
+            $summary = "Tính năng **nhận diện dấu hiệu sâu bệnh bằng hình ảnh** của Meka AI cho phép bạn tải ảnh chụp lá, thân, cành hoặc trái (JPEG, PNG, WebP tối đa 4 MB), chọn thêm bộ phận và triệu chứng quan sát để nhận gợi ý sơ bộ kết hợp tài liệu nông học đã kiểm duyệt.\n\nVui lòng **đăng nhập tài khoản MEKAGREEN** để tải ảnh và sử dụng tính năng này.";
+        } elseif (str_contains($ascii, 'mekagreen')) {
+            $summary = "MEKAGREEN là nền tảng hỗ trợ nhà vườn Nam Bộ quản lý vùng trồng, theo dõi mùa vụ, tra cứu thư viện cây trồng, sử dụng các công cụ nông vụ và kết nối nguồn cung với đơn vị thu mua.\n\nKhách truy cập có thể xem thư viện cây trồng, bản đồ tổng hợp và dùng các công cụ tính toán cơ bản. Hãy **đăng nhập tài khoản** để dùng đầy đủ trợ lý Meka AI (RAG nông vụ & nhận diện ảnh) cùng cổng Nông dân / Thương nhân.";
+        } else {
+            $summary = "Meka AI là trợ lý nông nghiệp trên MEKAGREEN, hỗ trợ 3 nhóm tính năng chính sau khi đăng nhập:\n1. **Hỏi đáp kỹ thuật nông vụ (RAG):** Tra cứu độ mặn nước tưới, độ pH đất, mùa vụ và chăm sóc cây trồng Nam Bộ có trích dẫn tài liệu kiểm duyệt (SOFRI, Bộ NN&PTNT).\n2. **Nhận diện dấu hiệu sâu bệnh bằng hình ảnh:** Gửi ảnh thực tế để nhận gợi ý sơ bộ và hướng kiểm tra an toàn.\n3. **Tư vấn theo ngữ cảnh tài khoản:** Hỗ trợ theo vùng trồng, mùa vụ của Nông dân hoặc nhu cầu thu mua của Thương nhân.\n\nVui lòng **đăng nhập tài khoản MEKAGREEN** để bắt đầu đặt câu hỏi chuyên sâu.";
         }
 
         return [

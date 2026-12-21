@@ -183,12 +183,11 @@ export interface SuggestedPromptOptions {
   selectedCropName?: string | null
 }
 
-// Dry-Run verified single-crop defaults (0 coverageGap, verified sources >= 1; #7 Farmer profile reads <user_profile>)
+// Guest-safe zero-quota greeting & capability discovery prompts (0 RAG, 0 Gemini)
 const GUEST_DEFAULT_PROMPTS: readonly string[] = [
-  'Ngưỡng chịu mặn nước tưới của sầu riêng là bao nhiêu?',
-  'Thanh long sau nở hoa bao nhiêu ngày thu hoạch và lưu ý gì khi cắt trái?',
-  'Xoài bao trái khi nào và thu hoạch sau nở hoa bao nhiêu ngày?',
-  'Lúa nước ĐBSCL áp dụng tưới ướt khô xen kẽ AWD ở giai đoạn nào?',
+  'Xin chào Meka AI',
+  'Meka AI làm được những gì?',
+  'Cách sử dụng nhận diện sâu bệnh bằng ảnh?',
 ]
 
 const FARMER_DEFAULT_PROMPTS: readonly string[] = [
@@ -213,6 +212,11 @@ export function buildSuggestedPrompts({
   role,
   selectedCropName,
 }: SuggestedPromptOptions): string[] {
+  // Guests only receive zero-quota greeting & feature discovery prompts (RAG & image analysis require login)
+  if (role === 'GUEST') {
+    return [...GUEST_DEFAULT_PROMPTS]
+  }
+
   const matchedCrop = resolvePublishedCropName(selectedCropName)
 
   if (matchedCrop) {
@@ -234,13 +238,11 @@ export function buildSuggestedPrompts({
   if (role === 'FARMER') {
     return [...FARMER_DEFAULT_PROMPTS]
   }
-  if (role === 'BUYER') {
-    return [...BUYER_DEFAULT_PROMPTS]
-  }
-  return [...GUEST_DEFAULT_PROMPTS]
+  return [...BUYER_DEFAULT_PROMPTS]
 }
 
 export type ClassifiedErrorCategory =
+  | 'AUTH_REQUIRED'
   | 'DAILY_LIMIT'
   | 'OVERLOADED'
   | 'RATE_LIMITED'
@@ -294,6 +296,25 @@ export function classifyMekaAiError(input: ClassifyErrorInput): ClassifiedMekaAi
   const code = (input.errorCode ?? '').toUpperCase().trim()
   const status = input.statusCode
   const rawMsg = input.message ?? ''
+
+  // 0. Authentication required (Guest attempting image recognition or RAG/AI consultation)
+  if (
+    status === 401 ||
+    code === 'AUTH_REQUIRED' ||
+    code === 'AUTH_REQUIRED_IMAGE' ||
+    code === 'AUTH_REQUIRED_AI'
+  ) {
+    return {
+      category: 'AUTH_REQUIRED',
+      message: sanitizeClientMessage(
+        rawMsg,
+        'Vui lòng đăng nhập tài khoản MEKAGREEN để sử dụng tư vấn nông vụ (RAG) và nhận diện sâu bệnh bằng hình ảnh.'
+      ),
+      tone: 'notice',
+      retryAllowed: false,
+      cooldownSeconds: 0,
+    }
+  }
 
   // 1. Daily quota limit exhausted -> lock retry completely (never surface backend "miễn phí" wording)
   if (

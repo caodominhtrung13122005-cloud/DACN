@@ -10,6 +10,7 @@ use App\Models\AiMessage;
 use App\Models\User;
 use App\Services\MekaAi\MekaAiService;
 use App\Services\MekaAi\MekaAiServiceException;
+use App\Services\MekaAi\SouthernAgronomyKnowledgeBase;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -114,14 +115,62 @@ class FarmingAiController extends Controller
 
             $servicePayload = $request->all();
 
-            // M4 security guard: prevent unauthenticated outbound Google Drive fetches while keeping
-            // public text questions & direct image upload/paste fully available for guests.
-            $rawDriveUrl = trim((string) ($servicePayload['drive_url'] ?? $servicePayload['driveUrl'] ?? ''));
-            if ($user === null && $rawDriveUrl !== '') {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Vui lòng đăng nhập tài khoản MEKAGREEN để đính kèm tệp qua liên kết Google Drive. Khách truy cập vẫn có thể tải ảnh trực tiếp hoặc đặt câu hỏi bình thường.',
-                ], 401);
+            // Guest Access Gate (Quota & RAG Protection):
+            // - Guests can ONLY send basic greetings or short Meka AI intro questions (0 RAG, 0 Gemini quota).
+            // - All image recognition, file/Drive attachments, RAG agronomy, and deep AI queries require login.
+            if ($user === null) {
+                $rawDriveUrl = trim((string) ($servicePayload['drive_url'] ?? $servicePayload['driveUrl'] ?? ''));
+                if ($rawDriveUrl !== '') {
+                    return response()->json([
+                        'success' => false,
+                        'error_code' => 'AUTH_REQUIRED',
+                        'retry_allowed' => false,
+                        'message' => 'Vui lòng đăng nhập tài khoản MEKAGREEN để đính kèm tệp qua liên kết Google Drive.',
+                    ], 401);
+                }
+
+                $rawImageDataUrl = trim((string) ($servicePayload['image_data_url'] ?? $servicePayload['imageDataUrl'] ?? ''));
+                if ($rawImageDataUrl !== '') {
+                    return response()->json([
+                        'success' => false,
+                        'error_code' => 'AUTH_REQUIRED_IMAGE',
+                        'retry_allowed' => false,
+                        'message' => 'Vui lòng đăng nhập tài khoản MEKAGREEN để sử dụng tính năng nhận diện dấu hiệu sâu bệnh bằng hình ảnh.',
+                    ], 401);
+                }
+
+                $rawAttachment = $servicePayload['attachment_text'] ?? null;
+                $hasAttachment = (is_string($rawAttachment) && trim($rawAttachment) !== '')
+                    || (is_array($rawAttachment) && count($rawAttachment) > 0);
+                if ($hasAttachment) {
+                    return response()->json([
+                        'success' => false,
+                        'error_code' => 'AUTH_REQUIRED',
+                        'retry_allowed' => false,
+                        'message' => 'Vui lòng đăng nhập tài khoản MEKAGREEN để gửi tệp đính kèm cho Meka AI.',
+                    ], 401);
+                }
+
+                $rawQuestion = trim((string) ($servicePayload['question'] ?? $servicePayload['message'] ?? ''));
+                if ($rawQuestion === '') {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Thông tin câu hỏi chưa hợp lệ. Vui lòng nhập câu hỏi hoặc đăng nhập để gửi ảnh.',
+                    ], 422);
+                }
+
+                $lowerQuestion = mb_strtolower($rawQuestion);
+                if (
+                    ! SouthernAgronomyKnowledgeBase::isPureGreeting($lowerQuestion)
+                    && ! SouthernAgronomyKnowledgeBase::isGuestIntroQuery($lowerQuestion)
+                ) {
+                    return response()->json([
+                        'success' => false,
+                        'error_code' => 'AUTH_REQUIRED_AI',
+                        'retry_allowed' => false,
+                        'message' => 'Vui lòng đăng nhập tài khoản MEKAGREEN để đặt câu hỏi kỹ thuật nông vụ (RAG) và nhận tư vấn chuyên sâu từ Meka AI.',
+                    ], 401);
+                }
             }
 
             // Validate, whitelist and sanitize optional workspace_context BEFORE AI invocation

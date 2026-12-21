@@ -35,10 +35,16 @@ test('buildSuggestedPrompts generates single-crop contextual chips for selected 
   assert.match(farmerDragon[2], /độ pH.*Thanh long/)
   assert.match(farmerDragon[3], /vùng trồng của tôi/)
 
-  // Rice special case uses verified AWD prompt instead of generic harvest wording
+  // Guests strictly receive zero-quota greeting & feature discovery prompts regardless of crop context
   const guestRice = buildSuggestedPrompts({ role: 'GUEST', selectedCropName: 'Lúa nước' })
   assert.equal(guestRice.length, 3)
-  assert.match(guestRice[1], /AWD/)
+  assert.match(guestRice[0], /Xin chào/i)
+  assert.ok(guestRice.every((q) => !q.includes('AWD')))
+
+  // Rice special case uses verified AWD prompt for authenticated users
+  const farmerRice = buildSuggestedPrompts({ role: 'FARMER', selectedCropName: 'Lúa nước' })
+  assert.equal(farmerRice.length, 4)
+  assert.match(farmerRice[1], /AWD/)
 
   // Buyer default drops #8 and uses the 3 verified single-crop technical chips
   const buyerDefault = buildSuggestedPrompts({ role: 'BUYER', selectedCropName: null })
@@ -53,7 +59,20 @@ test('buildSuggestedPrompts generates single-crop contextual chips for selected 
   assert.ok(farmerDefault.every((q) => !q.includes('Vú sữa')))
 })
 
-test('classifyMekaAiError maps all 5 error classes with accurate cooldowns and strips technical leaks', () => {
+test('classifyMekaAiError maps all error classes incl. AUTH_REQUIRED with accurate cooldowns and strips technical leaks', () => {
+  // 0. Auth required (401 Guest gate) -> notice tone, retryAllowed = false, 0s cooldown
+  const authReq = classifyMekaAiError({
+    errorCode: 'AUTH_REQUIRED_IMAGE',
+    statusCode: 401,
+    retryAllowed: false,
+    message: 'Vui lòng đăng nhập tài khoản MEKAGREEN để sử dụng tính năng nhận diện dấu hiệu sâu bệnh bằng hình ảnh.',
+  })
+  assert.equal(authReq.category, 'AUTH_REQUIRED')
+  assert.equal(authReq.tone, 'notice')
+  assert.equal(authReq.retryAllowed, false)
+  assert.equal(authReq.cooldownSeconds, 0)
+  assert.match(authReq.message, /đăng nhập/i)
+
   // 1. Daily limit -> locked (retryAllowed = false), mentions "hết lượt"
   const daily = classifyMekaAiError({
     errorCode: 'DAILY_LIMIT_REACHED',

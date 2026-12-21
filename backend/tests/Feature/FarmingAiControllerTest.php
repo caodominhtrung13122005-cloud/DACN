@@ -9,12 +9,28 @@ use App\Models\User;
 use App\Services\MekaAi\AgronomyContextHelper;
 use App\Services\MekaAi\MekaAiService;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Hash;
 use Mockery;
 use RuntimeException;
 use Tests\TestCase;
 
 class FarmingAiControllerTest extends TestCase
 {
+    use DatabaseTransactions;
+
+    private function createActiveFarmer(): User
+    {
+        return User::create([
+            'full_name' => 'Nông dân Test AI',
+            'email' => 'farmer.ai.' . uniqid() . '@mekagreen.local',
+            'phone' => '0981' . random_int(100000, 999999),
+            'password' => Hash::make('Secret@12345'),
+            'role' => 'FARMER',
+            'account_type' => 'INDIVIDUAL',
+            'status' => 'ACTIVE',
+        ]);
+    }
     protected function tearDown(): void
     {
         Mockery::close();
@@ -40,7 +56,8 @@ class FarmingAiControllerTest extends TestCase
 
         $this->app->instance(MekaAiService::class, $mock);
 
-        $response = $this->postJson('/api/farming/ai-assistant', [
+        $farmer = $this->createActiveFarmer();
+        $response = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Xoài',
             'category_key' => 'fruit',
             'growth_stage' => 'Sâu bệnh hại',
@@ -220,7 +237,8 @@ class FarmingAiControllerTest extends TestCase
 
         $this->app->instance(MekaAiService::class, $mock);
 
-        $response = $this->postJson('/api/farming/ai-assistant', [
+        $farmer = $this->createActiveFarmer();
+        $response = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'question' => 'Cách cải tạo đất phèn ở Nam Bộ?',
         ]);
 
@@ -255,7 +273,8 @@ class FarmingAiControllerTest extends TestCase
 
     public function test_ai_assistant_rejects_invalid_image_mime_422(): void
     {
-        $responseInvalid = $this->postJson('/api/farming/ai-assistant', [
+        $farmer = $this->createActiveFarmer();
+        $responseInvalid = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Xoài',
             'question' => '',
             'image_data_url' => 'data:image/gif;base64,R0lGODlhAQABAAAAACw=',
@@ -284,7 +303,8 @@ class FarmingAiControllerTest extends TestCase
 
         $this->app->instance(MekaAiService::class, $mock);
 
-        $responseValid = $this->postJson('/api/farming/ai-assistant', [
+        $farmer = $this->createActiveFarmer();
+        $responseValid = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Xoài',
             'question' => '',
             'image_data_url' => $tinyPng,
@@ -293,5 +313,74 @@ class FarmingAiControllerTest extends TestCase
         $responseValid->assertStatus(200)
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.requestId', 'meka_ai_img01');
+    }
+
+    public function test_guest_is_restricted_to_greetings_and_intro_while_image_and_rag_require_login(): void
+    {
+        $tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+        // 1. Guest pure greeting succeeds with 0 Gemini / 0 RAG
+        $greet = $this->postJson('/api/farming/ai-assistant', [
+            'question' => 'Xin chào Meka AI',
+        ]);
+        $greet->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.sources', []);
+        $this->assertStringContainsString('đăng nhập', (string) $greet->json('data.summary'));
+
+        // 2. Guest intro / capability discovery succeeds with 0 Gemini / 0 RAG
+        foreach ([
+            'Meka AI làm được những gì?',
+            'Cách sử dụng nhận diện sâu bệnh bằng ảnh?',
+            'MEKAGREEN là gì?',
+        ] as $introQuery) {
+            $intro = $this->postJson('/api/farming/ai-assistant', [
+                'question' => $introQuery,
+            ]);
+            $intro->assertStatus(200)
+                ->assertJsonPath('success', true)
+                ->assertJsonPath('data.sources', []);
+            $this->assertStringContainsString('đăng nhập', (string) $intro->json('data.summary'));
+        }
+
+        // 3. Guest image upload (even with greeting text) is strictly blocked with 401 AUTH_REQUIRED_IMAGE
+        $imgBlocked = $this->postJson('/api/farming/ai-assistant', [
+            'crop_name' => 'Sầu riêng',
+            'question' => 'Xin chào',
+            'image_data_url' => $tinyPng,
+        ]);
+        $imgBlocked->assertStatus(401)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('error_code', 'AUTH_REQUIRED_IMAGE')
+            ->assertJsonPath('retry_allowed', false);
+
+        // 4. Guest RAG agronomy query is strictly blocked with 401 AUTH_REQUIRED_AI (never touches RAG/Gemini)
+        $ragBlocked = $this->postJson('/api/farming/ai-assistant', [
+            'crop_name' => 'Bưởi da xanh',
+            'question' => 'Ngưỡng độ mặn nước tưới khuyến cáo của bưởi da xanh là bao nhiêu?',
+        ]);
+        $ragBlocked->assertStatus(401)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('error_code', 'AUTH_REQUIRED_AI')
+            ->assertJsonPath('retry_allowed', false);
+
+        // 5. Guest general non-agronomy AI question is also blocked to protect Gemini quota
+        $generalBlocked = $this->postJson('/api/farming/ai-assistant', [
+            'question' => 'React là gì?',
+        ]);
+        $generalBlocked->assertStatus(401)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('error_code', 'AUTH_REQUIRED_AI')
+            ->assertJsonPath('retry_allowed', false);
+
+        // 6. Guest text attachment is blocked with 401 AUTH_REQUIRED
+        $attachBlocked = $this->postJson('/api/farming/ai-assistant', [
+            'question' => 'Xin chào',
+            'attachment_text' => ['name' => 'nhat_ky.txt', 'content' => 'Độ mặn 1.5‰'],
+        ]);
+        $attachBlocked->assertStatus(401)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('error_code', 'AUTH_REQUIRED')
+            ->assertJsonPath('retry_allowed', false);
     }
 }

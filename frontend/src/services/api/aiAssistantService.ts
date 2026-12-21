@@ -36,6 +36,9 @@ export const MEKA_AI_MAX_QUESTION_CHARS = 1500
 export const MEKA_AI_REQUEST_TIMEOUT_MS = 45000
 
 export type AiServiceErrorCode =
+  | 'AUTH_REQUIRED'
+  | 'AUTH_REQUIRED_IMAGE'
+  | 'AUTH_REQUIRED_AI'
   | 'DAILY_LIMIT_REACHED'
   | 'RATE_LIMITED'
   | 'OVERLOADED'
@@ -263,6 +266,19 @@ export const aiAssistantService = {
             : parsedHeaderRetry && parsedHeaderRetry > 0
               ? parsedHeaderRetry
               : null
+
+        if (status === 401) {
+          throw new AiServiceUnavailableError(
+            serverMessage ||
+              'Vui lòng đăng nhập tài khoản MEKAGREEN để sử dụng tư vấn nông vụ (RAG) và nhận diện sâu bệnh bằng hình ảnh.',
+            401,
+            {
+              errorCode: serverErrorCode ?? 'AUTH_REQUIRED',
+              retryAllowed: false,
+              retryAfterSeconds: null,
+            }
+          )
+        }
 
         if (status === 429) {
           const isDailyLimit =

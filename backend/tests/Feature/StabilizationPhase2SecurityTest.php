@@ -139,6 +139,15 @@ class StabilizationPhase2SecurityTest extends TestCase
 
     public function test_p2_01_meka_ai_missing_api_key_returns_safe_503(): void
     {
+        $farmer = User::create([
+            'full_name' => 'Farmer Sec 503',
+            'phone' => '0983' . random_int(100000, 999999),
+            'password' => bcrypt('Secret@12345'),
+            'role' => 'FARMER',
+            'account_type' => 'INDIVIDUAL',
+            'status' => 'ACTIVE',
+        ]);
+
         $emptyKeyService = new class extends MekaAiService {
             protected function resolveConfig(?string $override, string $configKey, string $envKey, string $default = ''): string
             {
@@ -147,7 +156,7 @@ class StabilizationPhase2SecurityTest extends TestCase
         };
         $this->app->instance(MekaAiService::class, $emptyKeyService);
 
-        $resMissingKey = $this->postJson('/api/farming/ai-assistant', [
+        $resMissingKey = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Xoài',
             'question' => 'Cách phòng bệnh thán thư?',
         ]);
@@ -159,12 +168,21 @@ class StabilizationPhase2SecurityTest extends TestCase
 
     public function test_p2_01_meka_ai_timeout_returns_safe_504_without_curl_leak(): void
     {
+        $farmer = User::create([
+            'full_name' => 'Farmer Sec 504',
+            'phone' => '0984' . random_int(100000, 999999),
+            'password' => bcrypt('Secret@12345'),
+            'role' => 'FARMER',
+            'account_type' => 'INDIVIDUAL',
+            'status' => 'ACTIVE',
+        ]);
+
         $timeoutMock = Mockery::mock(MekaAiService::class);
         $timeoutMock->shouldReceive('handleChat')->once()
             ->andThrow(new RuntimeException('cURL error 28: Operation timed out after 40000 ms', 504));
         $this->app->instance(MekaAiService::class, $timeoutMock);
 
-        $resTimeout = $this->postJson('/api/farming/ai-assistant', [
+        $resTimeout = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Xoài',
             'question' => 'Kiểm tra timeout',
         ]);
@@ -176,12 +194,21 @@ class StabilizationPhase2SecurityTest extends TestCase
 
     public function test_p2_01_meka_ai_disconnect_and_fatal_never_leak_secrets(): void
     {
+        $farmer = User::create([
+            'full_name' => 'Farmer Sec 502',
+            'phone' => '0985' . random_int(100000, 999999),
+            'password' => bcrypt('Secret@12345'),
+            'role' => 'FARMER',
+            'account_type' => 'INDIVIDUAL',
+            'status' => 'ACTIVE',
+        ]);
+
         $disconnectMock = Mockery::mock(MekaAiService::class);
         $disconnectMock->shouldReceive('handleChat')->once()
             ->andThrow(new RuntimeException('Could not resolve host: aiplatform.googleapis.com Bearer sk-secret1234567890', 502));
         $this->app->instance(MekaAiService::class, $disconnectMock);
 
-        $resDisconnect = $this->postJson('/api/farming/ai-assistant', [
+        $resDisconnect = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Xoài',
             'question' => 'Kiểm tra mất kết nối',
         ]);
@@ -193,12 +220,21 @@ class StabilizationPhase2SecurityTest extends TestCase
 
     public function test_p2_01_meka_ai_unexpected_error_returns_safe_500(): void
     {
+        $farmer = User::create([
+            'full_name' => 'Farmer Sec 500',
+            'phone' => '0986' . random_int(100000, 999999),
+            'password' => bcrypt('Secret@12345'),
+            'role' => 'FARMER',
+            'account_type' => 'INDIVIDUAL',
+            'status' => 'ACTIVE',
+        ]);
+
         $unexpectedMock = Mockery::mock(MekaAiService::class);
         $unexpectedMock->shouldReceive('handleChat')->once()
             ->andThrow(new \Error('Internal fatal AQ.abcdef1234567890'));
         $this->app->instance(MekaAiService::class, $unexpectedMock);
 
-        $resFatal = $this->postJson('/api/farming/ai-assistant', [
+        $resFatal = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Xoài',
             'question' => 'Kiểm tra lỗi không mong muốn',
         ]);

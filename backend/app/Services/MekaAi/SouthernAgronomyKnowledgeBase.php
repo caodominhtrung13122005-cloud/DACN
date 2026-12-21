@@ -144,6 +144,38 @@ class SouthernAgronomyKnowledgeBase
     }
 
     /**
+     * Strict zero-quota matcher for Guest introductory / capability questions about Meka AI or MEKAGREEN.
+     * Deliberately rejects any specific crop, soil/salinity, pest diagnosis, or general-knowledge queries
+     * so Guests can only greet and learn what Meka AI does without touching RAG or Gemini quota.
+     */
+    public static function isGuestIntroQuery(string $normalizedQuestion): bool
+    {
+        if ($normalizedQuestion === '') {
+            return false;
+        }
+
+        $stripped = trim((string) preg_replace('/[!?.,;:~]+/u', ' ', $normalizedQuestion));
+        $stripped = trim((string) preg_replace('/\s+/u', ' ', $stripped));
+
+        if ($stripped === '' || mb_strlen($stripped) > 120) {
+            return false;
+        }
+
+        $ascii = VietnamAgronomyLexicon::normalizeAscii($stripped);
+
+        // Reject if the query asks about a specific crop or concrete agronomic parameters
+        // (avoid bare ASCII "nhan" colliding with "nhan dien" = nhận diện)
+        if (preg_match('/\b(sau rieng|buoi|xoai|thanh long|lua nuoc|cam sanh|mit|dua xiem|chom chom|cay nhan|vuon nhan|quyt|chanh|ph|do man|bon phan|npk|phytophthora|than thu|xi mu|ray nau|awd|thuoc bvtv)\b/i', $ascii)) {
+            return false;
+        }
+
+        return (bool) preg_match(
+            '/^(ban la ai|meka ai la gi|meka la gi|mekagreen la gi|gioi thieu( ve)? (meka ai|meka|mekagreen)|meka ai (lam duoc|co the lam|co chuc nang|ho tro)( nhung)? gi|ban (lam duoc|co the lam|ho tro|giup duoc)( nhung)? gi|huong dan( su dung)? meka ai|cach (dung|su dung) (meka ai|nhan dien sau benh( bang anh| bang hinh anh)?)|tinh nang( cua)? meka ai( la gi)?|tai sao phai dang nhap|dang nhap de lam gi)$/i',
+            $ascii
+        );
+    }
+
+    /**
      * Resolve institutional reference sources by categoryKey and cropName.
      *
      * @return array<int, array<string, string>>

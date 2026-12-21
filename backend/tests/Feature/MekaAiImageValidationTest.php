@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use App\Services\MekaAi\AgronomyContextHelper;
 use App\Services\MekaAi\MekaAiService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Hash;
 use RuntimeException;
 use Tests\TestCase;
 
 class MekaAiImageValidationTest extends TestCase
 {
+    use DatabaseTransactions;
     private function makeRealImageBytes(string $format, int $width = 16, int $height = 16): string
     {
         $img = imagecreatetruecolor($width, $height);
@@ -207,8 +211,18 @@ class MekaAiImageValidationTest extends TestCase
         };
         $this->app->instance(MekaAiService::class, $stubService);
 
+        $farmer = User::create([
+            'full_name' => 'Nông dân Test Image',
+            'email' => 'farmer.img.' . uniqid() . '@mekagreen.local',
+            'phone' => '0982' . random_int(100000, 999999),
+            'password' => Hash::make('Secret@12345'),
+            'role' => 'FARMER',
+            'account_type' => 'INDIVIDUAL',
+            'status' => 'ACTIVE',
+        ]);
+
         $spoofedPayload = 'data:image/jpeg;base64,' . base64_encode('plain text pretending to be jpeg');
-        $resSpoof = $this->postJson('/api/farming/ai-assistant', [
+        $resSpoof = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Xoài',
             'question' => 'Xem giúp lá này',
             'image_data_url' => $spoofedPayload,
@@ -217,7 +231,7 @@ class MekaAiImageValidationTest extends TestCase
         $this->assertSame(0, $geminiCalled);
 
         $pixelBomb = 'data:image/png;base64,' . base64_encode($this->makeForgedPngHeaderBytes(7000, 7000));
-        $resBomb = $this->postJson('/api/farming/ai-assistant', [
+        $resBomb = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Xoài',
             'question' => 'Xem giúp lá này',
             'image_data_url' => $pixelBomb,

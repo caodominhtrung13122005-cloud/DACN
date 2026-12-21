@@ -110,6 +110,19 @@ class MekaAiOptimizationTest extends TestCase
         ];
     }
 
+    private function createActiveFarmer(string $prefix = '0989'): User
+    {
+        return User::create([
+            'full_name' => 'Nông dân Test Optimization',
+            'email' => 'farmer.opt.' . uniqid() . '@mekagreen.local',
+            'phone' => $prefix . random_int(100000, 999999),
+            'password' => bcrypt('Secret@12345'),
+            'role' => 'FARMER',
+            'account_type' => 'INDIVIDUAL',
+            'status' => 'ACTIVE',
+        ]);
+    }
+
     public function test_ai_studio_uses_native_generate_content_with_low_thinking_18s_timeout_and_preserves_contract(): void
     {
         $calls = [];
@@ -129,7 +142,8 @@ class MekaAiOptimizationTest extends TestCase
 
         $this->app->instance(MekaAiService::class, $service);
 
-        $response = $this->postJson('/api/farming/ai-assistant', [
+        $farmer = $this->createActiveFarmer();
+        $response = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Sầu riêng',
             'category_key' => 'fruit',
             'growth_stage' => 'Kiểm tra đất và nước',
@@ -350,13 +364,14 @@ class MekaAiOptimizationTest extends TestCase
 
         $this->app->instance(MekaAiService::class, $service);
 
-        // 1. Guest pure greetings
+        // 1. Guest pure greetings (0 API calls, 0 RAG, prompts login for deep RAG/image features)
         foreach (['hello', 'hi', 'alo', 'xin chào', 'chào bạn!'] as $greet) {
             $res = $this->postJson('/api/farming/ai-assistant', ['question' => $greet]);
             $res->assertStatus(200)
                 ->assertJsonPath('success', true)
                 ->assertJsonPath('data.sources', []);
-            $this->assertStringContainsString('kỹ thuật canh tác Nam Bộ', (string) $res->json('data.summary'));
+            $this->assertStringContainsString('Meka AI', (string) $res->json('data.summary'));
+            $this->assertStringContainsString('đăng nhập', (string) $res->json('data.summary'));
         }
         $this->assertCount(0, $calls);
 
@@ -420,8 +435,10 @@ class MekaAiOptimizationTest extends TestCase
 
         $this->app->instance(MekaAiService::class, $service);
 
-        // Case A: Greeting + agronomic question
-        $resQ = $this->postJson('/api/farming/ai-assistant', [
+        $farmer = $this->createActiveFarmer();
+
+        // Case A: Greeting + agronomic question (authenticated)
+        $resQ = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Xoài',
             'question' => 'Xin chào, xoài bị thán thư mùa mưa xử lý sao?',
         ]);
@@ -429,7 +446,7 @@ class MekaAiOptimizationTest extends TestCase
 
         // Case B: Pure greeting word + attached crop image (MUST NOT return canned greeting!)
         $tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-        $resImg = $this->postJson('/api/farming/ai-assistant', [
+        $resImg = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Sầu riêng',
             'question' => 'Alo',
             'image_data_url' => $tinyPng,
@@ -437,7 +454,7 @@ class MekaAiOptimizationTest extends TestCase
         $resImg->assertStatus(200);
 
         // Case C: Pure greeting word + text attachment (MUST NOT return canned greeting!)
-        $resAttach = $this->postJson('/api/farming/ai-assistant', [
+        $resAttach = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Bưởi da xanh',
             'question' => 'Hello',
             'attachment_text' => ['name' => 'nhat_ky.txt', 'content' => 'Độ mặn mương 1.8 phần nghìn'],
@@ -464,7 +481,8 @@ class MekaAiOptimizationTest extends TestCase
         }, $calls, $clock);
         $this->app->instance(MekaAiService::class, $dailyService);
 
-        $resDaily = $this->postJson('/api/farming/ai-assistant', [
+        $farmer = $this->createActiveFarmer();
+        $resDaily = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Bưởi da xanh',
             'question' => 'Ngưỡng mặn bưởi da xanh?',
         ]);
@@ -492,7 +510,8 @@ class MekaAiOptimizationTest extends TestCase
         }, $calls, $clock);
         $this->app->instance(MekaAiService::class, $overloadService);
 
-        $resOverload = $this->postJson('/api/farming/ai-assistant', [
+        $farmer = $this->createActiveFarmer();
+        $resOverload = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Bưởi da xanh',
             'question' => 'Cách chăm sóc bưởi sau thu hoạch?',
         ]);
@@ -516,7 +535,8 @@ class MekaAiOptimizationTest extends TestCase
         }, $calls, $clock);
         $this->app->instance(MekaAiService::class, $networkService);
 
-        $resNet = $this->postJson('/api/farming/ai-assistant', [
+        $farmer = $this->createActiveFarmer();
+        $resNet = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Xoài',
             'question' => 'Phòng bệnh thán thư xoài?',
         ]);
@@ -578,7 +598,8 @@ class MekaAiOptimizationTest extends TestCase
         $this->assertSame(0, $ragReact['chunkCount']);
         $this->assertSame([], $ragReact['sources']);
 
-        $resReact = $this->postJson('/api/farming/ai-assistant', [
+        $farmer = $this->createActiveFarmer();
+        $resReact = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Bưởi da xanh',
             'category_key' => 'fruit',
             'question' => 'React là gì?',
@@ -604,7 +625,7 @@ class MekaAiOptimizationTest extends TestCase
         $this->assertFalse($ragMath['usedRag']);
         $this->assertSame(0, $ragMath['chunkCount']);
 
-        $resMath = $this->postJson('/api/farming/ai-assistant', [
+        $resMath = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Bưởi da xanh',
             'question' => '25 × 48 bằng bao nhiêu?',
         ]);
@@ -618,7 +639,7 @@ class MekaAiOptimizationTest extends TestCase
         $this->assertFalse($ragCode['usedRag']);
         $this->assertSame(0, $ragCode['chunkCount']);
 
-        $resCode = $this->postJson('/api/farming/ai-assistant', [
+        $resCode = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Bưởi da xanh',
             'question' => 'Viết đoạn code C tính tổng từ 1 đến n',
         ]);
@@ -738,7 +759,8 @@ class MekaAiOptimizationTest extends TestCase
         $this->assertFalse($ragMathImg['usedRag']);
         $this->assertSame(0, $ragMathImg['chunkCount']);
 
-        $resMathImg = $this->postJson('/api/farming/ai-assistant', [
+        $farmer = $this->createActiveFarmer();
+        $resMathImg = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Bưởi da xanh',
             'question' => 'Giải bài tập toán trong ảnh giúp tôi',
             'image_data_url' => $tinyPng,
@@ -751,7 +773,7 @@ class MekaAiOptimizationTest extends TestCase
         $this->assertSame('image/png', $calls[0]['payload']['contents'][0]['parts'][1]['inlineData']['mimeType'] ?? null);
 
         // 2. Crop disease image -> agronomy RAG ON, keeps safety disclaimer & inlineData
-        $resCropImg = $this->postJson('/api/farming/ai-assistant', [
+        $resCropImg = $this->actingAs($farmer, 'sanctum')->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Sầu riêng',
             'question' => 'Lá sầu riêng bị đốm vàng như ảnh là bệnh gì?',
             'image_data_url' => $tinyPng,

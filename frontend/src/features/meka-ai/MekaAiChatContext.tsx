@@ -72,6 +72,7 @@ interface MekaAiChatContextValue {
   isSending: boolean
   error: string | null
   errorTone: 'notice' | 'error'
+  authRequired: boolean
   retryCooldownSeconds: number
   draft: string
   pendingImageDataUrl: string | null
@@ -109,6 +110,7 @@ interface MekaAiChatContextValue {
   loadSavedConversation: (conversationId: number) => Promise<void>
   deleteSavedConversation: (conversationId: number) => Promise<boolean>
   refreshRecentConversations: () => Promise<void>
+  promptAuthRequired: (message: string) => void
   canRetry: boolean
   retryAllowed: boolean
   hasPendingRetry: boolean
@@ -142,6 +144,7 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
   const [isSending, setIsSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [errorTone, setErrorTone] = useState<'notice' | 'error'>('notice')
+  const [authRequired, setAuthRequired] = useState(false)
   const [retryAllowed, setRetryAllowed] = useState(true)
   const [retryCooldownSeconds, setRetryCooldownSeconds] = useState(0)
   const [draft, setDraft] = useState('')
@@ -215,6 +218,7 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
       setDeletingConversationId(null)
       setError(null)
       setErrorTone('notice')
+      setAuthRequired(false)
       setRetryAllowed(true)
       setRetryCooldownSeconds(0)
       setPendingRetry(null)
@@ -302,6 +306,7 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
           setPendingRetry(null)
           setError(null)
           setErrorTone('notice')
+          setAuthRequired(false)
           setRetryAllowed(true)
           setRetryCooldownSeconds(0)
         }
@@ -342,6 +347,7 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
       setIsSending(true)
       setError(null)
       setErrorTone('notice')
+      setAuthRequired(false)
       setRetryAllowed(true)
       setRetryCooldownSeconds(0)
 
@@ -453,6 +459,7 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
               })
 
         setErrorTone(classified.tone)
+        setAuthRequired(classified.category === 'AUTH_REQUIRED')
         setRetryAllowed(classified.retryAllowed)
         setRetryCooldownSeconds(classified.retryAllowed ? classified.cooldownSeconds : 0)
         setError(classified.message)
@@ -499,6 +506,7 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
     setIsSending(false)
     setError(null)
     setErrorTone('notice')
+    setAuthRequired(false)
     setRetryAllowed(true)
     setRetryCooldownSeconds(0)
     setPendingRetry(null)
@@ -557,15 +565,33 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
   const closeChat = useCallback(() => setIsOpen(false), [])
   const toggleChat = useCallback(() => setIsOpen((prev) => !prev), [])
 
-  const setPendingImage = useCallback((dataUrl: string | null, name: string | null) => {
-    setPendingImageDataUrl((prev) => {
-      if (prev && prev !== dataUrl) {
-        revokeBlobUrlIfNeeded(prev)
-      }
-      return dataUrl
-    })
-    setPendingImageName(name)
+  const promptAuthRequired = useCallback((message: string) => {
+    setErrorTone('notice')
+    setAuthRequired(true)
+    setRetryAllowed(false)
+    setRetryCooldownSeconds(0)
+    setPendingRetry(null)
+    setError(message)
   }, [])
+
+  const setPendingImage = useCallback(
+    (dataUrl: string | null, name: string | null) => {
+      if (dataUrl && (!isAuthenticated || !user)) {
+        promptAuthRequired(
+          'Vui lòng đăng nhập tài khoản MEKAGREEN để sử dụng tính năng nhận diện dấu hiệu sâu bệnh bằng hình ảnh.'
+        )
+        return
+      }
+      setPendingImageDataUrl((prev) => {
+        if (prev && prev !== dataUrl) {
+          revokeBlobUrlIfNeeded(prev)
+        }
+        return dataUrl
+      })
+      setPendingImageName(name)
+    },
+    [isAuthenticated, promptAuthRequired, user]
+  )
 
   const setCropContext = useCallback((nextName: string, nextSlug = '') => {
     setCropName(nextName.trim() || DEFAULT_CROP_NAME)
@@ -586,6 +612,7 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
     })
     setError(null)
     setErrorTone('notice')
+    setAuthRequired(false)
     setRetryAllowed(true)
     setRetryCooldownSeconds(0)
     setPendingRetry(null)
@@ -611,12 +638,21 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
         return
       }
 
+      if (!isAuthenticated || !user) {
+        if (typeof options.prompt === 'string' && options.prompt.trim() !== '') {
+          promptAuthRequired(
+            'Vui lòng đăng nhập tài khoản MEKAGREEN để đặt câu hỏi kỹ thuật nông vụ (RAG) và sử dụng trợ lý Meka AI chuyên sâu.'
+          )
+        }
+        return
+      }
+
       // Strictly prefill draft only — never auto-send when opening widget from a CTA
       if (typeof options.prompt === 'string' && options.prompt.trim() !== '') {
         setDraft(options.prompt.trim())
       }
     },
-    [loadSavedConversation]
+    [isAuthenticated, loadSavedConversation, promptAuthRequired, user]
   )
 
   const value = useMemo<MekaAiChatContextValue>(
@@ -625,6 +661,7 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
       isSending,
       error,
       errorTone,
+      authRequired,
       retryCooldownSeconds,
       draft,
       pendingImageDataUrl,
@@ -658,6 +695,7 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
       loadSavedConversation,
       deleteSavedConversation,
       refreshRecentConversations,
+      promptAuthRequired,
       canRetry: pendingRetry !== null && retryAllowed && retryCooldownSeconds === 0,
       retryAllowed,
       hasPendingRetry: pendingRetry !== null,
@@ -667,6 +705,7 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
       isSending,
       error,
       errorTone,
+      authRequired,
       retryCooldownSeconds,
       draft,
       pendingImageDataUrl,
@@ -696,6 +735,7 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
       loadSavedConversation,
       deleteSavedConversation,
       refreshRecentConversations,
+      promptAuthRequired,
       pendingRetry,
       retryAllowed,
     ]

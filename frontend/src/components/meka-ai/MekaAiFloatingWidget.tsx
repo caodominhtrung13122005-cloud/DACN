@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   BookOpen,
   ChevronDown,
@@ -9,6 +9,7 @@ import {
   Image as ImageIcon,
   ImagePlus,
   Info,
+  LogIn,
   Maximize2,
   Minimize2,
   Plus,
@@ -63,6 +64,7 @@ export function MekaAiFloatingWidget({
     isSending,
     error,
     errorTone,
+    authRequired,
     retryCooldownSeconds,
     draft,
     pendingImageDataUrl,
@@ -91,6 +93,7 @@ export function MekaAiFloatingWidget({
     loadSavedConversation,
     deleteSavedConversation,
     refreshRecentConversations,
+    promptAuthRequired,
     canRetry,
     retryAllowed,
     hasPendingRetry,
@@ -296,6 +299,12 @@ export function MekaAiFloatingWidget({
   })
 
   const handleIncomingImageFile = async (file: File | null, isClipboardPaste = false) => {
+    if (!isAuthenticated || !user) {
+      promptAuthRequired(
+        'Vui lòng đăng nhập tài khoản MEKAGREEN để sử dụng tính năng nhận diện dấu hiệu sâu bệnh bằng hình ảnh.'
+      )
+      return
+    }
     const seq = ++imageLoadSeqRef.current
     setImageError(null)
     if (!file) return
@@ -322,6 +331,12 @@ export function MekaAiFloatingWidget({
     if (!pastedImage) return
     event.preventDefault()
     event.stopPropagation()
+    if (!isAuthenticated || !user) {
+      promptAuthRequired(
+        'Vui lòng đăng nhập tài khoản MEKAGREEN để dán ảnh và nhận diện dấu hiệu sâu bệnh.'
+      )
+      return
+    }
     if (isSending) return
     void handleIncomingImageFile(pastedImage, true)
   }
@@ -742,7 +757,9 @@ export function MekaAiFloatingWidget({
                       Xin chào, tôi là Meka AI
                     </p>
                     <p className="text-[13.5px] text-[#52645C] leading-relaxed">
-                      Hỏi nhanh về kỹ thuật canh tác, độ mặn, thu hoạch hoặc gửi ảnh cây trồng để tham khảo theo dữ liệu MEKAGREEN.
+                      {isAuthenticated && user
+                        ? 'Hỏi nhanh về kỹ thuật canh tác, độ mặn, thu hoạch hoặc gửi ảnh cây trồng để tham khảo theo dữ liệu MEKAGREEN.'
+                        : 'Bạn có thể chào hỏi hoặc tìm hiểu nhanh về Meka AI. Đăng nhập tài khoản khi cần tra cứu nông vụ (RAG) và nhận diện ảnh sâu bệnh.'}
                     </p>
                   </div>
                 </div>
@@ -1171,6 +1188,25 @@ export function MekaAiFloatingWidget({
                     />
                     <span>{error}</span>
                   </div>
+                  {authRequired && (!isAuthenticated || !user) && (
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5" data-testid="meka-ai-auth-cta">
+                      <Link
+                        to="/login"
+                        onClick={handleInternalRouteNavigate}
+                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-lg bg-[#087F5B] hover:bg-[#063D2C] text-white text-[13px] font-semibold transition-colors"
+                      >
+                        <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Đăng nhập ngay</span>
+                      </Link>
+                      <Link
+                        to="/register"
+                        onClick={handleInternalRouteNavigate}
+                        className="inline-flex items-center min-h-[36px] px-3 py-1.5 rounded-lg bg-white hover:bg-[#F8FAFC] border border-[#CBD5E1] text-[#063D2C] text-[13px] font-semibold transition-colors"
+                      >
+                        Đăng ký tài khoản
+                      </Link>
+                    </div>
+                  )}
                   {retryAllowed && hasPendingRetry && (
                     <div className="flex justify-end">
                       <button
@@ -1267,7 +1303,15 @@ export function MekaAiFloatingWidget({
               <button
                 type="button"
                 disabled={isSending}
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => {
+                  if (!isAuthenticated || !user) {
+                    promptAuthRequired(
+                      'Vui lòng đăng nhập tài khoản MEKAGREEN để sử dụng tính năng nhận diện dấu hiệu sâu bệnh bằng hình ảnh.'
+                    )
+                    return
+                  }
+                  fileInputRef.current?.click()
+                }}
                 title="Đính kèm ảnh cây trồng (tối đa 4 MB)"
                 aria-label="Đính kèm ảnh cây trồng"
                 className="w-11 h-11 rounded-xl bg-white border border-[#CBD5E1] hover:border-[#2E7D32] text-[#334155] hover:text-[#2E7D32] flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-50"
@@ -1289,7 +1333,11 @@ export function MekaAiFloatingWidget({
                     void handleSubmit()
                   }
                 }}
-                placeholder="Nhập câu hỏi cho Meka AI..."
+                placeholder={
+                  isAuthenticated && user
+                    ? 'Nhập câu hỏi cho Meka AI...'
+                    : 'Chào Meka AI hoặc hỏi giới thiệu tính năng...'
+                }
                 aria-label="Nội dung câu hỏi cho Meka AI"
                 className="flex-1 min-h-[46px] max-h-[144px] px-4 py-2.5 text-[14.5px] leading-[1.45] bg-white border border-[var(--color-border-control,#94A3B8)] rounded-xl text-[var(--color-text-primary,#0F172A)] placeholder:text-[#64748B] focus:outline-none focus:border-[var(--color-brand-primary,#2E7D32)] resize-none overflow-y-auto"
               />

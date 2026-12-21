@@ -229,12 +229,23 @@ class CoreFlowsEndToEndTest extends TestCase
             'drive_url' => 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/view',
         ])->assertStatus(401);
 
-        // Guest normal public AI consultation (Mock Gemini + RAG V2)
-        $guestAi = $this->postJson('/api/farming/ai-assistant', [
+        // Guest allowed basic greeting / intro (0 RAG, 0 Gemini) and blocked from RAG & image recognition (401)
+        $this->postJson('/api/farming/ai-assistant', [
+            'question' => 'Xin chào Meka AI',
+        ])->assertStatus(200)->assertJsonPath('success', true);
+
+        $this->postJson('/api/farming/ai-assistant', [
+            'crop_name' => 'Sầu riêng',
+            'question' => 'Thiết kế mương liếp và đắp mô trồng sầu riêng ở ĐBSCL cao bao nhiêu?',
+        ])->assertStatus(401)->assertJsonPath('error_code', 'AUTH_REQUIRED_AI');
+
+        // Authenticated Farmer AI consultation (Mock Gemini + RAG V2)
+        Sanctum::actingAs($farmer);
+        $farmerRagAi = $this->postJson('/api/farming/ai-assistant', [
             'crop_name' => 'Sầu riêng',
             'question' => 'Thiết kế mương liếp và đắp mô trồng sầu riêng ở ĐBSCL cao bao nhiêu?',
         ]);
-        $guestAi->assertStatus(200)
+        $farmerRagAi->assertStatus(200)
             ->assertJsonPath('success', true)
             ->assertJsonFragment(['title' => 'Quy trình kỹ thuật thâm canh tổng hợp cây sầu riêng cho các tỉnh Nam Bộ']);
 
