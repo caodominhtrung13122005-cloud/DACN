@@ -819,60 +819,29 @@ export function PublicProvinceListContent({
                 type="button"
                 onClick={() => onSelectProvince(prov.code)}
                 aria-current={isSelected ? 'true' : undefined}
-                className={`w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--color-brand-primary)] border-l-2 ${
+                className={`w-full px-3.5 py-2.5 text-left flex flex-col gap-1.5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--color-brand-primary)] border-l-2 ${
                   isSelected
                     ? 'bg-emerald-50/90 border-l-[var(--color-brand-primary)] text-emerald-950'
                     : 'bg-white border-l-transparent hover:bg-slate-50 text-slate-900'
                 }`}
               >
+                {/* Row 1: Full province name (never clipped) + Chevron */}
+                <div className="w-full flex items-center justify-between gap-2 min-w-0">
                   <div className="min-w-0 flex-1 flex items-center gap-2">
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${
-                      !loadingStats && !hasError && disclosed
-                        ? 'bg-[var(--color-brand-primary)]'
-                        : !loadingStats && !hasError && hasSupplyPresence
-                          ? 'bg-teal-500'
-                          : 'bg-slate-300'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <span className="text-[13px] font-semibold truncate block">{prov.name}</span>
-                    {!loadingStats &&
-                      !hasError &&
-                      disclosed &&
-                      listCropInputs.length > 0 && (
-                        <span className="mt-1 flex items-center gap-1.5 min-w-0">
-                          <CropIconStack items={listCropInputs} size="xs" maxIcons={3} fallback="none" />
-                          <span className="text-[11px] text-slate-500 truncate">
-                            {listCropNames}
-                          </span>
-                        </span>
-                      )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {loadingStats ? (
-                    <Skeleton variant="text" width={52} height={12} />
-                  ) : hasError ? (
-                    <span className="text-xs text-slate-400">—</span>
-                  ) : disclosed && metricSummary ? (
-                    <span className="text-[11px] font-semibold text-[var(--color-brand-dark)] whitespace-nowrap">
-                      {metricSummary}
-                    </span>
-                  ) : hasSupplyPresence ? (
                     <span
-                      data-testid={`map-province-presence-${prov.code}`}
-                      className="text-[10px] font-semibold text-teal-800 bg-teal-50 border border-teal-200/80 px-1.5 py-0.5 rounded-full whitespace-nowrap"
-                    >
-                      Có nguồn cung
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        !loadingStats && !hasError && disclosed
+                          ? 'bg-[var(--color-brand-primary)]'
+                          : !loadingStats && !hasError && hasSupplyPresence
+                            ? 'bg-teal-500'
+                            : 'bg-slate-300'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="text-[13.5px] font-bold leading-snug text-slate-900">
+                      {prov.name}
                     </span>
-                  ) : (
-                    <span className="text-xs text-slate-400" aria-label="Chưa có thống kê công khai">
-                      —
-                    </span>
-                  )}
+                  </div>
 
                   <ChevronRight
                     className={`w-4 h-4 shrink-0 ${
@@ -880,6 +849,50 @@ export function PublicProvinceListContent({
                     }`}
                     aria-hidden="true"
                   />
+                </div>
+
+                {/* Row 2: Crop icons + readable crop names on left, clean metric summary on right */}
+                <div className="w-full pl-4 flex items-center justify-between gap-2 min-w-0">
+                  <div className="min-w-0 flex-1 flex items-center gap-1.5">
+                    {!loadingStats &&
+                    !hasError &&
+                    disclosed &&
+                    listCropInputs.length > 0 ? (
+                      <>
+                        <CropIconStack items={listCropInputs} size="xs" maxIcons={3} fallback="none" />
+                        <span className="text-[11.5px] text-slate-500 truncate">
+                          {listCropNames}
+                        </span>
+                      </>
+                    ) : !loadingStats && !hasError && !disclosed && !hasSupplyPresence ? (
+                      <span className="text-[11.5px] text-slate-400">
+                        Chưa có tin công bố
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div className="shrink-0">
+                    {loadingStats ? (
+                      <Skeleton variant="text" width={64} height={12} />
+                    ) : hasError ? (
+                      <span className="text-xs text-slate-400">—</span>
+                    ) : disclosed && metricSummary ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-[11px] font-semibold text-[var(--color-brand-dark)] whitespace-nowrap tabular-nums">
+                        {metricSummary}
+                      </span>
+                    ) : hasSupplyPresence ? (
+                      <span
+                        data-testid={`map-province-presence-${prov.code}`}
+                        className="text-[10.5px] font-semibold text-teal-800 bg-teal-50 border border-teal-200/80 px-2 py-0.5 rounded-full whitespace-nowrap"
+                      >
+                        Có nguồn cung
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-400" aria-label="Chưa có thống kê công khai">
+                        —
+                      </span>
+                    )}
+                  </div>
                 </div>
               </button>
             </li>
@@ -913,12 +926,16 @@ function buildOutputSupportUrl(
 
 function buildBuyerSupplyUrl(
   provinceCode: string,
-  filterQuery?: { category?: string; cropId?: string; harvestMonth?: string },
+  filterQuery?: { category?: string; cropId?: string; cropName?: string; harvestMonth?: string },
 ): string {
   const params = new URLSearchParams()
   if (provinceCode) params.set('province_code', provinceCode)
   if (filterQuery?.category) params.set('category', filterQuery.category)
-  if (filterQuery?.cropId) params.set('crop_id', filterQuery.cropId)
+  if (filterQuery?.cropId) {
+    params.set('crop_id', filterQuery.cropId)
+  } else if (filterQuery?.cropName) {
+    params.set('q', filterQuery.cropName)
+  }
   if (filterQuery?.harvestMonth) params.set('harvest_month', filterQuery.harvestMonth)
   const qs = params.toString()
   return qs ? `/buyer/supply?${qs}` : '/buyer/supply'
@@ -928,7 +945,7 @@ function resolveRoleCta(
   role: UserRole | undefined,
   viewMode: PublicMapViewMode,
   provinceCode: string,
-  filterQuery?: { category?: string; cropId?: string; harvestMonth?: string },
+  filterQuery?: { category?: string; cropId?: string; cropName?: string; harvestMonth?: string },
 ): { to: string; label: string } | null {
   if (role === 'ADMIN') return null
   if (role === 'BUYER') {
@@ -957,13 +974,15 @@ export interface PublicProvinceDetailContentProps {
   statsEntry: PublicMapProvinceEntry | undefined
   supplyPresence?: PublicMapSupplyPresenceItem | undefined
   buyerCropNames?: string[]
-  activeFilterQuery?: { category?: string; cropId?: string; harvestMonth?: string }
+  activeFilterQuery?: { category?: string; cropId?: string; cropName?: string; harvestMonth?: string }
   viewMode: PublicMapViewMode
   hasSeasonFilters: boolean
   isFilteredProvince: boolean
   loadingStats: boolean
   error: PublicMapErrorInfo | null
   userRole: UserRole | undefined
+  highlightedCropKey?: string | null
+  onFocusCropOnMap?: (cropKey: string, cropName: string) => void
   onBackToList: () => void
   onClose: () => void
   onToggleFilterProvince: (code: string) => void
@@ -982,6 +1001,8 @@ export function PublicProvinceDetailContent({
   loadingStats,
   error,
   userRole,
+  highlightedCropKey = null,
+  onFocusCropOnMap,
   onBackToList,
   onClose,
   onToggleFilterProvince,
@@ -1104,28 +1125,68 @@ export function PublicProvinceDetailContent({
 
             {supplyStats?.disclosed && (supplyStats.crops?.length ?? 0) > 0 ? (
               <div className="space-y-1.5">
-                <span className="text-[11px] font-semibold text-slate-600 block">
-                  Nông sản đang công bố tại địa phương
-                </span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-slate-600 block">
+                    Nông sản đang công bố tại địa phương
+                  </span>
+                  {onFocusCropOnMap && (
+                    <span className="text-[10.5px] text-emerald-700 font-medium">
+                      Nhấn để xem trên bản đồ
+                    </span>
+                  )}
+                </div>
                 <div className="divide-y divide-slate-100 border-y border-slate-100">
-                  {supplyStats.crops!.slice(0, 6).map((crop) => (
-                    <div
-                      key={crop.crop_key}
-                      className="py-1.5 flex items-center justify-between gap-2 text-xs"
-                    >
-                      <span className="flex items-center gap-2 min-w-0">
-                        <CropIconBadge
-                          crop={{ cropKey: crop.crop_key, name: crop.crop_name, category: crop.category }}
-                          size="sm"
-                          fallback="sprout"
-                        />
-                        <span className="font-semibold text-slate-800 truncate">{crop.crop_name}</span>
-                      </span>
-                      <span className="text-[var(--color-brand-dark)] font-semibold shrink-0 tabular-nums">
-                        {crop.listings_count} tin • {formatKgValue(crop.available_quantity_kg)}
-                      </span>
-                    </div>
-                  ))}
+                  {supplyStats.crops!.slice(0, 6).map((crop) => {
+                    const isFocused = highlightedCropKey === crop.crop_key
+                    if (!onFocusCropOnMap) {
+                      return (
+                        <div
+                          key={crop.crop_key}
+                          className="py-1.5 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <CropIconBadge
+                              crop={{ cropKey: crop.crop_key, name: crop.crop_name, category: crop.category }}
+                              size="sm"
+                              fallback="sprout"
+                            />
+                            <span className="font-semibold text-slate-800 truncate">{crop.crop_name}</span>
+                          </span>
+                          <span className="text-[var(--color-brand-dark)] font-semibold shrink-0 tabular-nums">
+                            {crop.listings_count} tin • {formatKgValue(crop.available_quantity_kg)}
+                          </span>
+                        </div>
+                      )
+                    }
+                    return (
+                      <button
+                        key={crop.crop_key}
+                        type="button"
+                        onClick={() => onFocusCropOnMap(crop.crop_key, crop.crop_name)}
+                        title={`Xem vị trí ${crop.crop_name} trên bản đồ`}
+                        className={`w-full py-2 px-1.5 -mx-1.5 rounded-lg flex items-center justify-between gap-2 text-xs text-left transition-colors cursor-pointer ${
+                          isFocused
+                            ? 'bg-emerald-50 text-emerald-950 ring-1 ring-emerald-200'
+                            : 'hover:bg-emerald-50/70'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <CropIconBadge
+                            crop={{ cropKey: crop.crop_key, name: crop.crop_name, category: crop.category }}
+                            size="sm"
+                            fallback="sprout"
+                          />
+                          <span className="font-semibold text-slate-800 truncate">{crop.crop_name}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[var(--color-brand-dark)] font-semibold shrink-0 tabular-nums">
+                          <span>
+                            {crop.listings_count} tin • {formatKgValue(crop.available_quantity_kg)}
+                          </span>
+                          <MapPin className="w-3 h-3 text-emerald-600 shrink-0" aria-hidden="true" />
+                        </span>
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
             ) : userRole === 'BUYER' && buyerCropNames && buyerCropNames.length > 0 ? (
@@ -1238,26 +1299,66 @@ export function PublicProvinceDetailContent({
               {/* Disclosed Crop Breakdown (season grain only) */}
               {hasCropBreakdown && statsEntry && (
                 <div className="pt-1 space-y-1">
-                  <p className="text-[11px] font-semibold text-slate-600">Nhóm cây trồng theo mùa vụ</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-semibold text-slate-600">Nhóm cây trồng theo mùa vụ</p>
+                    {onFocusCropOnMap && (
+                      <span className="text-[10.5px] text-emerald-700 font-medium">
+                        Nhấn để xem trên bản đồ
+                      </span>
+                    )}
+                  </div>
                   <div className="divide-y divide-slate-100 border-y border-slate-100">
-                    {statsEntry.crop_breakdown.slice(0, 5).map((crop) => (
-                      <div
-                        key={crop.crop_key}
-                        className="py-1.5 flex items-center justify-between gap-2 text-xs"
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <CropIconBadge
-                            crop={{ cropKey: crop.crop_key, name: crop.crop_name, category: crop.category }}
-                            size="sm"
-                            fallback="sprout"
-                          />
-                          <span className="font-medium text-slate-800 truncate">{crop.crop_name}</span>
-                        </span>
-                        <span className="text-[var(--color-brand-dark)] font-semibold shrink-0">
-                          {crop.seasons_count} vụ • {formatKgValue(crop.expected_yield_kg)}
-                        </span>
-                      </div>
-                    ))}
+                    {statsEntry.crop_breakdown.slice(0, 5).map((crop) => {
+                      const isFocused = highlightedCropKey === crop.crop_key
+                      if (!onFocusCropOnMap) {
+                        return (
+                          <div
+                            key={crop.crop_key}
+                            className="py-1.5 flex items-center justify-between gap-2 text-xs"
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <CropIconBadge
+                                crop={{ cropKey: crop.crop_key, name: crop.crop_name, category: crop.category }}
+                                size="sm"
+                                fallback="sprout"
+                              />
+                              <span className="font-medium text-slate-800 truncate">{crop.crop_name}</span>
+                            </span>
+                            <span className="text-[var(--color-brand-dark)] font-semibold shrink-0">
+                              {crop.seasons_count} vụ • {formatKgValue(crop.expected_yield_kg)}
+                            </span>
+                          </div>
+                        )
+                      }
+                      return (
+                        <button
+                          key={crop.crop_key}
+                          type="button"
+                          onClick={() => onFocusCropOnMap(crop.crop_key, crop.crop_name)}
+                          title={`Xem vị trí ${crop.crop_name} trên bản đồ`}
+                          className={`w-full py-2 px-1.5 -mx-1.5 rounded-lg flex items-center justify-between gap-2 text-xs text-left transition-colors cursor-pointer ${
+                            isFocused
+                              ? 'bg-emerald-50 text-emerald-950 ring-1 ring-emerald-200'
+                              : 'hover:bg-emerald-50/70'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <CropIconBadge
+                              crop={{ cropKey: crop.crop_key, name: crop.crop_name, category: crop.category }}
+                              size="sm"
+                              fallback="sprout"
+                            />
+                            <span className="font-medium text-slate-800 truncate">{crop.crop_name}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-[var(--color-brand-dark)] font-semibold shrink-0">
+                            <span>
+                              {crop.seasons_count} vụ • {formatKgValue(crop.expected_yield_kg)}
+                            </span>
+                            <MapPin className="w-3 h-3 text-emerald-600 shrink-0" aria-hidden="true" />
+                          </span>
+                        </button>
+                      )
+                    })}
                   </div>
                 </div>
               )}
