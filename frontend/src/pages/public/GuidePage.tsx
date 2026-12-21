@@ -140,7 +140,7 @@ export function GuidePage() {
               <strong className="text-stone-900 block mb-1">
                 Khách chưa đăng nhập có xem được thông tin gì?
               </strong>
-              Khách vãng lai có thể xem thông tin giới thiệu, thư viện giải pháp canh tác, chào hỏi tìm hiểu Meka AI, bản đồ nông nghiệp tổng hợp cấp tỉnh/thành và tài liệu hướng dẫn công khai; đăng nhập tài khoản MEKAGREEN để sử dụng tư vấn nông vụ chuyên sâu (RAG) và nhận diện sâu bệnh bằng hình ảnh.
+              Khách vãng lai có thể xem thông tin giới thiệu, thư viện giải pháp canh tác, chào hỏi tìm hiểu Meka AI, bản đồ nông nghiệp tổng hợp cấp tỉnh/thành và tài liệu hướng dẫn công khai; đăng nhập tài khoản MEKAGREEN để sử dụng tư vấn kỹ thuật canh tác chuyên sâu và nhận diện sâu bệnh bằng hình ảnh.
             </div>
             <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200/70">
               <strong className="text-stone-900 block mb-1">

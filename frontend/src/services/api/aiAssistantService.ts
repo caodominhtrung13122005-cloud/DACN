@@ -270,7 +270,7 @@ export const aiAssistantService = {
         if (status === 401) {
           throw new AiServiceUnavailableError(
             serverMessage ||
-              'Vui lòng đăng nhập tài khoản MEKAGREEN để sử dụng tư vấn nông vụ (RAG) và nhận diện sâu bệnh bằng hình ảnh.',
+              'Vui lòng đăng nhập tài khoản MEKAGREEN để sử dụng tư vấn kỹ thuật canh tác và nhận diện sâu bệnh bằng hình ảnh.',
             401,
             {
               errorCode: serverErrorCode ?? 'AUTH_REQUIRED',

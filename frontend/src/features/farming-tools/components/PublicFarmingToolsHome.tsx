@@ -1735,7 +1735,7 @@ export function PublicFarmingToolsHome({
                 Đăng nhập để nhận diện sâu bệnh bằng ảnh
               </h3>
               <p className="text-[14.5px] text-[#475569] leading-relaxed">
-                Tính năng phân tích hình ảnh sâu bệnh và hỏi đáp kỹ thuật nông vụ (RAG) trên Meka AI dành cho tài khoản MEKAGREEN. Vui lòng đăng nhập để tiếp tục.
+                Tính năng phân tích hình ảnh sâu bệnh và hỏi đáp kỹ thuật canh tác trên Meka AI dành cho tài khoản MEKAGREEN. Vui lòng đăng nhập để tiếp tục.
               </p>
             </div>
 

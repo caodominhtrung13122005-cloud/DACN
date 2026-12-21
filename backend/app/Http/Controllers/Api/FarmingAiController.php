@@ -168,7 +168,7 @@ class FarmingAiController extends Controller
                         'success' => false,
                         'error_code' => 'AUTH_REQUIRED_AI',
                         'retry_allowed' => false,
-                        'message' => 'Vui lòng đăng nhập tài khoản MEKAGREEN để đặt câu hỏi kỹ thuật nông vụ (RAG) và nhận tư vấn chuyên sâu từ Meka AI.',
+                        'message' => 'Vui lòng đăng nhập tài khoản MEKAGREEN để đặt câu hỏi kỹ thuật canh tác và nhận tư vấn chuyên sâu từ Meka AI.',
                     ], 401);
                 }
             }

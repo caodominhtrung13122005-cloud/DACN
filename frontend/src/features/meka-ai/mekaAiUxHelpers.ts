@@ -308,7 +308,7 @@ export function classifyMekaAiError(input: ClassifyErrorInput): ClassifiedMekaAi
       category: 'AUTH_REQUIRED',
       message: sanitizeClientMessage(
         rawMsg,
-        'Vui lòng đăng nhập tài khoản MEKAGREEN để sử dụng tư vấn nông vụ (RAG) và nhận diện sâu bệnh bằng hình ảnh.'
+        'Vui lòng đăng nhập tài khoản MEKAGREEN để sử dụng tư vấn kỹ thuật canh tác và nhận diện sâu bệnh bằng hình ảnh.'
       ),
       tone: 'notice',
       retryAllowed: false,

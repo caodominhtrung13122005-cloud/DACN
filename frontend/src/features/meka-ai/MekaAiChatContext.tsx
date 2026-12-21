@@ -641,7 +641,7 @@ export function MekaAiChatProvider({ children }: { children: React.ReactNode }) 
       if (!isAuthenticated || !user) {
         if (typeof options.prompt === 'string' && options.prompt.trim() !== '') {
           promptAuthRequired(
-            'Vui lòng đăng nhập tài khoản MEKAGREEN để đặt câu hỏi kỹ thuật nông vụ (RAG) và sử dụng trợ lý Meka AI chuyên sâu.'
+            'Vui lòng đăng nhập tài khoản MEKAGREEN để đặt câu hỏi kỹ thuật canh tác và sử dụng trợ lý Meka AI chuyên sâu.'
           )
         }
         return

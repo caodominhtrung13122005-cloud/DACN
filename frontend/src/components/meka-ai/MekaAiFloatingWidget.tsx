@@ -759,7 +759,7 @@ export function MekaAiFloatingWidget({
                     <p className="text-[13.5px] text-[#52645C] leading-relaxed">
                       {isAuthenticated && user
                         ? 'Hỏi nhanh về kỹ thuật canh tác, độ mặn, thu hoạch hoặc gửi ảnh cây trồng để tham khảo theo dữ liệu MEKAGREEN.'
-                        : 'Bạn có thể chào hỏi hoặc tìm hiểu nhanh về Meka AI. Đăng nhập tài khoản khi cần tra cứu nông vụ (RAG) và nhận diện ảnh sâu bệnh.'}
+                        : 'Bạn có thể chào hỏi hoặc tìm hiểu nhanh về Meka AI. Đăng nhập tài khoản khi cần hỏi đáp kỹ thuật canh tác và nhận diện ảnh sâu bệnh.'}
                     </p>
                   </div>
                 </div>
