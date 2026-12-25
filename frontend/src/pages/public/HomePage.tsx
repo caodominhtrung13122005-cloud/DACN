@@ -11,6 +11,8 @@ import { refreshAOS } from '../../utils/smoothScroll'
 // Responsive WebP Hero Images (800w for mobile, 1600w for desktop — clean landscape without embedded UI)
 import heroImg800Webp from '../../assets/hero-mekong-orchard-800.webp'
 import heroImg1600Webp from '../../assets/hero-mekong-orchard-1600.webp'
+import harvestCardImgWebp from '../../assets/output-support-card-farmer.webp'
+import buyerConnectCardImgWebp from '../../assets/output-support-card-buyer.webp'
 
 interface FarmingChallengeItem {
   id: string
@@ -43,9 +45,9 @@ const FARMING_CHALLENGES: FarmingChallengeItem[] = [
     title: 'Khó chia sẻ thông tin nguồn thu hoạch?',
     description:
       'Thông tin về sản lượng dự kiến và khung thời gian thu hoạch nếu chưa được chuẩn bị sớm sẽ khó chia sẻ hiệu quả tới các đơn vị thu mua.',
-    imageSrc: '/images/challenges/challenge-02-growth-contrast.webp',
+    imageSrc: harvestCardImgWebp,
     imageAlt:
-      'Theo dõi đà sinh trưởng và ước tính sản lượng trái trước kỳ thu hoạch tại vườn cây ăn trái Nam Bộ',
+      'Nhà vườn Nam Bộ thu hoạch xoài tại vườn, chuẩn bị thông tin sản lượng và thời gian thu hoạch',
     objectPositionClass: 'object-center',
   },
   {
@@ -55,9 +57,9 @@ const FARMING_CHALLENGES: FarmingChallengeItem[] = [
     title: 'Cần thêm cơ hội tiếp cận đơn vị thu mua?',
     description:
       'Nhà vườn cần kênh kết nối có kiểm soát với đơn vị thu mua, trong khi đối tác cần thông tin nguồn nông sản có nguồn gốc khai báo rõ ràng.',
-    imageSrc: '/images/challenges/challenge-01-abnormal-signs.webp',
+    imageSrc: buyerConnectCardImgWebp,
     imageAlt:
-      'Kiểm tra chất lượng nông sản tại vườn nhằm chuẩn bị thông tin minh bạch trước khi kết nối đơn vị thu mua',
+      'Đơn vị thu mua kiểm tra chất lượng và đối chiếu thông tin lô nông sản tại kho thu mua',
     objectPositionClass: 'object-center',
   },
 ]
